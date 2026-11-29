@@ -52,3 +52,16 @@ object ToeflIeltsRoute
 data class ExamInfoRoute(
     val examId: String
 )
+
+@Serializable
+object GrammarHomeRoute
+
+@Serializable
+data class GrammarLessonRoute(
+    val lessonId: String
+)
+
+@Serializable
+data class GrammarQuestionsRoute(
+    val lessonId: String
+)

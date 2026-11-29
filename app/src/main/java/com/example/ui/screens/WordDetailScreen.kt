@@ -103,6 +103,7 @@ import com.example.ui.components.PhraseFallbackBottomSheet
 import com.example.ui.components.PosBadgeWithArabic
 import com.example.ui.components.PosGroupCard
 import com.example.ui.components.ReverseArabicGroupsCard
+import com.example.ui.components.VerbFormsSection
 import com.example.ui.components.SentenceDualSpeakerButtons
 import com.example.ui.components.SentenceSpeakerButton
 import com.example.ui.components.WORD_DETAIL_INITIAL_VISIBLE
@@ -499,6 +500,7 @@ fun WordDetailScreen(
                         val expandedPosGroups = remember(entry.word) { mutableStateMapOf<String, Boolean>() }
 
                         // Section card expand/collapse
+                        var verbFormsExpanded by remember(entry.word) { mutableStateOf(true) }
                         var synonymsExpanded by remember(entry.word) { mutableStateOf(true) }
                         var antonymsExpanded by remember(entry.word) { mutableStateOf(false) }
                         var collocationsExpanded by remember(entry.word) { mutableStateOf(false) }
@@ -616,6 +618,8 @@ fun WordDetailScreen(
                         val reverseGroupsIdx = if (showReverseGroups) curIdx++ else -1
                         if (hasAnyUsageLabels) curIdx++
                         if (showEmptyFilterNotice) curIdx++
+                        val showVerbForms = entry.verbForms.isNotEmpty()
+                        val verbFormsIdx = if (showVerbForms) curIdx++ else -1
                         val posStartIdx = curIdx
                         curIdx += filteredPosGroups.size
                         val synonymsIdx = if (entry.synonyms.isNotEmpty()) curIdx++ else -1
@@ -747,6 +751,30 @@ fun WordDetailScreen(
                                         text = "No meanings match \"$filterLabel\".",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            if (showVerbForms) {
+                                item(key = "sec_verb_forms", contentType = "verb_forms_section") {
+                                    VerbFormsSection(
+                                        verbForms = entry.verbForms,
+                                        expanded = verbFormsExpanded,
+                                        onToggle = { verbFormsExpanded = !verbFormsExpanded },
+                                        showArabicTranslations = showArabicTranslations,
+                                        playingKey = playingKey,
+                                        onSpeak = { sentence, url, key, accentOverride ->
+                                            audioManager.playSentenceAudio(sentence, url, key, accentOverride)
+                                        },
+                                        onStopAudio = { audioManager.stopPlayback() },
+                                        onOpenWord = { viewModel.openWordReady(it) },
+                                        onDoubleCollapse = if (verbFormsExpanded) {
+                                            {
+                                                verbFormsExpanded = false
+                                                coroutineScope.launch { resultListState.animateScrollToItem(verbFormsIdx) }
+                                                Unit
+                                            }
+                                        } else null
                                     )
                                 }
                             }

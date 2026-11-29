@@ -56,6 +56,8 @@ object StaticLabels {
         "word breakdown" to "تفصيل الكلمات",
         "words in sentence" to "كلمات الجملة",
         "grammar & usage" to "القواعد والاستخدام",
+        "grammar" to "القواعد",
+        "verb forms" to "تصريفات الفعل",
         "usage notes" to "ملاحظات الاستخدام",
         "english matches" to "الكلمات الإنجليزية المقابلة",
 

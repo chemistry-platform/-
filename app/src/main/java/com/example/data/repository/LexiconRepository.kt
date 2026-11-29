@@ -11,6 +11,7 @@ import com.example.core.ContextualTranslationAnalyzer
 import com.example.core.LinguisticRanker
 import com.example.core.NetworkMonitor
 import com.example.core.TranslationManager
+import com.example.core.VerbFormsGenerator
 import com.example.data.local.ApiCacheEntity
 import com.example.data.local.FavoriteWordEntity
 import com.example.data.local.LexiconDao
@@ -4489,6 +4490,16 @@ class LexiconRepository(
             displayWord
         }
 
+        val isArabicVerb = posGroups.any {
+            it.partOfSpeech.equals("verb", ignoreCase = true) ||
+                it.partOfSpeech.contains("فعل")
+        }
+        val arabicVerbForms = if (isArabicVerb) {
+            VerbFormsGenerator.generateArabicVerbForms(effectiveDisplay)
+        } else {
+            emptyList()
+        }
+
         return WordEntry(
             word = normalizedKey,
             displayWord = effectiveDisplay,
@@ -4513,6 +4524,7 @@ class LexiconRepository(
             wordFamily = allDerived,
             relatedWords = allRelated,
             tatoebaSentences = tatoebaList,
+            verbForms = arabicVerbForms,
             hasWiktionaryAttribution = filteredWkSenses.isNotEmpty(),
             hasTatoebaAttribution = tatoebaList.isNotEmpty(),
             isFromOfflinePack = offlinePack != null || reverseGroups.isNotEmpty(),
@@ -4840,6 +4852,19 @@ class LexiconRepository(
         val resolvedUkAudio = normalizeAudioUrl(freeDict?.ukAudioUrl)
             ?: normalizeAudioUrl(wikimediaAudio?.ukAudioUrl)
 
+        val verbGroup = posGroups.firstOrNull {
+            it.partOfSpeech.equals("verb", ignoreCase = true) ||
+                it.partOfSpeech.contains("verb", ignoreCase = true)
+        }
+        val englishVerbForms = if (verbGroup != null && !word.contains(' ')) {
+            val primaryVerbArabic = verbGroup.senses
+                .firstNotNullOfOrNull { it.definitionArabic?.takeIf(String::isNotBlank) }
+                ?: machineTranslations.firstOrNull().orEmpty()
+            VerbFormsGenerator.generateEnglishVerbForms(word, primaryVerbArabic)
+        } else {
+            emptyList()
+        }
+
         return WordEntry(
             word = word,
             displayWord = word,
@@ -4868,6 +4893,7 @@ class LexiconRepository(
             specificTerms = datamuse?.specificTerms.orEmpty(),
             relatedWords = relatedWords,
             tatoebaSentences = displayedTatoeba,
+            verbForms = englishVerbForms,
             hasWiktionaryAttribution = wkSenses.isNotEmpty(),
             hasTatoebaAttribution = displayedTatoeba.isNotEmpty(),
             isFromOfflinePack = offlinePack != null || exactPackIdiom != null || containingPackIdioms.isNotEmpty(),

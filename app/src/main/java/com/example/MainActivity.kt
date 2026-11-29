@@ -55,6 +55,9 @@ import com.example.ui.navigation.DiscoverRoute
 import com.example.ui.navigation.ExamInfoRoute
 import com.example.ui.navigation.FavoritesRoute
 import com.example.ui.navigation.FileTranslationRoute
+import com.example.ui.navigation.GrammarHomeRoute
+import com.example.ui.navigation.GrammarLessonRoute
+import com.example.ui.navigation.GrammarQuestionsRoute
 import com.example.ui.navigation.HomeRoute
 import com.example.ui.navigation.LanguagesRoute
 import com.example.ui.navigation.MoreRoute
@@ -69,6 +72,9 @@ import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.ExamInfoScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.FileTranslationScreen
+import com.example.ui.screens.GrammarHomeScreen
+import com.example.ui.screens.GrammarLessonScreen
+import com.example.ui.screens.GrammarQuestionsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LanguagesScreen
 import com.example.ui.screens.MoreScreen
@@ -82,6 +88,7 @@ import com.example.ui.theme.AlMakhzanjiTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.FavoritesViewModel
 import com.example.ui.viewmodel.FileTranslationViewModel
+import com.example.ui.viewmodel.GrammarHomeViewModel
 import com.example.ui.viewmodel.HomeViewModel
 import com.example.ui.viewmodel.LanguagesViewModel
 import com.example.ui.viewmodel.MoreViewModel
@@ -298,6 +305,9 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                     onOpenLanguages = {
                         navController.navigate(LanguagesRoute)
                     },
+                    onOpenGrammar = {
+                        navController.navigate(GrammarHomeRoute)
+                    },
                     onOpenWord = { word ->
                         navController.navigate(WordDetailRoute(query = word))
                     }
@@ -509,6 +519,71 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                         }
                     },
                     onOpenLanguages = { navController.navigate(LanguagesRoute) }
+                )
+            }
+
+            composable<GrammarHomeRoute> {
+                val grammarViewModel: GrammarHomeViewModel = viewModel(
+                    factory = GrammarHomeViewModel.Factory(appContainer.grammarRepository)
+                )
+                GrammarHomeScreen(
+                    viewModel = grammarViewModel,
+                    onBack = { navController.popBackStack() },
+                    onOpenLesson = { lessonId ->
+                        navController.navigate(GrammarLessonRoute(lessonId = lessonId))
+                    },
+                    onOpenQuestions = { lessonId ->
+                        navController.navigate(GrammarQuestionsRoute(lessonId = lessonId))
+                    }
+                )
+            }
+
+            composable<GrammarLessonRoute> { entry ->
+                val args = entry.toRoute<GrammarLessonRoute>()
+                val grammarRepo = appContainer.grammarRepository
+                val isLoaded by grammarRepo.isLoaded.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) {
+                    grammarRepo.ensureAssetsLoaded()
+                }
+                val lesson = remember(args.lessonId, isLoaded) {
+                    grammarRepo.getLessonById(args.lessonId)
+                }
+                val questionCount = remember(args.lessonId, isLoaded) {
+                    grammarRepo.getQuestionsForLesson(args.lessonId).size
+                }
+                if (lesson != null) {
+                    GrammarLessonScreen(
+                        lesson = lesson,
+                        audioManager = appContainer.audioPlayerManager,
+                        questionCount = questionCount,
+                        onBack = { navController.popBackStack() },
+                        onOpenQuestions = {
+                            navController.navigate(GrammarQuestionsRoute(lessonId = args.lessonId))
+                        },
+                        onOpenWord = { word ->
+                            navController.navigate(WordDetailRoute(query = word))
+                        }
+                    )
+                }
+            }
+
+            composable<GrammarQuestionsRoute> { entry ->
+                val args = entry.toRoute<GrammarQuestionsRoute>()
+                val grammarRepo = appContainer.grammarRepository
+                val isLoaded by grammarRepo.isLoaded.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) {
+                    grammarRepo.ensureAssetsLoaded()
+                }
+                val lesson = remember(args.lessonId, isLoaded) {
+                    grammarRepo.getLessonById(args.lessonId)
+                }
+                val questions = remember(args.lessonId, isLoaded) {
+                    grammarRepo.getQuestionsForLesson(args.lessonId)
+                }
+                GrammarQuestionsScreen(
+                    questions = questions,
+                    lessonTitle = lesson?.titleEn ?: args.lessonId,
+                    onBack = { navController.popBackStack() }
                 )
             }
         }

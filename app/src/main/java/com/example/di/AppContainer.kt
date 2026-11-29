@@ -184,6 +184,10 @@ class AppContainer(context: Context) {
         )
     }
 
+    val grammarRepository: com.example.data.repository.GrammarRepository by lazy {
+        com.example.data.repository.GrammarRepository(appContext)
+    }
+
     fun release() {
         audioPlayerManager.release()
         fileTranslationManager.close()

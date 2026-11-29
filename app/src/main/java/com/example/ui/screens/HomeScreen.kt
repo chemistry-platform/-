@@ -55,6 +55,7 @@ fun HomeScreen(
     onOpenTranslation: () -> Unit,
     onOpenFileTranslation: () -> Unit,
     onOpenLanguages: () -> Unit,
+    onOpenGrammar: () -> Unit,
     onOpenWord: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -209,6 +210,16 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("home_languages_tile")
+                    )
+                    HomeActionTile(
+                        title = "Grammar",
+                        arabicTitle = "القواعد",
+                        subtitle = "Explanation (الشرح) • Questions (الأسئلة)",
+                        icon = AppIcons.Description,
+                        onClick = onOpenGrammar,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_grammar_tile")
                     )
                 }
             }

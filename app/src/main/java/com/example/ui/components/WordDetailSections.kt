@@ -1627,10 +1627,14 @@ private fun ReverseArabicMatchRow(
 @Composable
 internal fun VerbFormsSection(
     verbForms: List<com.example.domain.model.VerbFormDetail>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     showArabicTranslations: Boolean,
     playingKey: String?,
     onSpeak: (String, String?, String, Accent?) -> Unit,
-    onOpenWord: (String) -> Unit
+    onStopAudio: () -> Unit,
+    onOpenWord: (String) -> Unit,
+    onDoubleCollapse: (() -> Unit)? = null
 ) {
     if (verbForms.isEmpty()) return
     val colors = MaterialTheme.colorScheme
@@ -1638,14 +1642,18 @@ internal fun VerbFormsSection(
     CollapsibleSectionCard(
         title = "Verb forms",
         count = verbForms.size,
-        expanded = true,
-        onToggle = {}
+        expanded = expanded,
+        onToggle = onToggle,
+        onDoubleCollapse = onDoubleCollapse
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("verb_forms_section"),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             verbForms.forEach { form ->
+                val formKey = "vf_${form.formName}_${form.wordForm}"
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1678,8 +1686,11 @@ internal fun VerbFormsSection(
                                 )
                             }
                             SentenceSpeakerButton(
-                                isPlaying = playingKey == "vf_${form.wordForm}",
-                                onClick = { onSpeak(form.exampleSentence, form.audioUrl, "vf_${form.wordForm}", Accent.US) },
+                                isPlaying = playingKey == formKey,
+                                onClick = {
+                                    if (playingKey == formKey) onStopAudio()
+                                    else onSpeak(form.exampleSentence, form.audioUrl, formKey, Accent.US)
+                                },
                                 modifier = Modifier.testTag("speak_vf_${form.wordForm}")
                             )
                         }
@@ -1688,11 +1699,13 @@ internal fun VerbFormsSection(
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurface
                         )
-                        Text(
-                            text = form.sentenceTranslation,
-                            style = MaterialTheme.typography.bodySmall.copy(color = semantic.definitionTranslation),
-                            modifier = Modifier.testTag("trans_vf_${form.wordForm}")
-                        )
+                        if (showArabicTranslations && form.sentenceTranslation.isNotBlank()) {
+                            Text(
+                                text = form.sentenceTranslation,
+                                style = MaterialTheme.typography.bodySmall.copy(color = semantic.exampleTranslation),
+                                modifier = Modifier.testTag("trans_vf_${form.wordForm}")
+                            )
+                        }
                     }
                 }
             }
