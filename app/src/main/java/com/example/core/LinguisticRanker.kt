@@ -104,7 +104,13 @@ object LinguisticRanker {
         return senses
             .groupBy { it.partOfSpeech.lowercase(Locale.US).ifBlank { "word" } }
             .entries
-            .sortedBy { posPriority(it.key) }
+            .sortedWith(Comparator { a, b ->
+                val aIsVerb = a.key.contains("verb")
+                val bIsVerb = b.key.contains("verb")
+                if (aIsVerb && !bIsVerb) -1
+                else if (!aIsVerb && bIsVerb) 1
+                else posPriority(a.key).compareTo(posPriority(b.key))
+            })
             .map { (posKey, list) ->
                 val renumbered = list.mapIndexed { idx, s -> s.copy(index = idx + 1) }
                 PosSenseGroup(

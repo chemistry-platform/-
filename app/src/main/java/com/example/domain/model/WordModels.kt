@@ -176,6 +176,19 @@ data class ArabicVocalizedGroup(
 
 @Immutable
 @Serializable
+data class VerbFormDetail(
+    val formName: String,
+    val formNameArabic: String,
+    val wordForm: String,
+    val arabicMeaning: String,
+    val tenseName: String,
+    val exampleSentence: String,
+    val sentenceTranslation: String,
+    val audioUrl: String? = null
+)
+
+@Immutable
+@Serializable
 data class WordEntry(
     val word: String,
     val displayWord: String = word,
@@ -209,6 +222,11 @@ data class WordEntry(
     val relatedWords: List<String> = emptyList(),
     val relatedExplanations: Map<String, String> = emptyMap(),
     val tatoebaSentences: List<TatoebaSentence> = emptyList(),
+    val verbForms: List<VerbFormDetail> = emptyList(),
+    val derivativeOfBaseWord: String? = null,
+    val compoundAdjectives: List<String> = emptyList(),
+    val compoundNouns: List<String> = emptyList(),
+    val compoundVerbs: List<String> = emptyList(),
     val hasWiktionaryAttribution: Boolean = false,
     val hasTatoebaAttribution: Boolean = false,
     val isFromOfflinePack: Boolean = false,

@@ -1623,3 +1623,79 @@ private fun ReverseArabicMatchRow(
         }
     }
 }
+
+@Composable
+internal fun VerbFormsSection(
+    verbForms: List<com.example.domain.model.VerbFormDetail>,
+    showArabicTranslations: Boolean,
+    playingKey: String?,
+    onSpeak: (String, String?, String, Accent?) -> Unit,
+    onOpenWord: (String) -> Unit
+) {
+    if (verbForms.isEmpty()) return
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    CollapsibleSectionCard(
+        title = "Verb forms",
+        count = verbForms.size,
+        expanded = true,
+        onToggle = {}
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            verbForms.forEach { form ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onOpenWord(form.wordForm) }
+                        .testTag("verb_form_${form.wordForm}"),
+                    color = colors.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, semantic.divider)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${form.formName}: ${form.wordForm}",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.secondary
+                                )
+                                Text(
+                                    text = "${form.formNameArabic} — ${form.arabicMeaning}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = semantic.wordSubline
+                                )
+                            }
+                            SentenceSpeakerButton(
+                                isPlaying = playingKey == "vf_${form.wordForm}",
+                                onClick = { onSpeak(form.exampleSentence, form.audioUrl, "vf_${form.wordForm}", Accent.US) },
+                                modifier = Modifier.testTag("speak_vf_${form.wordForm}")
+                            )
+                        }
+                        Text(
+                            text = "${form.tenseName}: ${form.exampleSentence}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurface
+                        )
+                        Text(
+                            text = form.sentenceTranslation,
+                            style = MaterialTheme.typography.bodySmall.copy(color = semantic.definitionTranslation),
+                            modifier = Modifier.testTag("trans_vf_${form.wordForm}")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
