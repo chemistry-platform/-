@@ -858,6 +858,62 @@ object AppIcons {
         }
     }
 
+    val Policy: ImageVector by lazy {
+        vector24("Policy") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 1f)
+                lineTo(3f, 5f)
+                verticalLineToRelative(6f)
+                curveToRelative(0f, 5.55f, 3.84f, 10.74f, 9f, 12f)
+                curveToRelative(5.16f, -1.26f, 9f, -6.45f, 9f, -12f)
+                verticalLineTo(5f)
+                lineToRelative(-9f, -4f)
+                close()
+                moveTo(11f, 7f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(2f)
+                horizontalLineToRelative(-2f)
+                verticalLineTo(7f)
+                close()
+                moveTo(11f, 11f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(6f)
+                horizontalLineToRelative(-2f)
+                verticalLineToRelative(-6f)
+                close()
+            }
+        }
+    }
+
+    val Logout: ImageVector by lazy {
+        vector24("Logout") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(17f, 7f)
+                lineToRelative(-1.41f, 1.41f)
+                lineTo(18.17f, 11f)
+                horizontalLineTo(8f)
+                verticalLineToRelative(2f)
+                horizontalLineToRelative(10.17f)
+                lineToRelative(-2.58f, 2.58f)
+                lineTo(17f, 17f)
+                lineToRelative(5f, -5f)
+                close()
+                moveTo(4f, 5f)
+                horizontalLineToRelative(8f)
+                verticalLineTo(3f)
+                horizontalLineTo(4f)
+                curveToRelative(-1.1f, 0f, -2f, 0.9f, -2f, 2f)
+                verticalLineToRelative(14f)
+                curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+                horizontalLineToRelative(8f)
+                verticalLineToRelative(-2f)
+                horizontalLineTo(4f)
+                verticalLineTo(5f)
+                close()
+            }
+        }
+    }
+
     private inline fun vector24(
         name: String,
         block: ImageVector.Builder.() -> Unit

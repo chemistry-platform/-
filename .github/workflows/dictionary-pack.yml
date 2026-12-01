@@ -26,7 +26,7 @@ jobs:
       - name: Build dictionary-pack.json.gz (< 80 MB)
         run: python .github/scripts/build_dictionary_pack.py --out dictionary-pack.json.gz
 
-      - name: Verify file size is under 80 MB
+      - name: Verify pack size and Arabic collision stats
         run: |
           SIZE=$(stat -c%s dictionary-pack.json.gz)
           echo "dictionary-pack.json.gz size: $SIZE bytes"
@@ -34,6 +34,7 @@ jobs:
             echo "::error::dictionary-pack.json.gz is >= 80 MB ($SIZE bytes)."
             exit 1
           fi
+          python -c "import gzip,json; s=json.load(gzip.open('dictionary-pack.json.gz','rt',encoding='utf-8'))['stats']; print('Pack stats:', s); assert s.get('ambiguous_skeletons',0)>0"
 
       - name: Publish Pre-release "dictionary-pack"
         uses: softprops/action-gh-release@v2
@@ -47,4 +48,4 @@ jobs:
             - Wiktionary (via kaikki.org dump, CC BY-SA 4.0)
             - Princeton WordNet & Open Multilingual WordNet Arabic
             - Tatoeba bilingual examples
-            - Includes headwords, POS previews, vocalized Arabic meanings, synonyms/antonyms, >= 30,000 idioms & phrases, and grouped reverse Arabic index.
+            - Includes headwords, POS previews, vocalized Arabic meanings with tashkeel & ambiguity collision grouping, synonyms/antonyms, >= 30,000 idioms & phrases, and grouped reverse Arabic index.

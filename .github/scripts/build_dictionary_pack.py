@@ -117,6 +117,62 @@ COMMON_FIRST_NAMES = [
     ("youssef", "يوسف", "Arabic masculine given name (proper noun)."),
 ]
 
+# Canonical homographs whose unvocalized skeleton corresponds to multiple distinct vocalized words/meanings.
+CURATED_AMBIGUOUS_ARABIC = {
+    "مر": [
+        ("مُرّ", "bitter", "adjective", "having a sharp, pungent, or disagreeable taste", 2100),
+        ("مُرّ", "myrrh", "noun", "a bitter aromatic gum resin used in perfume and medicine", 9500),
+        ("مَرَّ", "pass", "verb", "to move past, go by, or elapse", 420),
+        ("مِرّ", "gall", "noun", "bile or bitter secretion (classical)", 14000),
+    ],
+    "علم": [
+        ("عِلْم", "science", "noun", "systematic knowledge of the physical and natural world", 520),
+        ("عِلْم", "knowledge", "noun", "facts and skills acquired through learning", 560),
+        ("عَلَم", "flag", "noun", "a piece of cloth used as the emblem of a country or group", 1450),
+        ("عَلِمَ", "know", "verb", "to be aware of, learn, or have knowledge of", 180),
+    ],
+    "كتب": [
+        ("كَتَبَ", "write", "verb", "to mark letters or words on a surface; compose text", 240),
+        ("كُتُب", "books", "noun", "plural of book; written or printed works", 410),
+        ("كُتِبَ", "be written", "verb", "passive of write; to be inscribed or decreed", 1800),
+    ],
+    "ذهب": [
+        ("ذَهَب", "gold", "noun", "a precious yellow metallic element", 890),
+        ("ذَهَبَ", "go", "verb", "to move from one place to another; depart", 110),
+    ],
+    "ملك": [
+        ("مَلِك", "king", "noun", "a male monarch or ruler of a kingdom", 780),
+        ("مُلْك", "kingdom", "noun", "sovereignty, dominion, or realm", 1900),
+        ("مَلَكَ", "own", "verb", "to possess or hold as property", 690),
+        ("مَلَك", "angel", "noun", "a spiritual messenger or celestial being", 2400),
+    ],
+    "شعر": [
+        ("شِعْر", "poetry", "noun", "literary work expressing ideas in verse and rhythm", 1600),
+        ("شَعْر", "hair", "noun", "fine threadlike strands growing on the head or skin", 940),
+        ("شَعَرَ", "feel", "verb", "to experience an emotion or physical sensation", 260),
+    ],
+    "حمل": [
+        ("حَمْل", "pregnancy", "noun", "the condition of carrying a developing child", 2200),
+        ("حِمْل", "load", "noun", "a heavy weight or cargo being carried", 1400),
+        ("حَمَل", "lamb", "noun", "a young sheep", 3600),
+        ("حَمَلَ", "carry", "verb", "to support and move something from one place to another", 480),
+    ],
+    "عقد": [
+        ("عَقْد", "contract", "noun", "a binding legal agreement between parties", 1100),
+        ("عِقْد", "necklace", "noun", "an ornamental chain worn around the neck", 4500),
+        ("عَقَدَ", "hold", "verb", "to convene a meeting or tie a knot", 740),
+    ],
+    "سلم": [
+        ("سِلْم", "peace", "noun", "freedom from conflict or war", 920),
+        ("سُلَّم", "ladder", "noun", "a structure with rungs used for climbing", 3100),
+        ("سَلَّمَ", "deliver", "verb", "to hand over, greet, or surrender safely", 880),
+    ],
+    "قلم": [
+        ("قَلَم", "pen", "noun", "an instrument for writing or drawing with ink", 1150),
+        ("قَلَّمَ", "trim", "verb", "to cut away irregular or excess branches or nails", 4900),
+    ],
+}
+
 
 def has_arabic(text: str) -> bool:
     return bool(ARABIC_CHAR_RE.search(text))
@@ -899,7 +955,7 @@ def apply_common_names(words_map: dict, reverse_ar: dict):
     for en_name, ar_name, definition in COMMON_FIRST_NAMES:
         norm_ar = normalize_arabic_key(ar_name)
         if norm_ar:
-            bucket = reverse_ar[(norm_ar, ar_name)]
+            bucket = reverse_ar.setdefault((norm_ar, ar_name), {})
             bucket.setdefault(
                 en_name,
                 {
@@ -919,15 +975,74 @@ def apply_common_names(words_map: dict, reverse_ar: dict):
             }
 
 
-def serialize_pack(words_list: list, idioms_list: list, reverse_list: list, out_path: str):
+def apply_curated_ambiguous_arabic(reverse_ar: dict):
+    """
+    Guarantees canonical homographic Arabic forms remain distinct in reverse_ar
+    so searching an unvocalized skeleton (e.g. مر) displays every vocalized form separately.
+    """
+    for norm_skeleton, entries in CURATED_AMBIGUOUS_ARABIC.items():
+        norm_ar = normalize_arabic_key(norm_skeleton)
+        if not norm_ar:
+            continue
+        for voc_ar, en_word, pos, definition, rank in entries:
+            bucket = reverse_ar.setdefault((norm_ar, voc_ar), {})
+            bucket.setdefault(
+                en_word,
+                {
+                    "en": en_word,
+                    "pos": pos,
+                    "def": definition,
+                    "rank": rank,
+                    "src": "curated",
+                },
+            )
+
+
+def analyze_arabic_collisions(reverse_list: list) -> dict:
+    """
+    Detects all unvocalized Arabic skeletons mapping to >= 2 distinct vocalized forms,
+    ensuring homographs are explicitly accounted for and never collapsed together.
+    """
+    by_skeleton = defaultdict(list)
+    diacritized_count = 0
+    for item in reverse_list:
+        voc = item.get("voc", "")
+        if has_diacritics(voc):
+            diacritized_count += 1
+        by_skeleton[item.get("ar", "")].append(voc)
+
+    ambiguous_skeletons = {}
+    for skel, vocs in by_skeleton.items():
+        distinct_vocs = list(dict.fromkeys(v for v in vocs if v))
+        if len(distinct_vocs) >= 2:
+            ambiguous_skeletons[skel] = distinct_vocs
+
+    total_variants = sum(len(v) for v in ambiguous_skeletons.values())
+    total_reverse = max(1, len(reverse_list))
+    return {
+        "ambiguous_skeletons": len(ambiguous_skeletons),
+        "ambiguous_vocalized_forms": total_variants,
+        "diacritized_reverse_count": diacritized_count,
+        "diacritized_reverse_ratio": round(diacritized_count / total_reverse, 4),
+        "sample_collisions": {k: ambiguous_skeletons[k] for k in list(ambiguous_skeletons.keys())[:10]},
+    }
+
+
+def serialize_pack(words_list: list, idioms_list: list, reverse_list: list, out_path: str, collision_stats: dict = None):
+    stats = {
+        "words": len(words_list),
+        "idioms": len(idioms_list),
+        "reverse_ar": len(reverse_list),
+    }
+    if collision_stats:
+        stats["ambiguous_skeletons"] = collision_stats.get("ambiguous_skeletons", 0)
+        stats["ambiguous_vocalized_forms"] = collision_stats.get("ambiguous_vocalized_forms", 0)
+        stats["diacritized_reverse_count"] = collision_stats.get("diacritized_reverse_count", 0)
+        stats["diacritized_reverse_ratio"] = collision_stats.get("diacritized_reverse_ratio", 0.0)
     payload = {
         "version": 2,
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "stats": {
-            "words": len(words_list),
-            "idioms": len(idioms_list),
-            "reverse_ar": len(reverse_list),
-        },
+        "stats": stats,
         "words": words_list,
         "idioms": idioms_list,
         "reverse_ar": reverse_list,
@@ -985,6 +1100,7 @@ def main():
     )
     apply_curated_idioms(idioms_map)
     apply_common_names(words_map, reverse_ar)
+    apply_curated_ambiguous_arabic(reverse_ar)
 
     if len(idioms_map) < MIN_IDIOMS_TARGET:
         print(
@@ -1011,6 +1127,13 @@ def main():
             }
         )
     reverse_list.sort(key=lambda g: (0 if has_diacritics(g["voc"]) else 1, g["ar"], g["voc"]))
+    collision_stats = analyze_arabic_collisions(reverse_list)
+    print(
+        f"[collision] ambiguous_skeletons={collision_stats['ambiguous_skeletons']:,}, "
+        f"ambiguous_vocalized_forms={collision_stats['ambiguous_vocalized_forms']:,}, "
+        f"diacritized_reverse={collision_stats['diacritized_reverse_count']:,} "
+        f"({collision_stats['diacritized_reverse_ratio'] * 100:.1f}%)"
+    )
 
     # Keep all senses intact; OfflinePackManager computes full previewSummary on import from senses
     max_words = 65_000
@@ -1021,11 +1144,13 @@ def main():
         w_slice = words_sorted[:max_words]
         i_slice = idioms_sorted[:max_idioms]
         r_slice = reverse_list[:max_reverse]
-        size_bytes = serialize_pack(w_slice, i_slice, r_slice, args.out)
+        slice_collisions = analyze_arabic_collisions(r_slice)
+        size_bytes = serialize_pack(w_slice, i_slice, r_slice, args.out, collision_stats=slice_collisions)
         size_mb = size_bytes / (1024 * 1024)
         print(
             f"[pack attempt {attempt}] words={len(w_slice):,}, idioms={len(i_slice):,}, "
-            f"reverse_ar={len(r_slice):,}, size={size_mb:.2f} MB"
+            f"reverse_ar={len(r_slice):,}, ambiguous={slice_collisions['ambiguous_skeletons']:,}, "
+            f"size={size_mb:.2f} MB"
         )
         if size_bytes <= MAX_PACK_BYTES:
             print(f"[success] Built {args.out}: {size_mb:.2f} MB (< 80 MB)")

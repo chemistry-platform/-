@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.Accent
+import com.example.core.ArabicDiacritizer
 import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
 import com.example.core.InputDocumentType
@@ -82,6 +84,14 @@ import com.example.ui.components.AudioSpeedSelector
 import com.example.ui.components.HighlightableSentencesText
 import com.example.ui.components.LongTextAudioBar
 import com.example.ui.components.UsageLabelChip
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicButtonStyle
+import com.example.ui.theme.ArabicHeadingStyle
+import com.example.ui.theme.ArabicSublineStyle
+import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveInputTextStyle
+import com.example.ui.theme.adaptiveTextStyle
+import com.example.ui.theme.containsArabicScript
 import com.example.ui.viewmodel.FileTranslationViewModel
 import java.util.Locale
 
@@ -187,20 +197,25 @@ fun FileTranslationScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val titleStr = tr("File Translation", "ترجمة الملفات")
+                        val subStr = tr("PDF • Images (OCR) • .txt files", "PDF • صور (OCR) • ملفات نصية .txt")
                         Text(
-                            text = tr("File Translation", "ترجمة الملفات"),
-                            style = MaterialTheme.typography.headlineLarge,
+                            text = titleStr,
+                            style = adaptiveTextStyle(titleStr, MaterialTheme.typography.headlineLarge, ArabicHeadingStyle),
                             color = colors.onBackground
                         )
                         Text(
-                            text = tr("PDF • Images (OCR) • .txt files", "PDF • صور (OCR) • ملفات نصية .txt"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
+                            text = subStr,
+                            style = adaptiveTextStyle(subStr, MaterialTheme.typography.bodySmall, ArabicSublineStyle),
+                            color = if (containsArabicScript(subStr)) LocalSemanticColors.current.arabicText else colors.onSurfaceVariant
                         )
                     }
+                    val langBtnStr = tr("Languages", "اللغات")
                     TextButton(
                         onClick = onOpenLanguages,
-                        modifier = Modifier.testTag("files_open_languages")
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("files_open_languages")
                     ) {
                         Icon(
                             imageVector = AppIcons.Language,
@@ -209,7 +224,11 @@ fun FileTranslationScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(tr("Languages", "اللغات"), color = colors.secondary)
+                        Text(
+                            text = langBtnStr,
+                            style = adaptiveTextStyle(langBtnStr, MaterialTheme.typography.labelLarge, ArabicButtonStyle),
+                            color = colors.secondary
+                        )
                     }
                 }
             }
@@ -422,6 +441,7 @@ fun FileTranslationScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
+                                    val saveBtnText = tr("Translate & Save .txt", "ترجمة وحفظ .txt")
                                     Button(
                                         onClick = {
                                             val suggestedOut = buildSuggestedOutputName(
@@ -433,23 +453,29 @@ fun FileTranslationScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(48.dp)
+                                            .defaultMinSize(minHeight = 48.dp)
                                             .testTag("start_save_txt_button")
                                     ) {
-                                        Text(tr("Translate & Save .txt", "ترجمة وحفظ .txt"), maxLines = 1)
+                                        Text(
+                                            text = saveBtnText,
+                                            style = adaptiveTextStyle(saveBtnText, MaterialTheme.typography.labelLarge, ArabicButtonStyle),
+                                            textAlign = TextAlign.Center
+                                        )
                                     }
+                                    val previewBtnText = tr("Translate & Preview", "ترجمة وعرض هنا")
                                     OutlinedButton(
                                         onClick = onStartPreviewOnly,
                                         border = BorderStroke(1.dp, colors.outline),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(48.dp)
+                                            .defaultMinSize(minHeight = 48.dp)
                                             .testTag("start_preview_only_button")
                                     ) {
                                         Text(
-                                            tr("Translate & Preview", "ترجمة وعرض هنا"),
+                                            text = previewBtnText,
+                                            style = adaptiveTextStyle(previewBtnText, MaterialTheme.typography.labelLarge, ArabicButtonStyle),
                                             color = colors.onSurface,
-                                            maxLines = 1
+                                            textAlign = TextAlign.Center
                                         )
                                     }
                                 }
@@ -457,7 +483,7 @@ fun FileTranslationScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
                                         text = progressLabel,
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = adaptiveTextStyle(progressLabel, MaterialTheme.typography.labelMedium, ArabicSublineStyle),
                                         color = colors.secondary
                                     )
                                     if (uiState.totalPages > 0) {
@@ -474,15 +500,20 @@ fun FileTranslationScreen(
                                             trackColor = colors.outline
                                         )
                                     }
+                                    val stopBtnText = tr("Stop Translation", "إيقاف الترجمة فوراً")
                                     OutlinedButton(
                                         onClick = onCancel,
                                         border = BorderStroke(1.dp, colors.primary),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(48.dp)
+                                            .defaultMinSize(minHeight = 48.dp)
                                             .testTag("cancel_file_translation_button")
                                     ) {
-                                        Text(tr("Stop Translation", "إيقاف الترجمة فوراً"), color = colors.primary)
+                                        Text(
+                                            text = stopBtnText,
+                                            style = adaptiveTextStyle(stopBtnText, MaterialTheme.typography.labelLarge, ArabicButtonStyle),
+                                            color = colors.primary
+                                        )
                                     }
                                 }
                             }
@@ -610,7 +641,7 @@ private fun FileLangSelectorPill(
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
-            .height(54.dp)
+            .defaultMinSize(minHeight = 54.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         color = colors.surfaceVariant,
@@ -627,22 +658,23 @@ private fun FileLangSelectorPill(
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = adaptiveTextStyle(label, MaterialTheme.typography.labelSmall, ArabicSublineStyle),
                     color = colors.onSurfaceVariant
                 )
                 if (downloaded) {
+                    val readyStr = tr("• Ready", "• جاهز")
                     Text(
-                        text = tr("• Ready", "• جاهز"),
-                        style = MaterialTheme.typography.labelSmall,
+                        text = readyStr,
+                        style = adaptiveTextStyle(readyStr, MaterialTheme.typography.labelSmall, ArabicSublineStyle),
                         color = colors.secondary
                     )
                 }
             }
             Text(
                 text = langName,
-                style = MaterialTheme.typography.labelLarge,
+                style = adaptiveTextStyle(langName, MaterialTheme.typography.labelLarge, ArabicSublineStyle),
                 color = colors.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -660,7 +692,7 @@ private fun FileInputTypeButton(
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
-            .height(82.dp)
+            .defaultMinSize(minHeight = 82.dp)
             .clip(RoundedCornerShape(14.dp))
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         color = colors.surface,
@@ -669,8 +701,8 @@ private fun FileInputTypeButton(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(8.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -683,10 +715,11 @@ private fun FileInputTypeButton(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelMedium,
+                style = adaptiveTextStyle(title, MaterialTheme.typography.labelMedium, ArabicButtonStyle),
                 color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                maxLines = 1
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -768,6 +801,7 @@ private fun TranslatedPageCard(
                                 header = tr("Original Text", "النص الأصلي"),
                                 text = page.originalText,
                                 isArabic = sourceIsArabic,
+                                isTranslationColumn = false,
                                 audioKey = "file_orig_${page.pageNumber}",
                                 playingKey = playingKey,
                                 ttsProgress = ttsProgress,
@@ -785,6 +819,7 @@ private fun TranslatedPageCard(
                                 header = tr("Translation", "الترجمة"),
                                 text = page.translatedText,
                                 isArabic = targetIsArabic,
+                                isTranslationColumn = true,
                                 audioKey = "file_trans_${page.pageNumber}",
                                 playingKey = playingKey,
                                 ttsProgress = ttsProgress,
@@ -809,6 +844,7 @@ private fun TranslatedPageCard(
                                     header = tr("Original Text", "النص الأصلي"),
                                     text = page.originalText,
                                     isArabic = sourceIsArabic,
+                                    isTranslationColumn = false,
                                     audioKey = "file_orig_${page.pageNumber}",
                                     playingKey = playingKey,
                                     ttsProgress = ttsProgress,
@@ -828,6 +864,7 @@ private fun TranslatedPageCard(
                                     header = tr("Translation", "الترجمة"),
                                     text = page.translatedText,
                                     isArabic = targetIsArabic,
+                                    isTranslationColumn = true,
                                     audioKey = "file_trans_${page.pageNumber}",
                                     playingKey = playingKey,
                                     ttsProgress = ttsProgress,
@@ -855,6 +892,7 @@ private fun PageTextColumn(
     header: String,
     text: String,
     isArabic: Boolean,
+    isTranslationColumn: Boolean,
     audioKey: String,
     playingKey: String?,
     ttsProgress: AudioPlayerManager.TtsProgress?,
@@ -869,6 +907,7 @@ private fun PageTextColumn(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     val isThisPlaying = playingKey == audioKey
     val isActiveReader = isThisPlaying && readerState.isActive
     Surface(
@@ -882,7 +921,7 @@ private fun PageTextColumn(
         ) {
             Text(
                 text = header,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                style = adaptiveTextStyle(header, MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), ArabicSublineStyle),
                 color = colors.secondary
             )
             if (text.isNotBlank()) {
@@ -901,13 +940,16 @@ private fun PageTextColumn(
                     isEnglishContent = !isArabic
                 )
             }
+            val displayText = remember(text, isArabic, isTranslationColumn) {
+                if (isArabic && isTranslationColumn) ArabicDiacritizer.diacritizeSelective(text) else text
+            }
             HighlightableSentencesText(
-                text = text,
+                text = displayText,
                 isArabic = isArabic,
                 isActiveReader = isActiveReader,
                 activeSentenceIndex = readerState.currentIndex,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurface,
+                style = if (isArabic) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                color = if (isArabic && isTranslationColumn) semantic.arabicText else colors.onSurface,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -943,6 +985,12 @@ private fun FileLanguagePickerDialog(
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
+                    textStyle = adaptiveInputTextStyle(
+                        text = search,
+                        color = colors.onSurface,
+                        englishStyle = MaterialTheme.typography.bodyMedium,
+                        arabicStyle = ArabicBodyStyle
+                    ),
                     placeholder = { Text(tr("Search for a language...", "ابحث عن لغة...")) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {

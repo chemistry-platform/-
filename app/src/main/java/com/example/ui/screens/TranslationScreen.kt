@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,13 +60,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.AppLanguage
+import com.example.core.ArabicDiacritizer
 import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
 import com.example.core.ChunkSlice
@@ -76,6 +82,13 @@ import com.example.ui.components.AppIcons
 import com.example.ui.components.AudioSpeedSelector
 import com.example.ui.components.HighlightableSentencesText
 import com.example.ui.components.LongTextAudioBar
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicButtonStyle
+import com.example.ui.theme.ArabicSublineStyle
+import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveInputTextStyle
+import com.example.ui.theme.adaptiveTextStyle
+import com.example.ui.theme.containsArabicScript
 import com.example.ui.viewmodel.TranslationViewModel
 import kotlinx.coroutines.launch
 
@@ -88,7 +101,9 @@ fun TranslationScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     val lang = LocalAppLanguage.current
+    val isAr = lang == AppLanguage.ARABIC
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
@@ -158,8 +173,8 @@ fun TranslationScreen(
                     }
                     Text(
                         text = tr("Translation", "الترجمة"),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = colors.onBackground
+                        style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineMedium,
+                        color = if (isAr) semantic.arabicText else colors.onBackground
                     )
                 }
 
@@ -174,7 +189,11 @@ fun TranslationScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(tr("Languages", "اللغات"), color = colors.secondary)
+                    Text(
+                        tr("Languages", "اللغات"),
+                        style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
+                        color = if (isAr) semantic.arabicText else colors.secondary
+                    )
                 }
             }
 
@@ -243,8 +262,8 @@ fun TranslationScreen(
                     ) {
                         Text(
                             text = tr("Language pack not downloaded", "حزمة اللغة غير محمّلة"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onErrorContainer,
+                            style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                            color = if (isAr) semantic.arabicText else colors.onErrorContainer,
                             modifier = Modifier.weight(1f)
                         )
                         Button(
@@ -263,7 +282,10 @@ fun TranslationScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                             } else {
-                                Text(tr("Download", "تحميل"), style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    tr("Download", "تحميل"),
+                                    style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelMedium
+                                )
                             }
                         }
                     }
@@ -286,7 +308,7 @@ fun TranslationScreen(
                         placeholder = {
                             Text(
                                 text = tr("Enter text to translate or import a long .txt file...", "أدخل نصاً للترجمة أو استورد ملف .txt طويل..."),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant
                             )
                         },
@@ -304,6 +326,12 @@ fun TranslationScreen(
                                 }
                             }
                         },
+                        textStyle = adaptiveInputTextStyle(
+                            text = state.inputText,
+                            color = colors.onSurface,
+                            englishStyle = MaterialTheme.typography.bodyLarge,
+                            arabicStyle = ArabicBodyStyle
+                        ),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = colors.surface,
                             unfocusedContainerColor = colors.surface,
@@ -330,10 +358,13 @@ fun TranslationScreen(
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .testTag("cancel_translation_button")
                             ) {
-                                Text(tr("Cancel (${state.progressPercent}%)", "إلغاء الترجمة (${state.progressPercent}%)"))
+                                Text(
+                                    tr("Cancel (${state.progressPercent}%)", "إلغاء الترجمة (${state.progressPercent}%)"),
+                                    style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
+                                )
                             }
                         } else {
                             Button(
@@ -345,10 +376,13 @@ fun TranslationScreen(
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .testTag("translate_action_button")
                             ) {
-                                Text(tr("Translate", "ترجمة"), style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    tr("Translate", "ترجمة"),
+                                    style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
+                                )
                             }
                         }
 
@@ -357,7 +391,7 @@ fun TranslationScreen(
                             enabled = !state.isTranslating,
                             border = BorderStroke(1.dp, colors.outline),
                             modifier = Modifier
-                                .height(48.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .testTag("import_txt_button")
                         ) {
                             Icon(
@@ -367,7 +401,11 @@ fun TranslationScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(tr("Import .txt", "ملف .txt"), color = colors.onSurface)
+                            Text(
+                                tr("Import .txt", "ملف .txt"),
+                                style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
+                                color = colors.onSurface
+                            )
                         }
                     }
                 }
@@ -422,19 +460,20 @@ fun TranslationScreen(
                             )
                             Text(
                                 text = tr("Translating: ${state.progressPercent}%", "جاري الترجمة: ${state.progressPercent}%"),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.onSurfaceVariant
+                                style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.labelMedium,
+                                color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                             )
                         }
                     }
                 }
 
                 if (!state.statusMessage.isNullOrBlank()) {
+                    val statusMsg = state.statusMessage.orEmpty()
                     item {
                         Text(
-                            text = state.statusMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondary
+                            text = statusMsg,
+                            style = adaptiveTextStyle(statusMsg, MaterialTheme.typography.bodySmall, ArabicBodyStyle),
+                            color = if (containsArabicScript(statusMsg)) semantic.arabicText else colors.secondary
                         )
                     }
                 }
@@ -459,8 +498,8 @@ fun TranslationScreen(
                                 ) {
                                     Text(
                                         text = tr("Translation", "الترجمة"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.secondary
+                                        style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.labelMedium,
+                                        color = if (isAr) semantic.arabicText else colors.secondary
                                     )
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         AudioSpeedSelector(
@@ -481,14 +520,17 @@ fun TranslationScreen(
                                     }
                                 }
                                 val isOutputArabic = ArabicTextUtils.containsArabicLetters(state.shortOutput)
+                                val displayShortOut = remember(state.shortOutput, isOutputArabic) {
+                                    if (isOutputArabic) ArabicDiacritizer.diacritizeSelective(state.shortOutput) else state.shortOutput
+                                }
                                 val isOutputReading = playingKey == "tr_short_output" && readerState.isActive
                                 HighlightableSentencesText(
-                                    text = state.shortOutput,
+                                    text = displayShortOut,
                                     isArabic = isOutputArabic,
                                     isActiveReader = isOutputReading,
                                     activeSentenceIndex = readerState.currentIndex,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = colors.onSurface,
+                                    style = if (isOutputArabic) ArabicBodyStyle else MaterialTheme.typography.bodyLarge,
+                                    color = if (isOutputArabic) semantic.arabicText else colors.onSurface,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 LongTextAudioBar(
@@ -540,8 +582,9 @@ fun TranslationScreen(
                                             "Streamed Translation (${state.slices.size} parts)",
                                             "الترجمة المتدفقة (${state.slices.size} مقاطع)"
                                         ),
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        color = colors.onBackground
+                                        style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineSmall,
+                                        color = if (isAr) semantic.arabicText else colors.onBackground,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     OutlinedButton(
                                         onClick = { exportTxtLauncher.launch("translated_output.txt") },
@@ -555,7 +598,11 @@ fun TranslationScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(tr("Export .txt", "تصدير .txt"), color = colors.onSurface)
+                                        Text(
+                                            tr("Export .txt", "تصدير .txt"),
+                                            style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
+                                            color = colors.onSurface
+                                        )
                                     }
                                 }
                                 Row(
@@ -647,7 +694,8 @@ fun TranslationScreen(
             title = {
                 Text(
                     tr("Download over mobile data?", "التحميل عبر بيانات الهاتف؟"),
-                    style = MaterialTheme.typography.headlineSmall
+                    style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineSmall,
+                    color = if (isAr) semantic.arabicText else colors.onSurface
                 )
             },
             text = {
@@ -656,17 +704,24 @@ fun TranslationScreen(
                         "You are currently using mobile data. Continue downloading translation packs?",
                         "أنت تستخدم بيانات الهاتف المحمول حالياً. هل تريد المتابعة لتحميل حزم الترجمة؟"
                     ),
-                    style = MaterialTheme.typography.bodyMedium
+                    style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
+                    color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                 )
             },
             confirmButton = {
                 Button(onClick = { viewModel.confirmCellularDownload() }) {
-                    Text(tr("Continue", "متابعة"))
+                    Text(
+                        tr("Continue", "متابعة"),
+                        style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissCellularDownload() }) {
-                    Text(tr("Cancel", "إلغاء"))
+                    Text(
+                        tr("Cancel", "إلغاء"),
+                        style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         )
@@ -679,24 +734,36 @@ private fun StreamedSliceRow(
     loadText: suspend () -> String
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     var text by remember(slice.index) { mutableStateOf("") }
 
     LaunchedEffect(slice.index, slice.byteLength) {
         text = loadText()
     }
 
+    val sliceIsAr = containsArabicScript(text)
+    val displaySlice = remember(text, sliceIsAr) {
+        val trimmed = text.trimEnd()
+        if (sliceIsAr) ArabicDiacritizer.diacritizeSelective(trimmed) else trimmed
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = colors.surface,
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, colors.outline)
     ) {
-        Text(
-            text = text.trimEnd(),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurface,
-            modifier = Modifier.padding(12.dp)
-        )
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (sliceIsAr) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            Text(
+                text = displaySlice,
+                style = if (sliceIsAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
+                color = if (sliceIsAr) semantic.arabicText else colors.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp)
+            )
+        }
     }
 }
 
@@ -707,6 +774,8 @@ private fun LanguageChipSelector(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val labelIsAr = containsArabicScript(label)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
@@ -717,8 +786,8 @@ private fun LanguageChipSelector(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.onSurface,
+            style = if (labelIsAr) ArabicSublineStyle else MaterialTheme.typography.labelLarge,
+            color = if (labelIsAr) semantic.arabicText else colors.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -741,7 +810,9 @@ private fun LanguagePickerDialog(
     onDismiss: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     val lang = LocalAppLanguage.current
+    val isAr = lang == AppLanguage.ARABIC
     var filter by remember { mutableStateOf("") }
     val filtered = remember(languages, filter, lang) {
         val q = filter.trim()
@@ -757,13 +828,30 @@ private fun LanguagePickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
-        title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
+        title = {
+            Text(
+                title,
+                style = adaptiveTextStyle(title, MaterialTheme.typography.headlineSmall, ArabicSublineStyle),
+                color = if (containsArabicScript(title)) semantic.arabicText else colors.onSurface
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = filter,
                     onValueChange = { filter = it },
-                    placeholder = { Text(tr("Search for a language...", "ابحث عن لغة...")) },
+                    placeholder = {
+                        Text(
+                            tr("Search for a language...", "ابحث عن لغة..."),
+                            style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium
+                        )
+                    },
+                    textStyle = adaptiveInputTextStyle(
+                        text = filter,
+                        color = colors.onSurface,
+                        englishStyle = MaterialTheme.typography.bodyMedium,
+                        arabicStyle = ArabicBodyStyle
+                    ),
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -780,15 +868,20 @@ private fun LanguagePickerDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                val dispName = LocalizedLabels.languageDisplayName(item, lang)
                                 Text(
-                                    text = LocalizedLabels.languageDisplayName(item, lang),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isSelected) colors.primary else colors.onSurface
+                                    text = dispName,
+                                    style = adaptiveTextStyle(dispName, MaterialTheme.typography.bodyMedium, ArabicSublineStyle),
+                                    color = when {
+                                        isSelected -> colors.primary
+                                        containsArabicScript(dispName) -> semantic.arabicText
+                                        else -> colors.onSurface
+                                    }
                                 )
                                 Text(
                                     text = item.nativeName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant
+                                    style = adaptiveTextStyle(item.nativeName, MaterialTheme.typography.bodySmall, ArabicSublineStyle),
+                                    color = if (containsArabicScript(item.nativeName)) semantic.arabicText else colors.onSurfaceVariant
                                 )
                             }
                             Text(
@@ -797,8 +890,12 @@ private fun LanguagePickerDialog(
                                 } else {
                                     tr(lang, "Not downloaded", "غير محمّلة")
                                 },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (item.isDownloaded) colors.secondary else colors.onSurfaceVariant
+                                style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.labelSmall,
+                                color = when {
+                                    isAr -> semantic.arabicText
+                                    item.isDownloaded -> colors.secondary
+                                    else -> colors.onSurfaceVariant
+                                }
                             )
                         }
                         HorizontalDivider(color = colors.outline)
@@ -807,7 +904,12 @@ private fun LanguagePickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr("Close", "إغلاق")) }
+            TextButton(onClick = onDismiss) {
+                Text(
+                    tr("Close", "إغلاق"),
+                    style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
+                )
+            }
         }
     )
 }

@@ -14,8 +14,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.core.AppLanguage
+import com.example.core.LocalAppLanguage
 import com.example.core.UpdateUiState
 import com.example.core.tr
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicButtonStyle
+import com.example.ui.theme.ArabicSublineStyle
+import com.example.ui.theme.LocalSemanticColors
 
 @Composable
 fun AppUpdateDialogs(
@@ -26,6 +32,8 @@ fun AppUpdateDialogs(
     onOpenInstallPermissionSettings: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val isAr = LocalAppLanguage.current == AppLanguage.ARABIC
     when (state) {
         is UpdateUiState.UpdateAvailable -> {
             AlertDialog(
@@ -35,8 +43,8 @@ fun AppUpdateDialogs(
                 text = {
                     Text(
                         text = tr("App Update", "تحديث التطبيق"),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.onSurface,
+                        style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineSmall,
+                        color = if (isAr) semantic.arabicText else colors.onSurface,
                         modifier = Modifier.testTag("update_dialog_text")
                     )
                 },
@@ -51,7 +59,7 @@ fun AppUpdateDialogs(
                     ) {
                         Text(
                             text = tr("Update", "تحديث"),
-                            style = MaterialTheme.typography.labelLarge
+                            style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
                         )
                     }
                 },
@@ -62,7 +70,7 @@ fun AppUpdateDialogs(
                     ) {
                         Text(
                             text = tr("Later", "لاحقاً"),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
                             color = colors.onSurfaceVariant
                         )
                     }
@@ -79,8 +87,8 @@ fun AppUpdateDialogs(
                 title = {
                     Text(
                         text = tr("App Update", "تحديث التطبيق"),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.onSurface
+                        style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineSmall,
+                        color = if (isAr) semantic.arabicText else colors.onSurface
                     )
                 },
                 text = {
@@ -117,7 +125,7 @@ fun AppUpdateDialogs(
                     ) {
                         Text(
                             text = tr("Cancel", "إلغاء"),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
                             color = colors.primary
                         )
                     }
@@ -134,8 +142,8 @@ fun AppUpdateDialogs(
                 title = {
                     Text(
                         text = tr("Install Permission Required", "إذن التثبيت مطلوب"),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.onSurface
+                        style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineSmall,
+                        color = if (isAr) semantic.arabicText else colors.onSurface
                     )
                 },
                 text = {
@@ -144,8 +152,8 @@ fun AppUpdateDialogs(
                             "Please allow Almakhzanji Dictionary to install updates in device settings, then return to continue.",
                             "يرجى السماح لتطبيق معجم المخزنجي بتثبيت التحديثات من إعدادات الجهاز ثم العودة للمتابعة."
                         ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant
+                        style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
+                        color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                     )
                 },
                 confirmButton = {
@@ -159,7 +167,7 @@ fun AppUpdateDialogs(
                     ) {
                         Text(
                             text = tr("Settings", "الإعدادات"),
-                            style = MaterialTheme.typography.labelLarge
+                            style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
                         )
                     }
                 },
@@ -167,7 +175,7 @@ fun AppUpdateDialogs(
                     TextButton(onClick = onDismiss) {
                         Text(
                             text = tr("Later", "لاحقاً"),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
                             color = colors.onSurfaceVariant
                         )
                     }

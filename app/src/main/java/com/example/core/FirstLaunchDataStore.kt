@@ -26,6 +26,12 @@ class FirstLaunchDataStore(context: Context) {
         }
     }
 
+    suspend fun reset() {
+        dataStore.edit { prefs ->
+            prefs.clear()
+        }
+    }
+
     private companion object {
         val KEY_FIRST_LAUNCH_HANDLED = booleanPreferencesKey("first_launch_prompt_handled")
     }

@@ -167,10 +167,28 @@ private val openSources = listOf(
         url = "https://developers.google.com/ml-kit/terms"
     ),
     CreditSource(
+        titleEn = "Noto Naskh Arabic",
+        titleAr = "خط Noto Naskh Arabic",
+        descriptionEn = "Full unsubsetted Arabic typeface for clear vocalized tashkeel rendering across meanings, examples, and grammar.",
+        descriptionAr = "خَطُّ نَسْخٍ عَرَبِيٌّ كَامِلٌ غَيْرُ مُخْتَصَرٍ لِعَرْضِ الحُرُوفِ العَرَبِيَّةِ وَالتَّشْكِيلِ بِوُضُوحٍ.",
+        licenseEn = "License: SIL Open Font License 1.1",
+        licenseAr = "الترخيص: رخصة الخط المفتوح SIL 1.1",
+        url = "https://github.com/notofonts/arabic"
+    ),
+    CreditSource(
+        titleEn = "Selective Arabic Diacritizer",
+        titleAr = "المُشَكِّلُ العَرَبِيُّ الِانْتِقَائِيُّ",
+        descriptionEn = "High-confidence selective Arabic diacritizer (rules + lexicon) that preserves existing tashkeel and skips ambiguous homographs.",
+        descriptionAr = "مُشَكِّلٌ عَرَبِيٌّ انْتِقَائِيٌّ عَالِي الثِّقَةِ يَحْفَظُ التَّشْكِيلَ المَوْجُودَ وَيَتَجَنَّبُ تَخْمِينَ الكَلِمَاتِ المُلْتَبِسَةِ.",
+        licenseEn = "License: MIT License",
+        licenseAr = "الترخيص: رخصة MIT",
+        url = "https://opensource.org/license/mit"
+    ),
+    CreditSource(
         titleEn = "Coxhead (2000) Academic Word List",
         titleAr = "قائمة الكلمات الأكاديمية (Coxhead 2000)",
         descriptionEn = "Academic Word List (AWL) used to highlight high-frequency academic vocabulary in offline packs. Not an official ETS or IELTS list.",
-        descriptionAr = "قائمة الكلمات الأكاديمية (AWL) المستخدمة في تمييز المفردات الأكاديمية الشائعة ضمن حزم الأوفلاين. ليست قائمة رسمية من ETS أو IELTS.",
+        descriptionAr = "قَائِمَةُ الكَلِمَاتِ الأَكَادِيمِيَّةِ (AWL) المُسْتَخْدَمَةُ لِتَمْيِيزِ المُفْرَدَاتِ الأَكَادِيمِيَّةِ الشَّائِعَةِ.",
         licenseEn = "Academic Word List Source",
         licenseAr = "مصدر القائمة الأكاديمية",
         url = "https://www.wgtn.ac.nz/lals/resources/academicwordlist"
@@ -223,9 +241,9 @@ fun SourcesCreditsScreen(
                         color = colors.onBackground
                     )
                     Text(
-                        text = StaticLabels.arabicFor("Sources & Licenses").ifBlank { "المصادر والتراخيص" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantic.wordSubline
+                        text = StaticLabels.arabicFor("Sources & Licenses").ifBlank { "المَصَادِرُ وَالتَّرَاخِيصُ" },
+                        style = com.example.ui.theme.ArabicSublineStyle,
+                        color = semantic.arabicText
                     )
                 }
             }
@@ -253,8 +271,8 @@ fun SourcesCreditsScreen(
                                 )
                                 Text(
                                     text = source.titleAr,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = semantic.wordSubline
+                                    style = com.example.ui.theme.ArabicSublineStyle,
+                                    color = semantic.arabicText
                                 )
                                 Text(
                                     text = source.descriptionEn,
@@ -263,8 +281,8 @@ fun SourcesCreditsScreen(
                                 )
                                 Text(
                                     text = source.descriptionAr,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = semantic.exampleTranslation
+                                    style = com.example.ui.theme.ArabicBodyStyle,
+                                    color = semantic.arabicText
                                 )
                                 val licenseText = source.licenseEn
                                 if (licenseText != null && source.url != null) {

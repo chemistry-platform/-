@@ -81,6 +81,12 @@ object StaticLabels {
         "offline voice pack" to "حزمة الصوت دون إنترنت",
         "literal translation" to "الترجمة الحرفية",
         "sources & licenses" to "المصادر والتراخيص",
+        "account" to "الحساب",
+        "register" to "إنشاء حساب",
+        "sign in" to "تسجيل الدخول",
+        "sign out" to "تسجيل الخروج",
+        "privacy policy" to "سياسة الخصوصية",
+        "delete my account" to "حذف حسابي",
 
         // Parts of speech
         "noun" to "اسم",

@@ -53,12 +53,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.Accent
+import com.example.core.AppLanguage
 import com.example.core.AudioPlayerManager
 import com.example.core.LocalAppLanguage
 import com.example.core.tr
 import com.example.domain.model.AwlWordItem
 import com.example.ui.components.AppIcons
 import com.example.ui.components.CompactWordAudioButtons
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicButtonStyle
+import com.example.ui.theme.ArabicSublineStyle
+import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveInputTextStyle
+import com.example.ui.theme.adaptiveTextStyle
+import com.example.ui.theme.containsArabicScript
 import com.example.ui.viewmodel.ToeflIeltsViewModel
 
 @Composable
@@ -71,9 +79,11 @@ fun ToeflIeltsScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     val offlinePackCount by viewModel.offlinePackCount.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val awlWords by viewModel.filteredAwlWords.collectAsStateWithLifecycle()
+    val isAr = LocalAppLanguage.current == AppLanguage.ARABIC
 
     Box(
         modifier = modifier
@@ -107,8 +117,8 @@ fun ToeflIeltsScreen(
                 }
                 Text(
                     text = tr("TOEFL & IELTS", "التوفل والآيلتس"),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.onBackground
+                    style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineMedium,
+                    color = if (isAr) semantic.arabicText else colors.onBackground
                 )
             }
 
@@ -150,16 +160,16 @@ fun ToeflIeltsScreen(
                     ) {
                         Text(
                             text = tr("Academic Vocabulary", "الكلمات الأكاديمية"),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.onBackground
+                            style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineSmall,
+                            color = if (isAr) semantic.arabicText else colors.onBackground
                         )
                         Text(
                             text = tr(
                                 "From the Academic Word List (AWL) when available in the offline pack.",
                                 "من قائمة الكلمات الأكاديمية (AWL) عند توفرها في حزمة الأوفلاين."
                             ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
+                            style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                            color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                         )
                     }
                 }
@@ -177,8 +187,8 @@ fun ToeflIeltsScreen(
                                     "Install the offline pack to view this list",
                                     "ثبّت حزمة الأوفلاين لعرض القائمة"
                                 ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant,
+                                style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
+                                color = if (isAr) semantic.arabicText else colors.onSurfaceVariant,
                                 modifier = Modifier
                                     .padding(16.dp)
                                     .testTag("awl_install_pack_message")
@@ -196,7 +206,7 @@ fun ToeflIeltsScreen(
                             placeholder = {
                                 Text(
                                     text = tr("Search academic words...", "ابحث في الكلمات الأكاديمية..."),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant
                                 )
                             },
@@ -223,7 +233,12 @@ fun ToeflIeltsScreen(
                                 }
                             },
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+                            textStyle = adaptiveInputTextStyle(
+                                text = searchQuery,
+                                color = colors.onSurface,
+                                englishStyle = MaterialTheme.typography.bodyMedium,
+                                arabicStyle = ArabicBodyStyle
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = colors.surface,
@@ -255,8 +270,8 @@ fun ToeflIeltsScreen(
                                             "لا توجد نتائج مطابقة لـ \"$searchQuery\"."
                                         )
                                     },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
+                                    style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                                    color = if (isAr) semantic.arabicText else colors.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp)
                                 )
                             }
@@ -287,6 +302,8 @@ private fun ExamCard(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val isAr = LocalAppLanguage.current == AppLanguage.ARABIC
     Surface(
         modifier = modifier
             .clickable(onClick = onClick),
@@ -307,13 +324,13 @@ private fun ExamCard(
             }
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
+                style = adaptiveTextStyle(subtitle, MaterialTheme.typography.bodySmall, ArabicSublineStyle),
+                color = if (containsArabicScript(subtitle)) semantic.arabicText else colors.onSurfaceVariant
             )
             Text(
                 text = tr("View details", "عرض التفاصيل"),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.secondary
+                style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelMedium,
+                color = if (isAr) semantic.arabicText else colors.secondary
             )
         }
     }
@@ -326,8 +343,7 @@ private fun AwlWordRow(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val hasUs = audioManager.hasAudioOrCache(item.word, Accent.US, item.usAudioUrl)
-    val hasUk = audioManager.hasAudioOrCache(item.word, Accent.UK, item.ukAudioUrl)
+    val semantic = LocalSemanticColors.current
 
     Surface(
         modifier = Modifier
@@ -367,10 +383,11 @@ private fun AwlWordRow(
                     }
                 }
                 if (item.summaryDefinition.isNotBlank()) {
+                    val summaryIsAr = containsArabicScript(item.summaryDefinition)
                     Text(
                         text = item.summaryDefinition,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
+                        style = if (summaryIsAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                        color = if (summaryIsAr) semantic.arabicText else colors.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -412,7 +429,9 @@ fun ExamInfoScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     val lang = LocalAppLanguage.current
+    val isAr = lang == AppLanguage.ARABIC
     val context = LocalContext.current
     val isToefl = examId.equals("TOEFL", ignoreCase = true)
 
@@ -516,8 +535,8 @@ fun ExamInfoScreen(
                             facts.forEachIndexed { idx, line ->
                                 Text(
                                     text = line,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = colors.onSurface
+                                    style = adaptiveTextStyle(line, MaterialTheme.typography.bodyLarge, ArabicBodyStyle),
+                                    color = if (containsArabicScript(line)) semantic.arabicText else colors.onSurface
                                 )
                                 if (idx < facts.lastIndex) {
                                     HorizontalDivider(color = colors.outline)
@@ -543,8 +562,8 @@ fun ExamInfoScreen(
                                     "For official details, fees, and test dates, visit the official website",
                                     "للتفاصيل الرسمية والأسعار والمواعيد راجع الموقع الرسمي"
                                 ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant
+                                style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
+                                color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                             )
 
                             OutlinedButton(
@@ -562,7 +581,11 @@ fun ExamInfoScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(tr("Official TOEFL Site (ETS)", "الموقع الرسمي TOEFL (ETS)"), color = colors.onSurface)
+                                Text(
+                                    tr("Official TOEFL Site (ETS)", "الموقع الرسمي TOEFL (ETS)"),
+                                    style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
+                                    color = colors.onSurface
+                                )
                             }
 
                             OutlinedButton(
@@ -580,7 +603,11 @@ fun ExamInfoScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(tr("Official IELTS Site", "الموقع الرسمي IELTS"), color = colors.onSurface)
+                                Text(
+                                    tr("Official IELTS Site", "الموقع الرسمي IELTS"),
+                                    style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
+                                    color = colors.onSurface
+                                )
                             }
                         }
                     }

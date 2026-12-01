@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,8 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.OfflinePackState
 import com.example.core.StaticLabels
@@ -45,7 +46,9 @@ import com.example.ui.components.LanguageSwapBar
 import com.example.ui.components.NoInternetBanner
 import com.example.ui.components.OfflineDictionaryPackBanner
 import com.example.ui.components.SectionHeaderWithArabic
+import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.viewmodel.HomeViewModel
 
 @Composable
@@ -94,8 +97,8 @@ fun HomeScreen(
                     )
                     Text(
                         text = StaticLabels.arabicFor("Almakhzanji Dictionary"),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = semantic.wordSubline
+                        style = ArabicSublineStyle,
+                        color = semantic.arabicText
                     )
                     Text(
                         text = "Open-Source English–Arabic Dictionary & Translator",
@@ -164,8 +167,8 @@ fun HomeScreen(
                                 )
                                 Text(
                                     text = "ابحث عن كلمة أو جملة...",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = semantic.wordSubline
+                                    style = ArabicSublineStyle,
+                                    color = semantic.arabicText
                                 )
                             }
                         }
@@ -214,7 +217,7 @@ fun HomeScreen(
                     HomeActionTile(
                         title = "Grammar",
                         arabicTitle = "القواعد",
-                        subtitle = "Explanation (الشرح) • Questions (الأسئلة)",
+                        subtitle = "Explanation • Questions",
                         icon = AppIcons.Description,
                         onClick = onOpenGrammar,
                         modifier = Modifier
@@ -265,7 +268,7 @@ private fun HomeActionTile(
     val semantic = LocalSemanticColors.current
     Surface(
         modifier = modifier
-            .height(108.dp)
+            .defaultMinSize(minHeight = 112.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         color = colors.surface,
@@ -274,7 +277,7 @@ private fun HomeActionTile(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -290,19 +293,19 @@ private fun HomeActionTile(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.onSurface,
-                maxLines = 1
+                textAlign = TextAlign.Center
             )
             Text(
                 text = arabicTitle,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = semantic.wordSubline,
-                maxLines = 1
+                style = ArabicSublineStyle,
+                color = semantic.arabicText,
+                textAlign = TextAlign.Center
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = adaptiveTextStyle(subtitle, MaterialTheme.typography.bodySmall, ArabicSublineStyle),
                 color = colors.onSurfaceVariant,
-                maxLines = 1
+                textAlign = TextAlign.Center
             )
         }
     }

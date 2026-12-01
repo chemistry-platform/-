@@ -45,11 +45,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.AppLanguage
 import com.example.core.LanguagePackInfo
 import com.example.core.LocalAppLanguage
 import com.example.core.LocalizedLabels
 import com.example.core.tr
 import com.example.ui.components.AppIcons
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicButtonStyle
+import com.example.ui.theme.ArabicSublineStyle
+import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveInputTextStyle
+import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.viewmodel.LanguagesViewModel
 
 @Composable
@@ -59,11 +66,13 @@ fun LanguagesScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     val languages by viewModel.languages.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val pendingCellularCode by viewModel.pendingCellularCode.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val lang = LocalAppLanguage.current
+    val isAr = lang == AppLanguage.ARABIC
 
     val filteredLanguages = remember(languages, searchQuery, lang) {
         val q = searchQuery.trim()
@@ -109,16 +118,16 @@ fun LanguagesScreen(
                 Column {
                     Text(
                         text = tr("Languages", "اللغات"),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = colors.onBackground
+                        style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineMedium,
+                        color = if (isAr) semantic.arabicText else colors.onBackground
                     )
                     Text(
                         text = tr(
                             "${languages.size} offline languages available via ML Kit",
                             "${languages.size} لغة متاحة عبر ML Kit بدون اتصال"
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
+                        style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                        color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                     )
                 }
             }
@@ -130,7 +139,13 @@ fun LanguagesScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .testTag("languages_search_field"),
-                placeholder = { Text(tr("Search for a language...", "ابحث عن لغة..."), color = colors.onSurfaceVariant) },
+                placeholder = {
+                    Text(
+                        text = tr("Search for a language...", "ابحث عن لغة..."),
+                        style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurfaceVariant
+                    )
+                },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.secondary) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -140,6 +155,12 @@ fun LanguagesScreen(
                     }
                 },
                 singleLine = true,
+                textStyle = adaptiveInputTextStyle(
+                    text = searchQuery,
+                    color = colors.onSurface,
+                    englishStyle = MaterialTheme.typography.bodyLarge,
+                    arabicStyle = ArabicBodyStyle
+                ),
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = colors.surface,
@@ -150,6 +171,7 @@ fun LanguagesScreen(
             )
 
             if (!message.isNullOrBlank()) {
+                val msgText = message.orEmpty()
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -158,9 +180,9 @@ fun LanguagesScreen(
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
-                        text = message.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onErrorContainer,
+                        text = msgText,
+                        style = adaptiveTextStyle(msgText, MaterialTheme.typography.bodySmall, ArabicBodyStyle),
+                        color = if (com.example.ui.theme.containsArabicScript(msgText)) semantic.arabicText else colors.onErrorContainer,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
@@ -174,11 +196,11 @@ fun LanguagesScreen(
                 items(
                     items = filteredLanguages,
                     key = { it.code }
-                ) { lang ->
+                ) { langInfo ->
                     LanguagePackRow(
-                        info = lang,
-                        onDownload = { viewModel.requestDownload(lang.code) },
-                        onDelete = { viewModel.deleteLanguage(lang.code) }
+                        info = langInfo,
+                        onDownload = { viewModel.requestDownload(langInfo.code) },
+                        onDelete = { viewModel.deleteLanguage(langInfo.code) }
                     )
                 }
             }
@@ -189,24 +211,37 @@ fun LanguagesScreen(
         AlertDialog(
             onDismissRequest = { viewModel.dismissCellularDialog() },
             containerColor = colors.surface,
-            title = { Text(tr("Download over mobile data?", "التحميل عبر بيانات الهاتف؟"), style = MaterialTheme.typography.headlineSmall) },
+            title = {
+                Text(
+                    tr("Download over mobile data?", "التحميل عبر بيانات الهاتف؟"),
+                    style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineSmall,
+                    color = if (isAr) semantic.arabicText else colors.onSurface
+                )
+            },
             text = {
                 Text(
                     tr(
                         "You are connected via mobile data. Download the language pack now?",
                         "أنت متصل ببيانات الهاتف المحمول. هل تريد تحميل حزمة اللغة الآن؟"
                     ),
-                    style = MaterialTheme.typography.bodyMedium
+                    style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
+                    color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                 )
             },
             confirmButton = {
                 Button(onClick = { viewModel.confirmCellularDownload() }) {
-                    Text(tr("Download", "تحميل"))
+                    Text(
+                        tr("Download", "تحميل"),
+                        style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissCellularDialog() }) {
-                    Text(tr("Cancel", "إلغاء"))
+                    Text(
+                        tr("Cancel", "إلغاء"),
+                        style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         )
@@ -220,7 +255,9 @@ private fun LanguagePackRow(
     onDelete: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     val lang = LocalAppLanguage.current
+    val isAr = lang == AppLanguage.ARABIC
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -240,20 +277,26 @@ private fun LanguagePackRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                val displayName = LocalizedLabels.languageDisplayName(info, lang)
                 Text(
-                    text = LocalizedLabels.languageDisplayName(info, lang),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurface
+                    text = displayName,
+                    style = adaptiveTextStyle(displayName, MaterialTheme.typography.labelLarge, ArabicSublineStyle),
+                    color = if (com.example.ui.theme.containsArabicScript(displayName)) semantic.arabicText else colors.onSurface
                 )
+                val nativeText = "${info.nativeName} (${info.code})"
                 Text(
-                    text = "${info.nativeName} (${info.code})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
+                    text = nativeText,
+                    style = adaptiveTextStyle(nativeText, MaterialTheme.typography.bodySmall, ArabicSublineStyle),
+                    color = if (com.example.ui.theme.containsArabicScript(info.nativeName)) semantic.arabicText else colors.onSurfaceVariant
                 )
                 Text(
                     text = if (info.isDownloaded) tr("Downloaded", "محمّلة") else tr("Not downloaded", "غير محمّلة"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (info.isDownloaded) colors.secondary else colors.onSurfaceVariant
+                    style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.labelSmall,
+                    color = when {
+                        isAr -> semantic.arabicText
+                        info.isDownloaded -> colors.secondary
+                        else -> colors.onSurfaceVariant
+                    }
                 )
             }
 
@@ -269,8 +312,8 @@ private fun LanguagePackRow(
                     )
                     Text(
                         text = tr("Downloading", "جاري التحميل"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.secondary
+                        style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelSmall,
+                        color = if (isAr) semantic.arabicText else colors.secondary
                     )
                 }
             } else if (info.isDownloaded) {
@@ -286,7 +329,11 @@ private fun LanguagePackRow(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(tr("Delete", "حذف"), color = colors.onSurface)
+                    Text(
+                        tr("Delete", "حذف"),
+                        style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
+                        color = colors.onSurface
+                    )
                 }
             } else {
                 Button(
@@ -303,7 +350,10 @@ private fun LanguagePackRow(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(tr("Download", "تحميل"))
+                    Text(
+                        tr("Download", "تحميل"),
+                        style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         }

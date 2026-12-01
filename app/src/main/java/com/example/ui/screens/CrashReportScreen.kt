@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -43,8 +43,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.AppLanguage
+import com.example.core.LocalAppLanguage
 import com.example.core.tr
 import com.example.ui.components.AppIcons
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicButtonStyle
+import com.example.ui.theme.ArabicSublineStyle
+import com.example.ui.theme.LocalSemanticColors
 
 @Composable
 fun CrashReportScreen(
@@ -53,8 +59,10 @@ fun CrashReportScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    val isAr = LocalAppLanguage.current == AppLanguage.ARABIC
 
     Box(
         modifier = modifier
@@ -72,16 +80,16 @@ fun CrashReportScreen(
         ) {
             Text(
                 text = tr("Previous Crash Detected", "تم رصد توقف مفاجئ سابق"),
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.error
+                style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineMedium,
+                color = if (isAr) semantic.arabicText else colors.error
             )
             Text(
                 text = tr(
                     "You can copy the error log to report it before continuing to the app:",
                     "يمكنك نسخ سجل الخطأ لإرساله قبل المتابعة إلى التطبيق:"
                 ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant
+                style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
+                color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
             )
 
             Surface(
@@ -116,8 +124,8 @@ fun CrashReportScreen(
             if (copied) {
                 Text(
                     text = tr("Error details copied to clipboard", "تم نسخ تفاصيل الخطأ إلى الحافظة"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.secondary
+                    style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.labelMedium,
+                    color = semantic.arabicText
                 )
             }
 
@@ -134,7 +142,7 @@ fun CrashReportScreen(
                     border = BorderStroke(1.dp, colors.outline),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("copy_crash_button")
                 ) {
                     Icon(
@@ -144,7 +152,11 @@ fun CrashReportScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(copyLabel, color = colors.onSurface)
+                    Text(
+                        text = copyLabel,
+                        style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
+                        color = colors.onSurface
+                    )
                 }
 
                 Button(
@@ -155,10 +167,13 @@ fun CrashReportScreen(
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("continue_after_crash_button")
                 ) {
-                    Text(tr("Continue to App", "متابعة للتطبيق"))
+                    Text(
+                        text = tr("Continue to App", "متابعة للتطبيق"),
+                        style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
+                    )
                 }
             }
         }

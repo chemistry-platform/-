@@ -188,6 +188,26 @@ class AppContainer(context: Context) {
         com.example.data.repository.GrammarRepository(appContext)
     }
 
+    val accountSessionStore: com.example.core.EncryptedSessionStorage by lazy {
+        com.example.core.EncryptedSessionStorage(appContext)
+    }
+
+    private val supabaseAccountClient: com.example.data.remote.SupabaseAccountClient by lazy {
+        com.example.data.remote.SupabaseAccountClient(okHttpClient)
+    }
+
+    val accountRepository: com.example.data.repository.AccountRepository by lazy {
+        com.example.data.repository.AccountRepository(
+            sessionStore = accountSessionStore,
+            remoteApi = supabaseAccountClient,
+            networkMonitor = networkMonitor,
+            onClearLocalUserData = {
+                repository.clearAllUserData()
+                firstLaunchDataStore.reset()
+            }
+        )
+    }
+
     fun release() {
         audioPlayerManager.release()
         fileTranslationManager.close()

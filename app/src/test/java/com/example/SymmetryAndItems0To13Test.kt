@@ -37,13 +37,14 @@ import com.example.data.repository.WordLoadState
 import com.example.domain.model.LanguageDirection
 import com.example.ui.screens.SentenceLookupScreen
 import com.example.ui.screens.WordDetailScreen
+import com.example.ui.theme.ARABIC_BLUE
 import com.example.ui.theme.AlMakhzanjiTheme
-import com.example.ui.theme.DarkAmberSubline
 import com.example.ui.theme.DarkBlueLink
 import com.example.ui.theme.DarkCanvas
 import com.example.ui.theme.DarkOutline
 import com.example.ui.theme.DarkRedAccent
 import com.example.ui.theme.DarkSurface
+import com.example.ui.theme.LIGHT_YELLOW
 import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.SentenceLookupViewModel
 import com.example.ui.viewmodel.WordDetailViewModel
@@ -493,7 +494,8 @@ class SymmetryAndItems0To13Test {
         assertEquals(0xFF151517UL, DarkSurface.value shr 32)
         assertEquals(0xFF262629UL, DarkOutline.value shr 32)
         assertEquals(0xFFE5484DUL, DarkRedAccent.value shr 32)
-        assertEquals(0xFFF2B94BUL, DarkAmberSubline.value shr 32)
+        assertEquals(0xFF6CB4FFUL, ARABIC_BLUE.value shr 32)
+        assertEquals(0xFFFFE9A0UL, LIGHT_YELLOW.value shr 32)
         assertEquals(0xFF6CB4FFUL, DarkBlueLink.value shr 32)
 
         val requiredHeadings = listOf(

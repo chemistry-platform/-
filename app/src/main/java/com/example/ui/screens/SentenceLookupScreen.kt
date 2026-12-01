@@ -72,6 +72,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.Accent
+import com.example.core.ArabicDiacritizer
 import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
 import com.example.core.StaticLabels
@@ -92,7 +93,11 @@ import com.example.ui.components.SectionHeaderWithArabic
 import com.example.ui.components.SentenceDualSpeakerButtons
 import com.example.ui.components.SentenceSpeakerButton
 import com.example.ui.components.UsageLabelChip
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicHeadingStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveInputTextStyle
+import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.viewmodel.SentenceLookupViewModel
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -267,7 +272,12 @@ fun SentenceLookupScreen(
                         }
                     },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+                    textStyle = adaptiveInputTextStyle(
+                        text = inlineQuery,
+                        color = colors.onSurface,
+                        englishStyle = MaterialTheme.typography.bodyMedium,
+                        arabicStyle = ArabicBodyStyle
+                    ),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = colors.surface,
@@ -351,14 +361,18 @@ fun SentenceLookupScreen(
                                     ) {
                                         Text(
                                             text = "Translate sentence: \"${inlineQuery.trim()}\"",
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = adaptiveTextStyle(
+                                                text = inlineQuery,
+                                                englishStyle = MaterialTheme.typography.labelLarge,
+                                                arabicStyle = ArabicBodyStyle
+                                            ),
                                             color = colors.secondary,
                                             modifier = Modifier.weight(1f)
                                         )
                                         Text(
                                             text = "Translate",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = semantic.wordSubline
+                                            color = colors.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -515,7 +529,7 @@ fun SentenceLookupScreen(
                                                 isArabic = true,
                                                 isActiveReader = true,
                                                 activeSentenceIndex = readerState.currentIndex,
-                                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                style = ArabicHeadingStyle,
                                                 color = colors.onSurface,
                                                 modifier = Modifier.weight(1f)
                                             )
@@ -523,7 +537,7 @@ fun SentenceLookupScreen(
                                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                                 Text(
                                                     text = state.originalText,
-                                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    style = ArabicHeadingStyle,
                                                     color = colors.onSurface,
                                                     modifier = Modifier.weight(1f)
                                                 )
@@ -628,7 +642,7 @@ fun SentenceLookupScreen(
                                     SectionHeaderWithArabic(
                                         englishTitle = if (state.isArabicInput) "English Translation" else "Arabic Translation",
                                         arabicSublineOverride = if (state.isArabicInput) "الترجمة الإنجليزية" else "الترجمة العربية",
-                                        titleColor = semantic.exampleTranslation
+                                        titleColor = if (state.isArabicInput) colors.secondary else semantic.arabicText
                                     )
 
                                     val transAudioKey = if (state.isArabicInput) "sent_translated_en" else "sent_translated_ar"
@@ -646,7 +660,7 @@ fun SentenceLookupScreen(
                                                 isActiveReader = isTransReading,
                                                 activeSentenceIndex = readerState.currentIndex,
                                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                                color = semantic.exampleTranslation,
+                                                color = colors.secondary,
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .testTag("sentence_machine_translation")
@@ -679,25 +693,26 @@ fun SentenceLookupScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
+                                            val vocalizedMt = remember(mt) { ArabicDiacritizer.diacritizeSelective(mt) }
                                             if (isTransReading) {
                                                 HighlightableSentencesText(
-                                                    text = mt,
+                                                    text = vocalizedMt,
                                                     isArabic = true,
                                                     isActiveReader = true,
                                                     activeSentenceIndex = readerState.currentIndex,
-                                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = semantic.exampleTranslation,
+                                                    style = ArabicHeadingStyle,
+                                                    color = semantic.arabicText,
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .testTag("sentence_machine_translation")
                                                 )
                                             } else {
                                                 ArabicTranslatedText(
-                                                    text = mt,
+                                                    text = vocalizedMt,
                                                     isMachineTranslated = true,
                                                     showMachineLabel = false,
-                                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = semantic.exampleTranslation,
+                                                    style = ArabicHeadingStyle,
+                                                    color = semantic.arabicText,
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .testTag("sentence_machine_translation")
@@ -842,7 +857,11 @@ fun SentenceLookupScreen(
                                                     ) {
                                                         Text(
                                                             text = idiom.phrase,
-                                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                            style = if (phraseIsArabic) {
+                                                                ArabicBodyStyle.copy(fontWeight = FontWeight.Bold)
+                                                            } else {
+                                                                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                                            },
                                                             color = colors.onSurface
                                                         )
                                                     }
@@ -897,8 +916,8 @@ fun SentenceLookupScreen(
                                                         text = idiom.arabicMeaning,
                                                         isMachineTranslated = idiom.isArabicMachine,
                                                         showMachineLabel = false,
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                        color = semantic.definitionTranslation,
+                                                        style = ArabicBodyStyle.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = semantic.arabicText,
                                                         modifier = Modifier.fillMaxWidth()
                                                     )
                                                 }
@@ -917,7 +936,7 @@ fun SentenceLookupScreen(
                                                         Text(
                                                             text = idiom.englishMeaning,
                                                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                            color = semantic.definitionTranslation
+                                                            color = colors.secondary
                                                         )
                                                     }
                                                 }
@@ -926,20 +945,22 @@ fun SentenceLookupScreen(
                                                         text = idiom.arabicMeaning,
                                                         isMachineTranslated = idiom.isArabicMachine,
                                                         showMachineLabel = false,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = colors.onSurface,
+                                                        style = ArabicBodyStyle,
+                                                        color = semantic.arabicText,
                                                         modifier = Modifier.fillMaxWidth()
                                                     )
                                                 }
                                             }
                                             if (idiom.example.isNotBlank()) {
                                                 if (ArabicTextUtils.containsArabicLetters(idiom.example)) {
-                                                    Text(
-                                                        text = idiom.example,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = colors.onSurfaceVariant,
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    )
+                                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                        Text(
+                                                            text = idiom.example,
+                                                            style = ArabicBodyStyle,
+                                                            color = colors.onSurface,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        )
+                                                    }
                                                 } else {
                                                     HighlightedEnglishText(
                                                         sentence = idiom.example,
@@ -1120,7 +1141,7 @@ fun SentenceLookupScreen(
                                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                                         Text(
                                                             text = pair.arabic,
-                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            style = ArabicBodyStyle,
                                                             color = colors.onSurface,
                                                             modifier = Modifier.weight(1f)
                                                         )
@@ -1147,7 +1168,7 @@ fun SentenceLookupScreen(
                                                         Text(
                                                             text = pair.english,
                                                             style = MaterialTheme.typography.bodySmall,
-                                                            color = semantic.exampleTranslation,
+                                                            color = colors.secondary,
                                                             modifier = Modifier.weight(1f)
                                                         )
                                                     }
@@ -1212,8 +1233,8 @@ fun SentenceLookupScreen(
                                                     text = pair.arabic,
                                                     isMachineTranslated = false,
                                                     showMachineLabel = false,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = semantic.exampleTranslation,
+                                                    style = ArabicBodyStyle,
+                                                    color = semantic.arabicText,
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                             }

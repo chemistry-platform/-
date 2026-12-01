@@ -46,7 +46,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.GrammarQuestion
+import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveInputTextStyle
+import com.example.ui.theme.adaptiveTextStyle
 
 @Composable
 fun GrammarQuestionsScreen(
@@ -153,8 +156,8 @@ fun GrammarQuestionsScreen(
                         )
                         Text(
                             text = "لا توجد أسئلة متاحة لهذا الدرس حالياً.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = semantic.wordSubline
+                            style = ArabicBodyStyle,
+                            color = semantic.arabicText
                         )
                     }
                 }
@@ -186,8 +189,8 @@ fun GrammarQuestionsScreen(
                                 1.dp,
                                 when {
                                     !isSubmitted -> semantic.divider
-                                    isCorrect -> colors.tertiary
-                                    else -> colors.error
+                                    isCorrect -> semantic.correctGreen
+                                    else -> semantic.wrongRed
                                 }
                             )
                         ) {
@@ -212,7 +215,7 @@ fun GrammarQuestionsScreen(
                                         Text(
                                             text = question.curriculumTag,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = semantic.wordSubline,
+                                            color = colors.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                         )
                                     }
@@ -224,8 +227,8 @@ fun GrammarQuestionsScreen(
                                 )
                                 Text(
                                     text = question.promptAr,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = semantic.definitionTranslation
+                                    style = ArabicBodyStyle,
+                                    color = semantic.arabicText
                                 )
 
                                 HorizontalDivider(color = semantic.divider, thickness = 1.dp)
@@ -238,9 +241,15 @@ fun GrammarQuestionsScreen(
                                                 normalizeAnswer(option) == normalizeAnswer(question.correctAnswer)
                                             val optionColor = when {
                                                 !isSubmitted -> if (isOptionSelected) colors.primaryContainer else colors.surfaceVariant
-                                                isOptionCorrect -> colors.tertiaryContainer
-                                                isOptionSelected -> colors.errorContainer
+                                                isOptionCorrect -> semantic.correctGreenContainer
+                                                isOptionSelected -> semantic.wrongRedContainer
                                                 else -> colors.surfaceVariant
+                                            }
+                                            val optionBorder = when {
+                                                !isSubmitted -> if (isOptionSelected) colors.secondary else semantic.divider
+                                                isOptionCorrect -> semantic.correctGreen.copy(alpha = 0.7f)
+                                                isOptionSelected -> semantic.wrongRed.copy(alpha = 0.7f)
+                                                else -> semantic.divider
                                             }
                                             Surface(
                                                 modifier = Modifier
@@ -253,7 +262,7 @@ fun GrammarQuestionsScreen(
                                                     .testTag("grammar_option_${question.id}_$optIdx"),
                                                 color = optionColor,
                                                 shape = RoundedCornerShape(10.dp),
-                                                border = BorderStroke(1.dp, semantic.divider)
+                                                border = BorderStroke(1.dp, optionBorder)
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(12.dp),
@@ -262,7 +271,7 @@ fun GrammarQuestionsScreen(
                                                 ) {
                                                     Text(
                                                         text = option,
-                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        style = adaptiveTextStyle(option, MaterialTheme.typography.bodyMedium, ArabicBodyStyle),
                                                         color = colors.onSurface,
                                                         modifier = Modifier.weight(1f)
                                                     )
@@ -270,14 +279,14 @@ fun GrammarQuestionsScreen(
                                                         Icon(
                                                             imageVector = Icons.Rounded.Check,
                                                             contentDescription = "Correct",
-                                                            tint = colors.tertiary,
+                                                            tint = semantic.correctGreen,
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                     } else if (isSubmitted && isOptionSelected && !isCorrect) {
                                                         Icon(
                                                             imageVector = Icons.Rounded.Close,
                                                             contentDescription = "Wrong",
-                                                            tint = colors.error,
+                                                            tint = semantic.wrongRed,
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                     }
@@ -294,6 +303,12 @@ fun GrammarQuestionsScreen(
                                             .fillMaxWidth()
                                             .testTag("grammar_answer_input_${question.id}"),
                                         placeholder = { Text("Type your answer...") },
+                                        textStyle = adaptiveInputTextStyle(
+                                            text = selected,
+                                            color = colors.onSurface,
+                                            englishStyle = MaterialTheme.typography.bodyMedium,
+                                            arabicStyle = ArabicBodyStyle
+                                        ),
                                         singleLine = true,
                                         shape = RoundedCornerShape(10.dp)
                                     )
@@ -320,12 +335,12 @@ fun GrammarQuestionsScreen(
                                             "✗ Correct answer: ${question.correctAnswer}. ${question.explanationEn}"
                                         },
                                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (isCorrect) colors.tertiary else colors.error
+                                        color = if (isCorrect) semantic.correctGreen else semantic.wrongRed
                                     )
                                     Text(
                                         text = question.explanationAr,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = semantic.definitionTranslation
+                                        style = ArabicBodyStyle,
+                                        color = semantic.arabicText
                                     )
                                 }
                             }

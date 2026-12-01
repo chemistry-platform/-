@@ -57,7 +57,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicButtonStyle
+import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveInputTextStyle
 import com.example.ui.viewmodel.GrammarHomeViewModel
 
 private val CEFR_LEVELS = listOf("A1", "A2", "B1", "B2", "C1", "C2")
@@ -125,8 +129,8 @@ fun GrammarHomeScreen(
                     )
                     Text(
                         text = "القواعد — الشرح والأسئلة",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = semantic.wordSubline
+                        style = ArabicSublineStyle,
+                        color = semantic.arabicText
                     )
                 }
                 Surface(
@@ -189,6 +193,12 @@ fun GrammarHomeScreen(
                         }
                     },
                     singleLine = true,
+                    textStyle = adaptiveInputTextStyle(
+                        text = searchQuery,
+                        color = colors.onSurface,
+                        englishStyle = MaterialTheme.typography.bodyLarge,
+                        arabicStyle = ArabicBodyStyle
+                    ),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = colors.surface,
@@ -219,17 +229,27 @@ fun GrammarHomeScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Explanation (الشرح)", maxLines = 1) },
+                    text = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Explanation", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            Text("الشرح", style = ArabicButtonStyle, color = semantic.arabicText, maxLines = 1)
+                        }
+                    },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minHeight = 56.dp)
                         .testTag("tab_explanation")
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Questions (الأسئلة)", maxLines = 1) },
+                    text = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Questions", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            Text("الأسئلة", style = ArabicButtonStyle, color = semantic.arabicText, maxLines = 1)
+                        }
+                    },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .defaultMinSize(minHeight = 56.dp)
                         .testTag("tab_questions")
                 )
             }
@@ -248,7 +268,7 @@ fun GrammarHomeScreen(
                                 if (selectedCurriculum == "Egyptian Secondary") null else "Egyptian Secondary"
                             )
                         },
-                        label = { Text("Egyptian Secondary (ثانوية عامة)") },
+                        label = { Text("Egyptian Secondary • ثانوية عامة", style = ArabicButtonStyle) },
                         modifier = Modifier.testTag("filter_curriculum_egypt")
                     )
                 }
@@ -275,7 +295,7 @@ fun GrammarHomeScreen(
                         FilterChip(
                             selected = false,
                             onClick = { viewModel.clearFilters() },
-                            label = { Text("Clear Filters (إزالة الفلاتر)") },
+                            label = { Text("Clear Filters • إزالة الفلاتر", style = ArabicButtonStyle) },
                             colors = FilterChipDefaults.filterChipColors(containerColor = colors.errorContainer),
                             modifier = Modifier.testTag("filter_clear_all")
                         )
@@ -335,8 +355,8 @@ fun GrammarHomeScreen(
                         )
                         Text(
                             text = "لا توجد دروس قواعد مطابقة لبحثك الحالي.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = semantic.wordSubline
+                            style = ArabicBodyStyle,
+                            color = semantic.arabicText
                         )
                         Button(
                             onClick = { viewModel.clearFilters() },
@@ -420,8 +440,8 @@ fun GrammarHomeScreen(
                                 }
                                 Text(
                                     text = lesson.titleAr,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = semantic.wordSubline
+                                    style = ArabicSublineStyle,
+                                    color = semantic.arabicText
                                 )
                                 Text(
                                     text = "${lesson.category} • ${lesson.curriculum}",
@@ -438,7 +458,8 @@ fun GrammarHomeScreen(
                                 )
                                 Text(
                                     text = lesson.overviewAr,
-                                    style = MaterialTheme.typography.bodySmall.copy(color = semantic.definitionTranslation),
+                                    style = ArabicBodyStyle,
+                                    color = semantic.arabicText,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )

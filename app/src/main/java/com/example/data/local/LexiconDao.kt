@@ -302,4 +302,7 @@ interface LexiconDao {
 
     @Query("DELETE FROM favorite_words WHERE word = :normalizedWord")
     suspend fun deleteFavorite(normalizedWord: String)
+
+    @Query("DELETE FROM favorite_words")
+    suspend fun clearFavorites()
 }

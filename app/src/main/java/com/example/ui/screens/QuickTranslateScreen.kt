@@ -77,7 +77,13 @@ import com.example.ui.components.LiveSearchSuggestionRow
 import com.example.ui.components.NoInternetBanner
 import com.example.ui.components.OfflineDictionaryPackBanner
 import com.example.ui.components.SectionHeaderWithArabic
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicButtonStyle
+import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveInputTextStyle
+import com.example.ui.theme.adaptiveTextStyle
+import com.example.ui.theme.containsArabicScript
 import com.example.ui.viewmodel.QuickTranslateViewModel
 import kotlinx.coroutines.launch
 
@@ -238,7 +244,12 @@ fun QuickTranslateScreen(
                         }
                     },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                    textStyle = adaptiveInputTextStyle(
+                        text = query,
+                        color = colors.onSurface,
+                        englishStyle = MaterialTheme.typography.bodyLarge,
+                        arabicStyle = ArabicBodyStyle
+                    ),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = colors.surface,
@@ -348,22 +359,27 @@ fun QuickTranslateScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
+                                    val promptText = if (isSentence) {
+                                        "Translate sentence: \"$trimmedQuery\""
+                                    } else {
+                                        "Open dictionary entry: \"$trimmedQuery\""
+                                    }
                                     Text(
-                                        text = if (isSentence) {
-                                            "Translate sentence: \"$trimmedQuery\""
-                                        } else {
-                                            "Open dictionary entry: \"$trimmedQuery\""
-                                        },
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.secondary,
+                                        text = promptText,
+                                        style = adaptiveTextStyle(
+                                            promptText,
+                                            MaterialTheme.typography.labelLarge,
+                                            ArabicBodyStyle
+                                        ),
+                                        color = colors.onSurface,
                                         modifier = Modifier.weight(1f),
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = if (isSentence) "Translate" else "Open",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = semantic.wordSubline
+                                        color = colors.secondary
                                     )
                                 }
                             }
@@ -438,12 +454,12 @@ fun QuickTranslateScreen(
                                     Text(
                                         text = "Clear",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = semantic.wordSubline
+                                        color = colors.onSurfaceVariant
                                     )
                                     Text(
                                         text = StaticLabels.arabicFor("Clear"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = semantic.wordSubline.copy(alpha = 0.8f)
+                                        style = ArabicButtonStyle,
+                                        color = semantic.arabicText
                                     )
                                 }
                             }
@@ -484,8 +500,8 @@ fun QuickTranslateScreen(
                     Text("Clear History", style = MaterialTheme.typography.headlineSmall)
                     Text(
                         text = StaticLabels.arabicFor("History"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = semantic.wordSubline
+                        style = ArabicSublineStyle,
+                        color = semantic.arabicText
                     )
                 }
             },
@@ -536,20 +552,31 @@ private fun HistoryRow(
             ) {
                 Text(
                     text = item.displayQuery,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    style = if (isArabicQuery) {
+                        ArabicBodyStyle.copy(fontWeight = FontWeight.Bold)
+                    } else {
+                        MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                    },
                     color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
             if (item.previewSummary.isNotBlank()) {
-                Text(
-                    text = item.previewSummary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = semantic.wordSubline,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val summaryIsAr = containsArabicScript(item.previewSummary)
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (summaryIsAr) LayoutDirection.Rtl else LayoutDirection.Ltr
+                ) {
+                    Text(
+                        text = item.previewSummary,
+                        style = if (summaryIsAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                        color = if (summaryIsAr) semantic.arabicText else colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 

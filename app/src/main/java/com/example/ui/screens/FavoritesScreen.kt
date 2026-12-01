@@ -38,11 +38,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.AppLanguage
 import com.example.core.LinguisticRanker
 import com.example.core.LocalAppLanguage
 import com.example.core.tr
 import com.example.ui.components.AppIcons
 import com.example.ui.components.PosChip
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicSublineStyle
+import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.containsArabicScript
 import com.example.ui.viewmodel.FavoritesViewModel
 
 @Composable
@@ -52,8 +57,10 @@ fun FavoritesScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val lang = LocalAppLanguage.current
+    val isAr = lang == AppLanguage.ARABIC
 
     Box(
         modifier = modifier
@@ -73,16 +80,16 @@ fun FavoritesScreen(
                 Column {
                     Text(
                         text = tr("Favorites", "المفضلة"),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.onBackground
+                        style = if (isAr) ArabicSublineStyle.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineLarge,
+                        color = if (isAr) semantic.arabicText else colors.onBackground
                     )
                     Text(
                         text = tr(
                             "Saved words for quick offline review",
                             "الكلمات المحفوظة للمراجعة السريعة بدون إنترنت"
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
+                        style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                        color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                     )
                 }
             }
@@ -110,16 +117,16 @@ fun FavoritesScreen(
                             )
                             Text(
                                 text = tr("No favorite words yet", "لا توجد كلمات مفضلة بعد"),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = colors.onSurface
+                                style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.bodyLarge,
+                                color = if (isAr) semantic.arabicText else colors.onSurface
                             )
                             Text(
                                 text = tr(
                                     "Tap the star icon next to any word to save it here.",
                                     "اضغط على أيقونة النجمة بجانب أي كلمة لحفظها هنا."
                                 ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
+                                style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                                color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                             )
                         }
                     }
@@ -151,10 +158,14 @@ fun FavoritesScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            val wordIsAr = containsArabicScript(fav.word)
+                                            CompositionLocalProvider(
+                                                LocalLayoutDirection provides if (wordIsAr) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                            ) {
                                                 Text(
                                                     text = fav.word,
-                                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                                    style = if (wordIsAr) ArabicBodyStyle.copy(fontWeight = FontWeight.Bold)
+                                                    else MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                                     color = colors.onSurface
                                                 )
                                             }
@@ -178,11 +189,14 @@ fun FavoritesScreen(
                                             }
                                         }
                                         if (fav.summaryText.isNotBlank()) {
-                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            val summaryIsAr = containsArabicScript(fav.summaryText)
+                                            CompositionLocalProvider(
+                                                LocalLayoutDirection provides if (summaryIsAr) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                            ) {
                                                 Text(
                                                     text = fav.summaryText,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = colors.onSurfaceVariant,
+                                                    style = if (summaryIsAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                                                    color = if (summaryIsAr) semantic.arabicText else colors.onSurfaceVariant,
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -199,7 +213,7 @@ fun FavoritesScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Star,
                                             contentDescription = tr("Remove from favorites", "إزالة من المفضلة"),
-                                            tint = colors.primary
+                                            tint = semantic.cautionHighlight
                                         )
                                     }
                                 }

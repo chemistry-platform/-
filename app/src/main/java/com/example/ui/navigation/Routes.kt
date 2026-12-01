@@ -65,3 +65,6 @@ data class GrammarLessonRoute(
 data class GrammarQuestionsRoute(
     val lessonId: String
 )
+
+@Serializable
+object PrivacyPolicyRoute

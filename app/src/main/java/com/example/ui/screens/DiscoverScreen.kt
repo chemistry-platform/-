@@ -37,6 +37,10 @@ import com.example.core.LocalAppLanguage
 import com.example.core.tr
 import com.example.ui.components.AppIcons
 import com.example.ui.components.InteractiveWordChip
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicSublineStyle
+import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveTextStyle
 
 private data class DiscoverWord(
     val word: String,
@@ -45,12 +49,12 @@ private data class DiscoverWord(
 )
 
 private val curatedWords = listOf(
-    DiscoverWord("run", "jog • manage • operate • flow • compete", "يجري • يدير • يشتغل • يترشح"),
-    DiscoverWord("set", "adjust • determine • group • sunset", "يضبط • يحدد • مجموعة • غروب"),
-    DiscoverWord("eloquent", "fluent • expressive • articulate", "فصيح • بليغ اللسان"),
-    DiscoverWord("resilient", "adaptable • quick to recover", "مرن • سريع التعافي"),
-    DiscoverWord("pragmatic", "practical • realistic", "عملي • واقعي"),
-    DiscoverWord("ambiguous", "unclear • open to multiple meanings", "غامض • يحتمل أكثر من معنى")
+    DiscoverWord("run", "jog • manage • operate • flow • compete", "يَجْرِي • يُدِيرُ • يَشْتَغِلُ • يَتَرَشَّحُ"),
+    DiscoverWord("set", "adjust • determine • group • sunset", "يَضْبُطُ • يُحَدِّدُ • مَجْمُوعَةٌ • غُرُوبٌ"),
+    DiscoverWord("eloquent", "fluent • expressive • articulate", "فَصِيحٌ • بَلِيغُ اللِّسَانِ"),
+    DiscoverWord("resilient", "adaptable • quick to recover", "مَرِنٌ • سَرِيعُ التَّعَافِي"),
+    DiscoverWord("pragmatic", "practical • realistic", "عَمَلِيٌّ • وَاقِعِيٌّ"),
+    DiscoverWord("ambiguous", "unclear • open to multiple meanings", "غَامِضٌ • يَحْتَمِلُ أَكْثَرَ مِنْ مَعْنًى")
 )
 
 private data class TopicSet(
@@ -60,9 +64,9 @@ private data class TopicSet(
 )
 
 private val topicSets = listOf(
-    TopicSet("Multi-meaning Verbs", "أفعال متعددة المعاني", listOf("run", "take", "make", "break", "turn", "get")),
-    TopicSet("Business & Technology", "مفردات الأعمال والتقنية", listOf("strategy", "deploy", "scalable", "benchmark", "revenue")),
-    TopicSet("Nuanced Adjectives", "صفات دقيقة في التعبير", listOf("subtle", "vivid", "coherent", "profound", "concise"))
+    TopicSet("Multi-meaning Verbs", "أَفْعَالٌ مُتَعَدِّدَةُ المَعَانِي", listOf("run", "take", "make", "break", "turn", "get")),
+    TopicSet("Business & Technology", "مُفْرَدَاتُ الأَعْمَالِ وَالتِّقْنِيَّةِ", listOf("strategy", "deploy", "scalable", "benchmark", "revenue")),
+    TopicSet("Nuanced Adjectives", "صِفَاتٌ دَقِيقَةٌ فِي التَّعْبِيرِ", listOf("subtle", "vivid", "coherent", "profound", "concise"))
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -72,7 +76,9 @@ fun DiscoverScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
     val lang = LocalAppLanguage.current
+    val isAr = lang == AppLanguage.ARABIC
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -91,16 +97,16 @@ fun DiscoverScreen(
                 Column {
                     Text(
                         text = tr("Discover", "اكتشف"),
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.onBackground
+                        style = if (isAr) ArabicSublineStyle.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineLarge,
+                        color = if (isAr) semantic.arabicText else colors.onBackground
                     )
                     Text(
                         text = tr(
                             "Curated words to expand your vocabulary and contextual usage",
                             "كلمات مختارة لتوسيع حصيلتك اللغوية وسياقاتها"
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
+                        style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                        color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                     )
                 }
             }
@@ -125,13 +131,13 @@ fun DiscoverScreen(
                             Icon(
                                 imageVector = AppIcons.Lightbulb,
                                 contentDescription = null,
-                                tint = colors.tertiary,
+                                tint = semantic.cautionHighlight,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = tr("Multi-Context Word of the Day", "كلمة اليوم متعددة السياقات"),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.tertiary
+                                style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.labelLarge,
+                                color = if (isAr) semantic.arabicText else semantic.tipTeal
                             )
                         }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -146,8 +152,8 @@ fun DiscoverScreen(
                                 "jog; manage; operate; flow; compete — tap to view all meanings and audio examples.",
                                 "يجري؛ يدير؛ يشتغل؛ يسيل؛ يترشح — اضغط لاستعراض كافة المعاني والأمثلة الصوتية."
                             ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant
+                            style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
+                            color = if (isAr) semantic.arabicText else colors.onSurfaceVariant
                         )
                     }
                 }
@@ -156,8 +162,8 @@ fun DiscoverScreen(
             item {
                 Text(
                     text = tr("Suggested Vocabulary", "مفردات مقترحة"),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.primary
+                    style = if (isAr) ArabicSublineStyle.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineSmall,
+                    color = if (isAr) semantic.arabicText else colors.primary
                 )
             }
 
@@ -179,12 +185,12 @@ fun DiscoverScreen(
                                     .clickable { onOpenWord(item.word) }
                                     .padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    text = if (lang == AppLanguage.ARABIC) item.hintArabic else item.hintEn,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
+                                    text = if (isAr) item.hintArabic else item.hintEn,
+                                    style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                                    color = if (isAr) semantic.arabicText else colors.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)
                                 )
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -212,10 +218,11 @@ fun DiscoverScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val titleText = tr(lang, set.titleEn, set.titleAr)
                             Text(
-                                text = tr(lang, set.titleEn, set.titleAr),
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = colors.onSurface
+                                text = titleText,
+                                style = adaptiveTextStyle(titleText, MaterialTheme.typography.headlineSmall, ArabicSublineStyle.copy(fontWeight = FontWeight.Bold)),
+                                color = if (isAr) semantic.arabicText else colors.onSurface
                             )
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 FlowRow(

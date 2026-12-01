@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -61,12 +62,14 @@ import com.example.ui.navigation.GrammarQuestionsRoute
 import com.example.ui.navigation.HomeRoute
 import com.example.ui.navigation.LanguagesRoute
 import com.example.ui.navigation.MoreRoute
+import com.example.ui.navigation.PrivacyPolicyRoute
 import com.example.ui.navigation.QuickTranslateRoute
 import com.example.ui.navigation.SentenceLookupRoute
 import com.example.ui.navigation.SourcesCreditsRoute
 import com.example.ui.navigation.ToeflIeltsRoute
 import com.example.ui.navigation.TranslationRoute
 import com.example.ui.navigation.WordDetailRoute
+import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.CrashReportScreen
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.ExamInfoScreen
@@ -78,6 +81,7 @@ import com.example.ui.screens.GrammarQuestionsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LanguagesScreen
 import com.example.ui.screens.MoreScreen
+import com.example.ui.screens.PrivacyPolicyScreen
 import com.example.ui.screens.QuickTranslateScreen
 import com.example.ui.screens.SentenceLookupScreen
 import com.example.ui.screens.SourcesCreditsScreen
@@ -86,6 +90,7 @@ import com.example.ui.screens.TranslationScreen
 import com.example.ui.screens.WordDetailScreen
 import com.example.ui.theme.AlMakhzanjiTheme
 import com.example.ui.theme.ThemeMode
+import com.example.ui.viewmodel.AccountViewModel
 import com.example.ui.viewmodel.FavoritesViewModel
 import com.example.ui.viewmodel.FileTranslationViewModel
 import com.example.ui.viewmodel.GrammarHomeViewModel
@@ -139,6 +144,7 @@ class MainActivity : ComponentActivity() {
                         mutableStateOf(CrashReporter.readLastCrash(this@MainActivity))
                     }
                     val reportText = pendingCrashReport
+                    val accountSession by appContainer.accountRepository.session.collectAsStateWithLifecycle()
                     if (reportText != null) {
                         CrashReportScreen(
                             crashTrace = reportText,
@@ -147,12 +153,33 @@ class MainActivity : ComponentActivity() {
                                 pendingCrashReport = null
                             }
                         )
+                    } else if (accountSession == null) {
+                        AccountGateHost(appContainer = appContainer)
                     } else {
                         AlMakhzanjiApp(appContainer = appContainer)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AccountGateHost(appContainer: AppContainer) {
+    var showPrivacyPolicy by remember { mutableStateOf(false) }
+    val accountViewModel: AccountViewModel = viewModel(
+        factory = AccountViewModel.Factory(appContainer.accountRepository)
+    )
+    if (showPrivacyPolicy) {
+        BackHandler { showPrivacyPolicy = false }
+        PrivacyPolicyScreen(
+            onBack = { showPrivacyPolicy = false }
+        )
+    } else {
+        AccountScreen(
+            viewModel = accountViewModel,
+            onOpenPrivacyPolicy = { showPrivacyPolicy = true }
+        )
     }
 }
 
@@ -186,6 +213,9 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                 if (isOnHomeScreen) {
                     updateManager.checkForUpdate(force = false)
                 }
+                coroutineScope.launch {
+                    appContainer.accountRepository.validateSessionInBackground(force = false)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -203,12 +233,13 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
         else -> null
     }
 
-    // Deferred heavy warmups & update check after first frame
+    // Deferred heavy warmups, session check & update check after first frame
     LaunchedEffect(Unit) {
         appContainer.translationManager.ensureLanguagesLoaded()
         appContainer.offlinePackManager.ensureInitialized()
         appContainer.audioPlayerManager.prepareTtsCheckIfNeeded()
         updateManager.checkForUpdate(force = false)
+        appContainer.accountRepository.validateSessionInBackground(force = true)
     }
 
     LaunchedEffect(offlinePackState) {
@@ -357,7 +388,8 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                         offlineVoicePackManager = appContainer.offlineVoicePackManager,
                         themePreferences = appContainer.themePreferences,
                         settingsPreferences = appContainer.userSettingsPreferences,
-                        audioPlayerManager = appContainer.audioPlayerManager
+                        audioPlayerManager = appContainer.audioPlayerManager,
+                        accountRepository = appContainer.accountRepository
                     )
                 )
                 MoreScreen(
@@ -367,6 +399,7 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                     onOpenFileTranslation = { navController.navigate(FileTranslationRoute) },
                     onOpenToeflIelts = { navController.navigate(ToeflIeltsRoute) },
                     onOpenSourcesCredits = { navController.navigate(SourcesCreditsRoute) },
+                    onOpenPrivacyPolicy = { navController.navigate(PrivacyPolicyRoute) },
                     onOpenWord = { word ->
                         navController.navigate(WordDetailRoute(query = word))
                     }
@@ -426,6 +459,12 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
 
             composable<SourcesCreditsRoute> {
                 SourcesCreditsScreen(
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable<PrivacyPolicyRoute> {
+                PrivacyPolicyScreen(
                     onBack = { navController.popBackStack() }
                 )
             }

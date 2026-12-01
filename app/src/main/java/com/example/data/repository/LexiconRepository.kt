@@ -5,6 +5,7 @@ import android.util.Log
 import android.util.LruCache
 import com.example.core.Accent
 import com.example.core.AppLanguage
+import com.example.core.ArabicDiacritizer
 import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
 import com.example.core.ContextualTranslationAnalyzer
@@ -285,6 +286,12 @@ class LexiconRepository(
         dao.clearTranslationCache()
     }
 
+    suspend fun clearAllUserData() {
+        clearApiCache()
+        dao.clearHistory()
+        dao.clearFavorites()
+    }
+
     // --- Item 1: Local-only background prebuild for top live-search candidates (0 internet, 0 audio) ---
     fun peekReadyEntry(rawQuery: String): WordEntry? {
         val trimmed = rawQuery.trim().replace(Regex("\\s+"), " ")
@@ -347,7 +354,7 @@ class LexiconRepository(
                             ?.let { decodeOrNull<WiktionaryCachedPayload>(it.payloadJson) }
                         val tatoebaPayload = dao.getApiCache("$normalized|$SRC_TATOEBA_AR")
                             ?.let { decodeOrNull<TatoebaCachedPayload>(it.payloadJson) }
-                        val reverseRows = dao.getReverseArabicMatches(normalized)
+                        val reverseRows = mergedReverseRows(normalized)
                         val reverseGroups = if (reverseRows.isNotEmpty()) {
                             val enAudioMap = HashMap<String, WordIndexEntity>(reverseRows.size)
                             reverseRows.map { it.englishWord.lowercase(Locale.US) }
@@ -586,6 +593,8 @@ class LexiconRepository(
                 )
             }
 
+            candidates.addAll(ArabicDiacritizer.builtinSearchSuggestions(trimmed, limit = 20))
+
             dao.searchHistoryByPrefix(normalized, limit = 10).forEach { h ->
                 if (ArabicTextUtils.containsArabicLetters(h.displayQuery)) {
                     candidates.add(
@@ -628,7 +637,7 @@ class LexiconRepository(
         }
 
         return deduplicateAndMergeSuggestions(candidates, isArabic)
-            .sortedWith(rankedSuggestionComparator(normalized, isArabic))
+            .sortedWith(rankedSuggestionComparator(normalized, isArabic, rawQuery = trimmed))
     }
 
     suspend fun getLiveSuggestionsPaged(
@@ -792,18 +801,31 @@ class LexiconRepository(
         return map.values.toList()
     }
 
-    private fun rankedSuggestionComparator(prefix: String, isArabic: Boolean): Comparator<SearchSuggestion> {
+    private fun rankedSuggestionComparator(
+        prefix: String,
+        isArabic: Boolean,
+        rawQuery: String = prefix
+    ): Comparator<SearchSuggestion> {
+        val hasExplicitTashkeel = isArabic && ArabicTextUtils.hasArabicDiacritics(rawQuery)
+        val canonicalRaw = if (hasExplicitTashkeel) {
+            ArabicTextUtils.canonicalizeArabicWithDiacritics(rawQuery)
+        } else {
+            ""
+        }
         fun norm(w: String): String = if (isArabic) {
             ArabicTextUtils.normalizeArabicForMatching(w)
         } else {
             w.trim().lowercase(Locale.US)
         }
         fun bucket(w: String): Int {
+            if (hasExplicitTashkeel && ArabicTextUtils.canonicalizeArabicWithDiacritics(w) == canonicalRaw) {
+                return 0
+            }
             val n = norm(w)
             return when {
-                n == prefix -> 0
-                n.startsWith(prefix) -> 1
-                else -> 2
+                n == prefix -> 1
+                n.startsWith(prefix) -> 2
+                else -> 3
             }
         }
         return compareBy<SearchSuggestion> { bucket(it.word) }
@@ -1218,9 +1240,17 @@ class LexiconRepository(
                     }
                 }
                 if (isArabic) {
-                    val rev = dao.getReverseArabicMatches(normalized)
+                    val rev = mergedReverseRows(normalized)
                     if (rev.isNotEmpty()) {
-                        val revFormatted = formatReverseArabicPreview(rev)
+                        val filteredRev = if (ArabicTextUtils.hasArabicDiacritics(cleaned)) {
+                            val canonicalQuery = ArabicTextUtils.canonicalizeArabicWithDiacritics(cleaned)
+                            rev.filter {
+                                ArabicTextUtils.canonicalizeArabicWithDiacritics(it.vocalizedArabic) == canonicalQuery
+                            }.ifEmpty { rev }
+                        } else {
+                            rev
+                        }
+                        val revFormatted = formatReverseArabicPreview(filteredRev)
                         if (revFormatted.length > (cachedTranslation?.length ?: 0)) {
                             cachedTranslation = revFormatted
                         }
@@ -1875,7 +1905,7 @@ class LexiconRepository(
             }
 
             // Reverse Arabic -> English lookup grouped by vocalized Arabic form
-            val reverseRows = dao.getReverseArabicMatches(normalized)
+            val reverseRows = mergedReverseRows(normalized)
             if (reverseRows.isNotEmpty()) {
                 val enAudioMap = HashMap<String, WordIndexEntity>(reverseRows.size)
                 reverseRows.map { it.englishWord.lowercase(Locale.US) }
@@ -4329,6 +4359,25 @@ class LexiconRepository(
         val doubled = base + base.last()
         if (candidate == "${doubled}ed" || candidate == "${doubled}ing" || candidate == "${doubled}er") return true
         return false
+    }
+
+    private suspend fun mergedReverseRows(normalizedArabic: String): List<ReverseArabicEntryEntity> {
+        val dbRows = dao.getReverseArabicMatches(normalizedArabic)
+        val builtinRows = ArabicDiacritizer.builtinReverseRows(normalizedArabic)
+        if (builtinRows.isEmpty()) return dbRows
+        if (dbRows.isEmpty()) return builtinRows
+
+        val seen = HashSet<String>(dbRows.size + builtinRows.size)
+        val merged = ArrayList<ReverseArabicEntryEntity>(dbRows.size + builtinRows.size)
+        for (row in dbRows) {
+            val k = "${ArabicTextUtils.canonicalizeArabicWithDiacritics(row.vocalizedArabic)}|${row.englishWord.lowercase(Locale.US)}|${row.partOfSpeech.lowercase(Locale.US)}"
+            if (seen.add(k)) merged.add(row)
+        }
+        for (row in builtinRows) {
+            val k = "${ArabicTextUtils.canonicalizeArabicWithDiacritics(row.vocalizedArabic)}|${row.englishWord.lowercase(Locale.US)}|${row.partOfSpeech.lowercase(Locale.US)}"
+            if (seen.add(k)) merged.add(row)
+        }
+        return merged
     }
 
     private fun buildReverseArabicGroups(

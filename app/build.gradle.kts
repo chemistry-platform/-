@@ -19,6 +19,29 @@ android {
     val githubRepo = System.getenv("GITHUB_REPO") ?: "unknown/unknown"
     buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
 
+    fun readConfigValue(key: String): String {
+      val fromEnv = System.getenv(key)?.trim()
+      if (!fromEnv.isNullOrEmpty()) return fromEnv
+      val dotEnv = rootProject.file(".env")
+      if (dotEnv.exists()) {
+        dotEnv.readLines().forEach { line ->
+          val trimmed = line.trim()
+          if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+            val eqIdx = trimmed.indexOf('=')
+            if (eqIdx > 0 && trimmed.substring(0, eqIdx).trim() == key) {
+              return trimmed.substring(eqIdx + 1).trim().trim('"', '\'')
+            }
+          }
+        }
+      }
+      return ""
+    }
+
+    val supabaseUrl = readConfigValue("SUPABASE_URL").trimEnd('/').replace("\"", "\\\"")
+    val supabaseAnonKey = readConfigValue("SUPABASE_ANON_KEY").replace("\"", "\\\"")
+    buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+    buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     resourceConfigurations.addAll(listOf("en", "ar"))
   }

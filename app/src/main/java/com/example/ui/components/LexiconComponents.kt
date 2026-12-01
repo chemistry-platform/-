@@ -84,6 +84,7 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.core.Accent
 import com.example.core.AppLanguage
+import com.example.core.ArabicDiacritizer
 import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
 import com.example.core.AudioSpeedOptions
@@ -96,7 +97,12 @@ import com.example.domain.model.InstantTranslationResult
 import com.example.domain.model.LanguageDirection
 import com.example.domain.model.PhraseSheetData
 import com.example.domain.model.SearchSuggestion
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicButtonStyle
+import com.example.ui.theme.ArabicHeadingStyle
+import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveTextStyle
 import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -144,8 +150,8 @@ fun LanguageSwapBar(
             )
             Text(
                 text = sourceAr,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = semantic.wordSubline,
+                style = ArabicSublineStyle,
+                color = semantic.arabicText,
                 textAlign = TextAlign.Center
             )
         }
@@ -178,8 +184,8 @@ fun LanguageSwapBar(
             )
             Text(
                 text = targetAr,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = semantic.wordSubline,
+                style = ArabicSublineStyle,
+                color = semantic.arabicText,
                 textAlign = TextAlign.Center
             )
         }
@@ -496,11 +502,19 @@ fun InteractiveWordChip(
                 ) {
                     Text(
                         text = word,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = if (highlighted) colors.primary else colors.secondary,
-                        maxLines = 1,
+                        style = if (wordIsArabic) {
+                            ArabicBodyStyle.copy(fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium)
+                        } else {
+                            MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        color = when {
+                            highlighted -> colors.primary
+                            wordIsArabic -> colors.onSurface
+                            else -> colors.secondary
+                        },
+                        maxLines = if (wordIsArabic) 2 else 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -510,10 +524,9 @@ fun InteractiveWordChip(
                     ) {
                         Text(
                             text = subTrimmed,
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp,
-                            color = LocalSemanticColors.current.wordSubline,
-                            maxLines = 1,
+                            style = if (subIsArabic) ArabicSublineStyle else MaterialTheme.typography.labelSmall,
+                            color = if (subIsArabic) LocalSemanticColors.current.arabicText else colors.onSurfaceVariant,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -811,9 +824,10 @@ fun ArabicTranslatedText(
     color: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier
 ) {
+    val displayText = remember(text) { ArabicDiacritizer.diacritizeSelective(text) }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Text(
-            text = text,
+            text = displayText,
             style = style,
             color = color,
             modifier = modifier
@@ -951,10 +965,14 @@ fun LongTextAudioBar(
                         isPlaying -> tr("Reading...", "جاري القراءة...")
                         else -> title
                     },
-                    style = MaterialTheme.typography.labelMedium,
+                    style = adaptiveTextStyle(
+                        text = title,
+                        englishStyle = MaterialTheme.typography.labelMedium,
+                        arabicStyle = ArabicButtonStyle
+                    ),
                     color = if (isPlaying) colors.primary else colors.secondary,
                     modifier = Modifier.weight(1f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
@@ -1295,7 +1313,11 @@ fun InstantTranslationCard(
                 ) {
                     Text(
                         text = result.query,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        style = if (result.isArabicSource) {
+                            ArabicHeadingStyle
+                        } else {
+                            MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        },
                         color = colors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1382,66 +1404,66 @@ fun InstantTranslationCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Text(
-                                text = result.translation,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = transColor,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("instant_translation_text")
-                            )
-                        }
-                        val prefix = "inst_trans_${result.translation.hashCode()}"
-                        SentenceDualSpeakerButtons(
-                            playingKey = playingKey,
-                            keyPrefix = prefix,
-                            onPlayUs = {
-                                audioManager.playSentenceAudio(
-                                    sentence = result.translation,
-                                    audioUrl = null,
-                                    key = "${prefix}_us",
-                                    accentOverride = Accent.US
-                                )
-                            },
-                            onPlayUk = {
-                                audioManager.playSentenceAudio(
-                                    sentence = result.translation,
-                                    audioUrl = null,
-                                    key = "${prefix}_uk",
-                                    accentOverride = Accent.UK
-                                )
-                            },
-                            onStop = { audioManager.stopPlayback() }
+                        Text(
+                            text = result.translation,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.secondary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("instant_translation_text")
                         )
                     }
-                } else {
-                    ArabicTranslatedText(
-                        text = result.translation,
-                        isMachineTranslated = result.isMachine,
-                        showMachineLabel = false,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = transColor,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("instant_translation_text")
+                    val prefix = "inst_trans_${result.translation.hashCode()}"
+                    SentenceDualSpeakerButtons(
+                        playingKey = playingKey,
+                        keyPrefix = prefix,
+                        onPlayUs = {
+                            audioManager.playSentenceAudio(
+                                sentence = result.translation,
+                                audioUrl = null,
+                                key = "${prefix}_us",
+                                accentOverride = Accent.US
+                            )
+                        },
+                        onPlayUk = {
+                            audioManager.playSentenceAudio(
+                                sentence = result.translation,
+                                audioUrl = null,
+                                key = "${prefix}_uk",
+                                accentOverride = Accent.UK
+                            )
+                        },
+                        onStop = { audioManager.stopPlayback() }
                     )
                 }
-            } else if (result.noMeaningFound) {
-                Text(
-                    text = "No idiom meaning found / لم يُعثر على معنى للتعبير",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.testTag("instant_no_idiom_meaning")
-                )
-            } else if (result.missingPack) {
-                Text(
-                    text = "Download the offline language packs to enable instant offline translation.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = semantic.wordSubline
+            } else {
+                ArabicTranslatedText(
+                    text = result.translation,
+                    isMachineTranslated = result.isMachine,
+                    showMachineLabel = false,
+                    style = ArabicHeadingStyle,
+                    color = semantic.arabicText,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("instant_translation_text")
                 )
             }
+        } else if (result.noMeaningFound) {
+            Text(
+                text = "No idiom meaning found / لم يُعثر على معنى للتعبير",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.testTag("instant_no_idiom_meaning")
+            )
+        } else if (result.missingPack) {
+            Text(
+                text = "Download the offline language packs to enable instant offline translation.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
         }
     }
+}
 }
 
 /**
@@ -1485,7 +1507,11 @@ fun PhraseFallbackBottomSheet(
                 ) {
                     Text(
                         text = sheetData.phrase,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        style = if (isArabicPhrase) {
+                            ArabicHeadingStyle
+                        } else {
+                            MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
+                        },
                         color = colors.onSurface,
                         modifier = Modifier.weight(1f)
                     )
@@ -1570,7 +1596,7 @@ fun PhraseFallbackBottomSheet(
                             Text(
                                 text = meaning,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = LocalSemanticColors.current.definitionTranslation,
+                                color = colors.secondary,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -1579,8 +1605,8 @@ fun PhraseFallbackBottomSheet(
                             text = meaning,
                             isMachineTranslated = sheetData.isArabicMachine,
                             showMachineLabel = false,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = LocalSemanticColors.current.definitionTranslation,
+                            style = ArabicBodyStyle.copy(fontWeight = FontWeight.SemiBold),
+                            color = LocalSemanticColors.current.arabicText,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -1588,7 +1614,7 @@ fun PhraseFallbackBottomSheet(
                     Text(
                         text = "Download offline language pack for offline meanings.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = LocalSemanticColors.current.wordSubline
+                        color = colors.onSurfaceVariant
                     )
                 }
 
@@ -1612,8 +1638,8 @@ fun PhraseFallbackBottomSheet(
                     )
                     Text(
                         text = StaticLabels.arabicFor("Examples"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LocalSemanticColors.current.wordSubline
+                        style = ArabicSublineStyle,
+                        color = LocalSemanticColors.current.arabicText
                     )
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -1662,8 +1688,8 @@ fun PhraseFallbackBottomSheet(
                                     text = sheetData.exampleArabic,
                                     isMachineTranslated = sheetData.exampleIsMachine,
                                     showMachineLabel = false,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = LocalSemanticColors.current.exampleTranslation,
+                                    style = ArabicBodyStyle,
+                                    color = LocalSemanticColors.current.arabicText,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -1677,23 +1703,36 @@ fun PhraseFallbackBottomSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (ArabicTextUtils.isMultiWordQuery(sheetData.phrase)) {
+                    val analyzeLabel = tr("Analyze Phrase", "تحليل العبارة")
                     Button(
                         onClick = {
                             onDismiss()
                             onOpenSentenceLookup(sheetData.phrase)
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
                     ) {
-                        Text(tr("Analyze Phrase", "تحليل العبارة"))
+                        Text(
+                            text = analyzeLabel,
+                            style = adaptiveTextStyle(analyzeLabel, MaterialTheme.typography.labelLarge, ArabicButtonStyle)
+                        )
                     }
                 }
+                val closeLabel = tr("Close", "إغلاق")
                 OutlinedButton(
                     onClick = onDismiss,
                     border = BorderStroke(1.dp, colors.outline),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text(tr("Close", "إغلاق"), color = colors.onSurface)
+                    Text(
+                        text = closeLabel,
+                        style = adaptiveTextStyle(closeLabel, MaterialTheme.typography.labelLarge, ArabicButtonStyle),
+                        color = colors.onSurface
+                    )
                 }
             }
         }
@@ -2064,18 +2103,20 @@ fun SectionHeaderWithArabic(
             }
         }
         if (arabicSub.isNotEmpty()) {
-            Text(
-                text = arabicSub,
-                style = MaterialTheme.typography.labelSmall,
-                color = semantic.wordSubline
-            )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Text(
+                    text = arabicSub,
+                    style = ArabicSublineStyle,
+                    color = semantic.arabicText
+                )
+            }
         }
     }
 }
 
 /**
  * Full-width "See more" / "See less" footer row with down/up arrow.
- * Always displays English label + Soft Amber (#F2B94B) Arabic sub-line underneath.
+ * Always displays English label + Arabic Blue (#6CB4FF) sub-line underneath.
  */
 @Composable
 fun FullWidthSeeMoreFooter(
@@ -2100,7 +2141,7 @@ fun FullWidthSeeMoreFooter(
         Surface(
             modifier = modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minHeight = 52.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .clickableOrDoubleTap(
                     onClick = onClick,
@@ -2122,21 +2163,23 @@ fun FullWidthSeeMoreFooter(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = semantic.wordSubline
+                        color = colors.onSurface
                     )
                     if (subLabel.isNotEmpty()) {
-                        Text(
-                            text = subLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = semantic.wordSubline.copy(alpha = 0.85f)
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = subLabel,
+                                style = ArabicButtonStyle,
+                                color = semantic.arabicText
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                     contentDescription = label,
-                    tint = semantic.wordSubline,
+                    tint = semantic.arabicText,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -2183,7 +2226,7 @@ fun LiveSearchSuggestionRow(
     val hasArabicPreview = remember(cappedPreview) {
         ArabicTextUtils.containsArabicLetters(cappedPreview)
     }
-    val styledMeanings = remember(posSegments, cappedPreview, semantic.wordSubline) {
+    val styledMeanings = remember(posSegments, cappedPreview, semantic.arabicText) {
         buildAnnotatedString {
             if (posSegments.isEmpty() && cappedPreview.isNotBlank()) {
                 append(cappedPreview)
@@ -2195,7 +2238,7 @@ fun LiveSearchSuggestionRow(
                         withStyle(
                             SpanStyle(
                                 fontWeight = FontWeight.Bold,
-                                color = semantic.wordSubline
+                                color = semantic.arabicText
                             )
                         ) {
                             append(match.groupValues[1])
@@ -2213,7 +2256,7 @@ fun LiveSearchSuggestionRow(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 56.dp)
                 .clickableOrDoubleTap(
                     onClick = onOpenWord,
                     onDoubleClick = onDoubleTapCollapse
@@ -2228,7 +2271,11 @@ fun LiveSearchSuggestionRow(
             ) {
                 Text(
                     text = suggestion.word,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                    style = if (suggestion.isArabic) {
+                        ArabicBodyStyle.copy(fontWeight = FontWeight.Bold)
+                    } else {
+                        MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+                    },
                     color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2242,8 +2289,8 @@ fun LiveSearchSuggestionRow(
                 ) {
                     Text(
                         text = styledMeanings,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
+                        style = if (hasArabicPreview) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
+                        color = if (hasArabicPreview) semantic.arabicText else colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -2326,8 +2373,8 @@ fun FirstLaunchOfflinePackDialog(
                     )
                     Text(
                         text = StaticLabels.arabicFor("Pro Pack"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = semantic.wordSubline
+                        style = ArabicSublineStyle,
+                        color = semantic.arabicText
                     )
                 }
                 IconButton(
@@ -2351,11 +2398,13 @@ fun FirstLaunchOfflinePackDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurface
                 )
-                Text(
-                    text = "استخدم التطبيق بدون إنترنت واحصل على الترجمة بسرعة فائقة. اضغط تنزيل.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = semantic.wordSubline
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = "استخدم التطبيق بدون إنترنت واحصل على الترجمة بسرعة فائقة. اضغط تنزيل.",
+                        style = ArabicBodyStyle,
+                        color = semantic.arabicText
+                    )
+                }
 
                 when (packState) {
                     is OfflinePackState.Downloading -> {
@@ -2470,11 +2519,13 @@ fun FirstLaunchOfflinePackDialog(
             title = {
                 Column {
                     Text("Are you sure you want to close?", style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        text = "هل أنت متأكد من الإغلاق؟",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantic.wordSubline
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = "هل أنت متأكد من الإغلاق؟",
+                            style = ArabicSublineStyle,
+                            color = semantic.arabicText
+                        )
+                    }
                 }
             },
             confirmButton = {

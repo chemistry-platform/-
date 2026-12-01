@@ -108,7 +108,11 @@ import com.example.ui.components.SentenceDualSpeakerButtons
 import com.example.ui.components.SentenceSpeakerButton
 import com.example.ui.components.WORD_DETAIL_INITIAL_VISIBLE
 import com.example.ui.components.clickableOrDoubleTap
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.adaptiveInputTextStyle
+import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.viewmodel.UsageFilterOption
 import com.example.ui.viewmodel.WordDetailViewModel
 import kotlinx.coroutines.launch
@@ -296,7 +300,12 @@ fun WordDetailScreen(
                         }
                     },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+                    textStyle = adaptiveInputTextStyle(
+                        text = inlineQuery,
+                        color = colors.onSurface,
+                        englishStyle = MaterialTheme.typography.bodyMedium,
+                        arabicStyle = ArabicBodyStyle
+                    ),
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = colors.surface,
@@ -380,16 +389,21 @@ fun WordDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
+                                        val sentQueryText = "Translate sentence: \"${inlineQuery.trim()}\""
                                         Text(
-                                            text = "Translate sentence: \"${inlineQuery.trim()}\"",
-                                            style = MaterialTheme.typography.labelLarge,
+                                            text = sentQueryText,
+                                            style = adaptiveTextStyle(
+                                                text = inlineQuery,
+                                                englishStyle = MaterialTheme.typography.labelLarge,
+                                                arabicStyle = ArabicBodyStyle
+                                            ),
                                             color = colors.secondary,
                                             modifier = Modifier.weight(1f)
                                         )
                                         Text(
                                             text = "Translate",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = semantic.wordSubline
+                                            color = colors.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -1257,16 +1271,25 @@ fun WordDetailScreen(
                                                         ) {
                                                             Text(
                                                                 text = member.word,
-                                                                style = MaterialTheme.typography.labelLarge,
-                                                                color = colors.secondary
+                                                                style = if (memberIsArabic) {
+                                                                    ArabicBodyStyle.copy(fontWeight = FontWeight.Bold)
+                                                                } else {
+                                                                    MaterialTheme.typography.labelLarge
+                                                                },
+                                                                color = if (memberIsArabic) colors.onSurface else colors.secondary
                                                             )
                                                         }
                                                         if (!memberArabic.isNullOrBlank()) {
-                                                            Text(
-                                                                text = memberArabic,
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                color = semantic.wordSubline
-                                                            )
+                                                            val memberTransIsArabic = ArabicTextUtils.containsArabicLetters(memberArabic)
+                                                            CompositionLocalProvider(
+                                                                LocalLayoutDirection provides if (memberTransIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                                            ) {
+                                                                Text(
+                                                                    text = memberArabic,
+                                                                    style = if (memberTransIsArabic) ArabicSublineStyle else MaterialTheme.typography.bodySmall,
+                                                                    color = if (memberTransIsArabic) semantic.arabicText else colors.onSurfaceVariant
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                     Row(
@@ -1443,7 +1466,7 @@ fun WordDetailScreen(
                                                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                                                 Text(
                                                                     text = pair.arabic,
-                                                                    style = MaterialTheme.typography.bodyMedium,
+                                                                    style = ArabicBodyStyle,
                                                                     color = colors.onSurface,
                                                                     modifier = Modifier.weight(1f)
                                                                 )
@@ -1471,7 +1494,7 @@ fun WordDetailScreen(
                                                                 Text(
                                                                     text = pair.english,
                                                                     style = MaterialTheme.typography.bodySmall,
-                                                                    color = semantic.exampleTranslation,
+                                                                    color = colors.secondary,
                                                                     modifier = Modifier.weight(1f)
                                                                 )
                                                             }
@@ -1536,8 +1559,8 @@ fun WordDetailScreen(
                                                             text = pair.arabic,
                                                             isMachineTranslated = false,
                                                             showMachineLabel = false,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = semantic.exampleTranslation,
+                                                            style = ArabicBodyStyle,
+                                                            color = semantic.arabicText,
                                                             modifier = Modifier.fillMaxWidth()
                                                         )
                                                     }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +55,8 @@ import com.example.core.AudioPlayerManager
 import com.example.domain.model.GrammarLesson
 import com.example.ui.components.SectionHeaderWithArabic
 import com.example.ui.components.SentenceSpeakerButton
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
 
 @Composable
@@ -185,7 +189,7 @@ fun GrammarLessonScreen(
                                     Text(
                                         text = lesson.curriculum,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = semantic.wordSubline,
+                                        color = colors.onTertiaryContainer,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
@@ -201,8 +205,8 @@ fun GrammarLessonScreen(
                         if (displayMode != 0) {
                             Text(
                                 text = lesson.titleAr,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = semantic.wordSubline
+                                style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
+                                color = semantic.arabicText
                             )
                         }
                     }
@@ -216,33 +220,42 @@ fun GrammarLessonScreen(
                         }
                         if (displayMode == 2) Spacer(modifier = Modifier.height(4.dp))
                         if (displayMode != 0) {
-                            Text(text = lesson.overviewAr, style = MaterialTheme.typography.bodyMedium, color = semantic.definitionTranslation)
+                            Text(
+                                text = lesson.overviewAr,
+                                style = ArabicBodyStyle,
+                                color = semantic.arabicText
+                            )
                         }
                     }
                 }
 
-                // Form / Formula
+                // Form / Formula (Purple formula accent, Arabic text stays ARABIC_BLUE)
                 item(key = "lesson_form") {
-                    GrammarSectionCard(titleEn = "Form", titleAr = "الصيغة والقاعدة") {
+                    GrammarSectionCard(
+                        titleEn = "Form",
+                        titleAr = "الصيغة والقاعدة",
+                        accentBorderColor = semantic.formulaPurple.copy(alpha = 0.65f),
+                        titleAccentColor = semantic.formulaPurple
+                    ) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            color = colors.surfaceVariant,
+                            color = semantic.formulaPurpleContainer,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, semantic.divider)
+                            border = BorderStroke(1.dp, semantic.formulaPurple.copy(alpha = 0.5f))
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (displayMode != 1) {
                                     Text(
                                         text = lesson.formEn,
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.primary
+                                        color = semantic.formulaPurple
                                     )
                                 }
                                 if (displayMode != 0) {
                                     Text(
                                         text = lesson.formAr,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = semantic.wordSubline
+                                        style = ArabicBodyStyle,
+                                        color = semantic.arabicText
                                     )
                                 }
                             }
@@ -260,7 +273,7 @@ fun GrammarLessonScreen(
                                         Text(
                                             text = "${rule.number}.",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = colors.secondary,
+                                            color = semantic.tipTeal,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -268,7 +281,11 @@ fun GrammarLessonScreen(
                                                 Text(text = rule.descriptionEn, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
                                             }
                                             if (displayMode != 0) {
-                                                Text(text = rule.descriptionAr, style = MaterialTheme.typography.bodySmall, color = semantic.definitionTranslation)
+                                                Text(
+                                                    text = rule.descriptionAr,
+                                                    style = ArabicBodyStyle,
+                                                    color = semantic.arabicText
+                                                )
                                             }
                                         }
                                     }
@@ -278,16 +295,23 @@ fun GrammarLessonScreen(
                     }
                 }
 
-                // Examples
+                // Examples (Correct = green checkmark/border, Wrong = red X/border, Arabic text = ARABIC_BLUE)
                 if (lesson.examples.isNotEmpty()) {
                     item(key = "lesson_examples") {
                         GrammarSectionCard(titleEn = "Examples", titleAr = "أمثلة توضيحية") {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 lesson.examples.forEachIndexed { idx, ex ->
                                     val exKey = "g_ex_${lesson.id}_$idx"
+                                    val statusColor = if (ex.isCorrect) semantic.correctGreen else semantic.wrongRed
+                                    val containerBg = if (ex.isCorrect) {
+                                        semantic.correctGreenContainer.copy(alpha = 0.55f)
+                                    } else {
+                                        semantic.wrongRedContainer.copy(alpha = 0.55f)
+                                    }
                                     Surface(
-                                        color = colors.surfaceVariant.copy(alpha = 0.5f),
-                                        shape = RoundedCornerShape(10.dp)
+                                        color = containerBg,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(10.dp),
@@ -301,8 +325,8 @@ fun GrammarLessonScreen(
                                                 Icon(
                                                     imageVector = if (ex.isCorrect) Icons.Rounded.Check else Icons.Rounded.Close,
                                                     contentDescription = if (ex.isCorrect) "Correct example" else "Incorrect example",
-                                                    tint = if (ex.isCorrect) colors.secondary else colors.error,
-                                                    modifier = Modifier.size(16.dp)
+                                                    tint = statusColor,
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                                 if (displayMode != 1) {
                                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -335,7 +359,8 @@ fun GrammarLessonScreen(
                                             if (displayMode != 0) {
                                                 Text(
                                                     text = ex.sentenceAr,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(color = semantic.definitionTranslation)
+                                                    style = ArabicBodyStyle,
+                                                    color = semantic.arabicText
                                                 )
                                             }
                                         }
@@ -346,24 +371,38 @@ fun GrammarLessonScreen(
                     }
                 }
 
-                // Comparison Notes
+                // Comparison Notes (Teal accent)
                 if (lesson.comparisonNotesEn.isNotBlank() || lesson.comparisonNotesAr.isNotBlank()) {
                     item(key = "lesson_comparison") {
-                        GrammarSectionCard(titleEn = "Comparison & Nuances", titleAr = "فروق ومقارنات دقيقة") {
+                        GrammarSectionCard(
+                            titleEn = "Comparison & Nuances",
+                            titleAr = "فروق ومقارنات دقيقة",
+                            accentBorderColor = semantic.tipTeal.copy(alpha = 0.55f),
+                            titleAccentColor = semantic.tipTeal
+                        ) {
                             if (displayMode != 1 && lesson.comparisonNotesEn.isNotBlank()) {
                                 Text(text = lesson.comparisonNotesEn, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
                             }
                             if (displayMode != 0 && lesson.comparisonNotesAr.isNotBlank()) {
-                                Text(text = lesson.comparisonNotesAr, style = MaterialTheme.typography.bodySmall, color = semantic.definitionTranslation)
+                                Text(
+                                    text = lesson.comparisonNotesAr,
+                                    style = ArabicBodyStyle,
+                                    color = semantic.arabicText
+                                )
                             }
                         }
                     }
                 }
 
-                // Common Mistakes
+                // Common Mistakes (WrongRed accent, Arabic text stays ARABIC_BLUE)
                 if (lesson.commonMistakesEn.isNotEmpty() || lesson.commonMistakesAr.isNotEmpty()) {
                     item(key = "lesson_mistakes") {
-                        GrammarSectionCard(titleEn = "Common Mistakes", titleAr = "أخطاء شائعة") {
+                        GrammarSectionCard(
+                            titleEn = "Common Mistakes",
+                            titleAr = "أخطاء شائعة",
+                            accentBorderColor = semantic.wrongRed.copy(alpha = 0.55f),
+                            titleAccentColor = semantic.wrongRed
+                        ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val count = maxOf(lesson.commonMistakesEn.size, lesson.commonMistakesAr.size)
                                 for (i in 0 until count) {
@@ -373,7 +412,7 @@ fun GrammarLessonScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = "Common mistake",
-                                            tint = colors.error,
+                                            tint = semantic.wrongRed,
                                             modifier = Modifier
                                                 .padding(top = 2.dp)
                                                 .size(18.dp)
@@ -383,7 +422,11 @@ fun GrammarLessonScreen(
                                                 Text(text = en, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
                                             }
                                             if (displayMode != 0 && ar.isNotBlank()) {
-                                                Text(text = ar, style = MaterialTheme.typography.bodySmall, color = semantic.definitionTranslation)
+                                                Text(
+                                                    text = ar,
+                                                    style = ArabicBodyStyle,
+                                                    color = semantic.arabicText
+                                                )
                                             }
                                         }
                                     }
@@ -393,29 +436,69 @@ fun GrammarLessonScreen(
                     }
                 }
 
-                // Watch Out
+                // Watch Out (LIGHT_YELLOW caution highlight accent, Arabic text stays ARABIC_BLUE)
                 if (lesson.watchOutEn.isNotBlank() || lesson.watchOutAr.isNotBlank()) {
                     item(key = "lesson_watch_out") {
-                        GrammarSectionCard(titleEn = "Watch Out", titleAr = "انتبه جيداً") {
-                            if (displayMode != 1 && lesson.watchOutEn.isNotBlank()) {
-                                Text(text = lesson.watchOutEn, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
-                            }
-                            if (displayMode != 0 && lesson.watchOutAr.isNotBlank()) {
-                                Text(text = lesson.watchOutAr, style = MaterialTheme.typography.bodySmall, color = semantic.wordSubline)
+                        GrammarSectionCard(
+                            titleEn = "Watch Out",
+                            titleAr = "انتبه جيداً",
+                            accentBorderColor = semantic.cautionHighlight.copy(alpha = 0.7f),
+                            titleAccentColor = semantic.cautionHighlight
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Warning,
+                                    contentDescription = "Caution",
+                                    tint = semantic.cautionHighlight,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(20.dp)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (displayMode != 1 && lesson.watchOutEn.isNotBlank()) {
+                                        Text(
+                                            text = lesson.watchOutEn,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.onSurface
+                                        )
+                                    }
+                                    if (displayMode != 0 && lesson.watchOutAr.isNotBlank()) {
+                                        Text(
+                                            text = lesson.watchOutAr,
+                                            style = ArabicBodyStyle,
+                                            color = semantic.arabicText
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // Arabic vs English
+                // Arabic vs English (Teal accent)
                 if (lesson.arabicVsEnglishEn.isNotBlank() || lesson.arabicVsEnglishAr.isNotBlank()) {
                     item(key = "lesson_ar_vs_en") {
-                        GrammarSectionCard(titleEn = "Arabic vs English", titleAr = "المقارنة بين العربية والإنجليزية") {
+                        GrammarSectionCard(
+                            titleEn = "Arabic vs English",
+                            titleAr = "المقارنة بين العربية والإنجليزية",
+                            accentBorderColor = semantic.tipTeal.copy(alpha = 0.55f),
+                            titleAccentColor = semantic.tipTeal
+                        ) {
                             if (displayMode != 1 && lesson.arabicVsEnglishEn.isNotBlank()) {
                                 Text(text = lesson.arabicVsEnglishEn, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
                             }
                             if (displayMode != 0 && lesson.arabicVsEnglishAr.isNotBlank()) {
-                                Text(text = lesson.arabicVsEnglishAr, style = MaterialTheme.typography.bodySmall, color = semantic.definitionTranslation)
+                                Text(
+                                    text = lesson.arabicVsEnglishAr,
+                                    style = ArabicBodyStyle,
+                                    color = semantic.arabicText
+                                )
                             }
                         }
                     }
@@ -450,21 +533,29 @@ fun GrammarLessonScreen(
                                                 )
                                                 Text(
                                                     text = wp.wordAr,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = semantic.wordSubline
+                                                    style = ArabicSublineStyle,
+                                                    color = semantic.arabicText
                                                 )
                                             }
                                             if (displayMode != 1 && wp.patternEn.isNotBlank()) {
                                                 Text(text = wp.patternEn, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                             }
                                             if (displayMode != 0 && wp.patternAr.isNotBlank()) {
-                                                Text(text = wp.patternAr, style = MaterialTheme.typography.bodySmall, color = semantic.wordSubline)
+                                                Text(
+                                                    text = wp.patternAr,
+                                                    style = ArabicBodyStyle,
+                                                    color = semantic.arabicText
+                                                )
                                             }
                                             if (displayMode != 1 && wp.exampleEn.isNotBlank()) {
                                                 Text(text = wp.exampleEn, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
                                             }
                                             if (displayMode != 0 && wp.exampleAr.isNotBlank()) {
-                                                Text(text = wp.exampleAr, style = MaterialTheme.typography.bodySmall, color = semantic.definitionTranslation)
+                                                Text(
+                                                    text = wp.exampleAr,
+                                                    style = ArabicBodyStyle,
+                                                    color = semantic.arabicText
+                                                )
                                             }
                                         }
                                     }
@@ -482,6 +573,8 @@ fun GrammarLessonScreen(
 internal fun GrammarSectionCard(
     titleEn: String,
     titleAr: String,
+    accentBorderColor: Color? = null,
+    titleAccentColor: Color? = null,
     content: @Composable () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -490,7 +583,7 @@ internal fun GrammarSectionCard(
         modifier = Modifier.fillMaxWidth(),
         color = colors.surface,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, semantic.divider)
+        border = BorderStroke(1.dp, accentBorderColor ?: semantic.divider)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -499,7 +592,7 @@ internal fun GrammarSectionCard(
             SectionHeaderWithArabic(
                 englishTitle = titleEn,
                 arabicSublineOverride = titleAr,
-                titleColor = colors.onSurface
+                titleColor = titleAccentColor ?: colors.onSurface
             )
             HorizontalDivider(color = semantic.divider, thickness = 1.dp)
             content()

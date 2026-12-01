@@ -62,7 +62,11 @@ import com.example.domain.model.PosSenseGroup
 import com.example.domain.model.ReverseEnglishMatch
 import com.example.domain.model.SenseItem
 import com.example.domain.model.WordEntry
+import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicHeadingStyle
+import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.containsArabicScript
 import java.util.Locale
 
 internal const val WORD_DETAIL_INITIAL_VISIBLE = 10
@@ -97,11 +101,13 @@ internal fun PosBadgeWithArabic(
                 color = colors.onSurface
             )
             if (arLabel.isNotBlank()) {
-                Text(
-                    text = arLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = semantic.wordSubline
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = arLabel,
+                        style = ArabicSublineStyle,
+                        color = semantic.arabicText
+                    )
+                }
             }
         }
     }
@@ -166,7 +172,7 @@ internal fun HeadwordCard(
                 ) {
                     Text(
                         text = entry.displayWord.ifBlank { entry.word },
-                        style = MaterialTheme.typography.displayLarge,
+                        style = if (entry.isArabicWord) ArabicHeadingStyle else MaterialTheme.typography.displayLarge,
                         color = colors.onSurface,
                         modifier = Modifier.weight(1f),
                         maxLines = 2,
@@ -183,7 +189,7 @@ internal fun HeadwordCard(
                     Icon(
                         imageVector = if (isFavorite) Icons.Rounded.Star else AppIcons.StarOutline,
                         contentDescription = "Favorite",
-                        tint = if (isFavorite) semantic.wordSubline else colors.onSurfaceVariant,
+                        tint = if (isFavorite) semantic.cautionHighlight else colors.onSurfaceVariant,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -273,18 +279,26 @@ internal fun HeadwordCard(
                             val isSelected = ArabicTextUtils.canonicalizeArabicWithDiacritics(vocalized) == activeCanonical
                             Surface(
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 44.dp)
                                     .clip(RoundedCornerShape(999.dp))
                                     .clickable { onSelectVocalizedForm(vocalized) },
-                                color = if (isSelected) colors.primaryContainer else colors.surfaceVariant,
+                                color = if (isSelected) semantic.elevatedSurface else colors.surfaceVariant,
                                 shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, if (isSelected) colors.primary else semantic.divider)
-                            ) {
-                                Text(
-                                    text = vocalized,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isSelected) colors.primary else colors.onSurface,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) semantic.arabicText else semantic.divider
                                 )
+                            ) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        text = vocalized,
+                                        style = ArabicSublineStyle.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                        ),
+                                        color = colors.onSurface,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -335,6 +349,7 @@ internal fun HeadwordCard(
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             posSummary.meanings.take(12).forEach { meaning ->
+                                                val meaningIsArabic = containsArabicScript(meaning)
                                                 Surface(
                                                     modifier = Modifier
                                                         .defaultMinSize(minHeight = 40.dp)
@@ -347,9 +362,13 @@ internal fun HeadwordCard(
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Text(
                                                             text = meaning,
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            color = colors.onSurface,
-                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                            style = if (meaningIsArabic) {
+                                                                ArabicBodyStyle
+                                                            } else {
+                                                                MaterialTheme.typography.labelMedium
+                                                            },
+                                                            color = if (meaningIsArabic) semantic.arabicText else colors.onSurface,
+                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                                         )
                                                     }
                                                 }
@@ -388,8 +407,8 @@ internal fun HeadwordCard(
                                             Box(contentAlignment = Alignment.Center) {
                                                 Text(
                                                     text = arText,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = colors.onSurface,
+                                                    style = ArabicBodyStyle,
+                                                    color = semantic.arabicText,
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                                 )
                                             }
@@ -447,7 +466,11 @@ internal fun HeadwordCard(
                                     ) {
                                         Text(
                                             text = formItem.form,
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            style = if (formIsArabic) {
+                                                ArabicBodyStyle.copy(fontWeight = FontWeight.Bold)
+                                            } else {
+                                                MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                            },
                                             color = colors.onSurface
                                         )
                                         if (formItem.label.isNotBlank()) {
@@ -459,11 +482,13 @@ internal fun HeadwordCard(
                                         }
                                     }
                                     if (labelAr.isNotBlank()) {
-                                        Text(
-                                            text = labelAr,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = semantic.wordSubline
-                                        )
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = labelAr,
+                                                style = ArabicSublineStyle,
+                                                color = semantic.arabicText
+                                            )
+                                        }
                                     }
                                 }
                                 IconButton(
@@ -544,7 +569,7 @@ internal fun HeadwordCard(
                             Text(
                                 text = tagText,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                color = semantic.wordSubline,
+                                color = colors.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -745,8 +770,8 @@ private fun SenseCardContent(
                             text = translatedMeaning,
                             isMachineTranslated = sense.definitionArabicIsMachine,
                             showMachineLabel = false,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = semantic.definitionTranslation,
+                            style = ArabicBodyStyle.copy(fontWeight = FontWeight.SemiBold),
+                            color = semantic.arabicText,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("sense_arabic_def_${sense.partOfSpeech}_${sense.index}")
@@ -768,7 +793,7 @@ private fun SenseCardContent(
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         Text(
                             text = sense.definition,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            style = ArabicBodyStyle.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.onSurface,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -778,7 +803,7 @@ private fun SenseCardContent(
                             Text(
                                 text = translatedMeaning,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = semantic.definitionTranslation,
+                                color = colors.secondary,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("sense_english_def_${sense.partOfSpeech}_${sense.index}")
@@ -822,7 +847,7 @@ private fun SenseCardContent(
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
                                     text = example,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = ArabicBodyStyle,
                                     color = colors.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -842,7 +867,7 @@ private fun SenseCardContent(
                                 Text(
                                     text = exTranslation,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = semantic.exampleTranslation,
+                                    color = colors.secondary,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("arabic_$exPrefix")
@@ -875,8 +900,8 @@ private fun SenseCardContent(
                                 text = exTranslation,
                                 isMachineTranslated = sense.exampleIsMachine[example] ?: true,
                                 showMachineLabel = false,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = semantic.exampleTranslation,
+                                style = ArabicBodyStyle,
+                                color = semantic.arabicText,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("arabic_$exPrefix")
@@ -958,8 +983,12 @@ internal fun PhrasalIdiomDetailCard(
                 ) {
                     Text(
                         text = item.phrase,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = colors.secondary,
+                        style = if (phraseIsArabic) {
+                            ArabicBodyStyle.copy(fontWeight = FontWeight.Bold)
+                        } else {
+                            MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        },
+                        color = if (phraseIsArabic) colors.onSurface else colors.secondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -1003,8 +1032,8 @@ internal fun PhrasalIdiomDetailCard(
                     text = item.arabicMeaning,
                     isMachineTranslated = item.isArabicMachine,
                     showMachineLabel = false,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = semantic.definitionTranslation,
+                    style = ArabicBodyStyle.copy(fontWeight = FontWeight.SemiBold),
+                    color = semantic.arabicText,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1024,7 +1053,7 @@ internal fun PhrasalIdiomDetailCard(
                     Text(
                         text = item.englishMeaning,
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = semantic.definitionTranslation,
+                        color = colors.secondary,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1034,8 +1063,8 @@ internal fun PhrasalIdiomDetailCard(
                     text = item.arabicMeaning,
                     isMachineTranslated = item.isArabicMachine,
                     showMachineLabel = false,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurface,
+                    style = ArabicBodyStyle,
+                    color = semantic.arabicText,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1072,7 +1101,7 @@ internal fun PhrasalIdiomDetailCard(
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
                                     text = item.example,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = ArabicBodyStyle,
                                     color = colors.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -1105,8 +1134,8 @@ internal fun PhrasalIdiomDetailCard(
                         ) {
                             Text(
                                 text = item.exampleArabic,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = semantic.exampleTranslation,
+                                style = if (transIsArabic) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                                color = if (transIsArabic) semantic.arabicText else colors.secondary,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -1152,29 +1181,37 @@ private fun ConfusableCard(
                         .clip(RoundedCornerShape(6.dp))
                         .clickableOrDoubleTap(onClick = onOpenWord, onDoubleClick = onDoubleCollapse)
                         .padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Text(
-                                text = detail.word,
-                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                                color = colors.secondary
-                            )
+                            Surface(
+                                color = semantic.cautionHighlight,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = detail.word,
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = semantic.cautionTextOnHighlight,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                         if (detail.partOfSpeech.isNotBlank()) {
                             PosBadgeWithArabic(partOfSpeech = detail.partOfSpeech)
                         }
                     }
                     if (!wordArabicMeaning.isNullOrBlank()) {
-                        Text(
-                            text = wordArabicMeaning,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = semantic.wordSubline
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = wordArabicMeaning,
+                                style = ArabicBodyStyle,
+                                color = semantic.arabicText
+                            )
+                        }
                     }
                 }
 
@@ -1218,8 +1255,8 @@ private fun ConfusableCard(
                         text = detail.shortDefinitionArabic,
                         isMachineTranslated = false,
                         showMachineLabel = false,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = semantic.definitionTranslation,
+                        style = ArabicBodyStyle.copy(fontWeight = FontWeight.SemiBold),
+                        color = semantic.arabicText,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1492,15 +1529,16 @@ internal fun ReverseArabicGroupsCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
-                        color = colors.primaryContainer,
-                        shape = RoundedCornerShape(8.dp)
+                        color = semantic.elevatedSurface,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, semantic.arabicText.copy(alpha = 0.55f))
                     ) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Text(
                                 text = "${group.vocalizedForm} (${group.matches.size})",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colors.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                style = ArabicBodyStyle.copy(fontWeight = FontWeight.Bold),
+                                color = colors.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -1615,7 +1653,7 @@ private fun ReverseArabicMatchRow(
                     Text(
                         text = match.englishDefinition,
                         style = MaterialTheme.typography.bodySmall,
-                        color = semantic.definitionTranslation,
+                        color = colors.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1679,11 +1717,13 @@ internal fun VerbFormsSection(
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = colors.secondary
                                 )
-                                Text(
-                                    text = "${form.formNameArabic} — ${form.arabicMeaning}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = semantic.wordSubline
-                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        text = "${form.formNameArabic} — ${form.arabicMeaning}",
+                                        style = ArabicBodyStyle,
+                                        color = semantic.arabicText
+                                    )
+                                }
                             }
                             SentenceSpeakerButton(
                                 isPlaying = playingKey == formKey,
@@ -1700,10 +1740,15 @@ internal fun VerbFormsSection(
                             color = colors.onSurface
                         )
                         if (showArabicTranslations && form.sentenceTranslation.isNotBlank()) {
-                            Text(
+                            ArabicTranslatedText(
                                 text = form.sentenceTranslation,
-                                style = MaterialTheme.typography.bodySmall.copy(color = semantic.exampleTranslation),
-                                modifier = Modifier.testTag("trans_vf_${form.wordForm}")
+                                isMachineTranslated = false,
+                                showMachineLabel = false,
+                                style = ArabicBodyStyle,
+                                color = semantic.arabicText,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("trans_vf_${form.wordForm}")
                             )
                         }
                     }
