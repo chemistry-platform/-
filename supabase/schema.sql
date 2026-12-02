@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS public.admins (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS public.admin_attempts (
+    phone_e164 text PRIMARY KEY,
+    failed_attempts integer NOT NULL DEFAULT 0,
+    locked_until timestamptz NULL
+);
+
 CREATE TABLE IF NOT EXISTS public.sessions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     token_hash text UNIQUE NOT NULL,
@@ -69,10 +75,12 @@ CREATE INDEX IF NOT EXISTS idx_users_name_norm ON public.users(full_name_normali
 -- 2. Strict Row Level Security (NO policies -> anon/authenticated have ZERO direct table access)
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admins ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.users FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.admins FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.admin_attempts FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON TABLE public.sessions FROM PUBLIC, anon, authenticated;
 
 -- 3. Internal normalization & validation helpers (parity with Android AccountValidator)
@@ -112,7 +120,7 @@ AS $$
                         'g'
                     ),
                     'أإآٱىة',
-                    'ااايه'
+                    'اااايه'
                 )
             ),
             '\s+',
@@ -127,6 +135,7 @@ RETURNS boolean
 LANGUAGE plpgsql
 IMMUTABLE
 AS $$
+#variable_conflict use_column
 DECLARE
     v_clean text;
     v_words text[];
@@ -148,7 +157,7 @@ BEGIN
         IF char_length(v_letters_only) < 2 THEN
             RETURN false;
         END IF;
-        IF v_letters_only !~ E'^[A-Za-z\u0621-\u064A\u0671-\u06D3\u06EE-\u06FF]+$' THEN
+        IF v_letters_only !~ E'^[A-Za-z\u0621-\u064A\u0671-\u06D3\u06D5\u06EE-\u06EF\u06FA-\u06FC\u06FF]+$' THEN
             RETURN false;
         END IF;
     END LOOP;
@@ -170,6 +179,7 @@ RETURNS date
 LANGUAGE plpgsql
 STABLE
 AS $$
+#variable_conflict use_column
 DECLARE
     v_norm text;
     v_date date;
@@ -200,6 +210,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_token text;
     v_token_hash text;
@@ -245,6 +256,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_phone text;
     v_name text;
@@ -342,6 +354,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_phone text;
     v_name_norm text;
@@ -372,8 +385,8 @@ BEGIN
 
     -- Normal sign-in never queries admins table or reveals whether phone is an admin
     SELECT * INTO v_user
-    FROM public.users
-    WHERE phone_e164 = v_phone
+    FROM public.users u
+    WHERE u.phone_e164 = v_phone
     FOR UPDATE;
 
     IF NOT FOUND THEN
@@ -395,36 +408,36 @@ BEGIN
         END;
 
         IF v_attempts >= 5 THEN
-            UPDATE public.users
+            UPDATE public.users u
             SET failed_attempts = 0,
                 locked_until = now() + interval '15 minutes'
-            WHERE id = v_user.id;
+            WHERE u.id = v_user.id;
 
             RETURN jsonb_build_object('ok', false, 'error', 'too_many_attempts');
         ELSE
-            UPDATE public.users
+            UPDATE public.users u
             SET failed_attempts = v_attempts,
                 locked_until = NULL
-            WHERE id = v_user.id;
+            WHERE u.id = v_user.id;
 
             RETURN jsonb_build_object('ok', false, 'error', 'invalid_credentials');
         END IF;
     END IF;
 
     IF v_user.status = 'blocked' THEN
-        DELETE FROM public.sessions WHERE user_id = v_user.id;
+        DELETE FROM public.sessions s WHERE s.user_id = v_user.id;
         RETURN jsonb_build_object('ok', false, 'error', 'account_blocked');
     END IF;
 
-    UPDATE public.users
+    UPDATE public.users u
     SET failed_attempts = 0,
         locked_until = NULL,
         last_seen_at = now(),
-        app_version = CASE WHEN v_app_version <> '' THEN v_app_version ELSE app_version END
-    WHERE id = v_user.id;
+        app_version = CASE WHEN v_app_version <> '' THEN v_app_version ELSE u.app_version END
+    WHERE u.id = v_user.id;
 
-    DELETE FROM public.sessions
-    WHERE user_id = v_user.id AND expires_at <= now();
+    DELETE FROM public.sessions s
+    WHERE s.user_id = v_user.id AND s.expires_at <= now();
 
     v_token := encode(gen_random_bytes(32), 'hex');
     v_token_hash := encode(digest(v_token, 'sha256'), 'hex');
@@ -457,10 +470,13 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_phone text;
     v_code text;
+    v_attempt public.admin_attempts%ROWTYPE;
     v_admin public.admins%ROWTYPE;
+    v_is_valid boolean := false;
     v_attempts integer;
     v_token text;
     v_token_hash text;
@@ -473,53 +489,72 @@ BEGIN
         RETURN jsonb_build_object('ok', false, 'error', 'invalid_admin_credentials');
     END IF;
 
-    SELECT * INTO v_admin
-    FROM public.admins
-    WHERE phone_e164 = v_phone
+    -- Track attempts for ANY phone so unknown phones and real admin phones behave identically
+    INSERT INTO public.admin_attempts (phone_e164, failed_attempts, locked_until)
+    VALUES (v_phone, 0, NULL)
+    ON CONFLICT (phone_e164) DO NOTHING;
+
+    SELECT * INTO v_attempt
+    FROM public.admin_attempts aa
+    WHERE aa.phone_e164 = v_phone
     FOR UPDATE;
 
-    IF NOT FOUND THEN
-        RETURN jsonb_build_object('ok', false, 'error', 'invalid_admin_credentials');
-    END IF;
-
-    IF v_admin.locked_until IS NOT NULL AND v_admin.locked_until > now() THEN
+    IF v_attempt.locked_until IS NOT NULL AND v_attempt.locked_until > now() THEN
         RETURN jsonb_build_object(
             'ok', false,
             'error', 'too_many_attempts',
-            'locked_until', v_admin.locked_until
+            'locked_until', v_attempt.locked_until
         );
     END IF;
 
-    IF coalesce(crypt(v_code, v_admin.code_hash), '') <> v_admin.code_hash THEN
+    SELECT * INTO v_admin
+    FROM public.admins a
+    WHERE a.phone_e164 = v_phone
+    FOR UPDATE;
+
+    IF FOUND THEN
+        v_is_valid := (coalesce(crypt(v_code, v_admin.code_hash), '') = v_admin.code_hash);
+    ELSE
+        -- Equalize work with dummy bcrypt calculation
+        PERFORM crypt(v_code, gen_salt('bf', 6));
+        v_is_valid := false;
+    END IF;
+
+    IF NOT v_is_valid THEN
         v_attempts := CASE
-            WHEN v_admin.locked_until IS NOT NULL AND v_admin.locked_until <= now() THEN 1
-            ELSE coalesce(v_admin.failed_attempts, 0) + 1
+            WHEN v_attempt.locked_until IS NOT NULL AND v_attempt.locked_until <= now() THEN 1
+            ELSE coalesce(v_attempt.failed_attempts, 0) + 1
         END;
 
         IF v_attempts >= 5 THEN
-            UPDATE public.admins
+            UPDATE public.admin_attempts aa
             SET failed_attempts = 0,
                 locked_until = now() + interval '15 minutes'
-            WHERE phone_e164 = v_admin.phone_e164;
+            WHERE aa.phone_e164 = v_phone;
 
             RETURN jsonb_build_object('ok', false, 'error', 'too_many_attempts');
         ELSE
-            UPDATE public.admins
+            UPDATE public.admin_attempts aa
             SET failed_attempts = v_attempts,
                 locked_until = NULL
-            WHERE phone_e164 = v_admin.phone_e164;
+            WHERE aa.phone_e164 = v_phone;
 
             RETURN jsonb_build_object('ok', false, 'error', 'invalid_admin_credentials');
         END IF;
     END IF;
 
-    UPDATE public.admins
+    UPDATE public.admin_attempts aa
     SET failed_attempts = 0,
         locked_until = NULL
-    WHERE phone_e164 = v_admin.phone_e164;
+    WHERE aa.phone_e164 = v_phone;
 
-    DELETE FROM public.sessions
-    WHERE is_admin = true AND admin_phone_e164 = v_admin.phone_e164 AND expires_at <= now();
+    UPDATE public.admins a
+    SET failed_attempts = 0,
+        locked_until = NULL
+    WHERE a.phone_e164 = v_admin.phone_e164;
+
+    DELETE FROM public.sessions s
+    WHERE s.is_admin = true AND s.admin_phone_e164 = v_admin.phone_e164 AND s.expires_at <= now();
 
     v_token := encode(gen_random_bytes(32), 'hex');
     v_token_hash := encode(digest(v_token, 'sha256'), 'hex');
@@ -551,6 +586,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_token text;
     v_token_hash text;
@@ -568,25 +604,25 @@ BEGIN
     v_app_version := left(btrim(coalesce(app_version, '')), 64);
 
     SELECT * INTO v_sess
-    FROM public.sessions
-    WHERE token_hash = v_token_hash;
+    FROM public.sessions s
+    WHERE s.token_hash = v_token_hash;
 
     IF NOT FOUND THEN
         RETURN jsonb_build_object('ok', false, 'error', 'invalid_session');
     END IF;
 
     IF v_sess.expires_at <= now() THEN
-        DELETE FROM public.sessions WHERE id = v_sess.id;
+        DELETE FROM public.sessions s WHERE s.id = v_sess.id;
         RETURN jsonb_build_object('ok', false, 'error', 'session_expired');
     END IF;
 
     IF v_sess.is_admin THEN
         SELECT * INTO v_admin
-        FROM public.admins
-        WHERE phone_e164 = v_sess.admin_phone_e164;
+        FROM public.admins a
+        WHERE a.phone_e164 = v_sess.admin_phone_e164;
 
         IF NOT FOUND THEN
-            DELETE FROM public.sessions WHERE id = v_sess.id;
+            DELETE FROM public.sessions s WHERE s.id = v_sess.id;
             RETURN jsonb_build_object('ok', false, 'error', 'invalid_session');
         END IF;
 
@@ -602,23 +638,23 @@ BEGIN
     END IF;
 
     SELECT * INTO v_user
-    FROM public.users
-    WHERE id = v_sess.user_id;
+    FROM public.users u
+    WHERE u.id = v_sess.user_id;
 
     IF NOT FOUND THEN
-        DELETE FROM public.sessions WHERE id = v_sess.id;
+        DELETE FROM public.sessions s WHERE s.id = v_sess.id;
         RETURN jsonb_build_object('ok', false, 'error', 'invalid_session');
     END IF;
 
     IF v_user.status = 'blocked' THEN
-        DELETE FROM public.sessions WHERE user_id = v_user.id;
+        DELETE FROM public.sessions s WHERE s.user_id = v_user.id;
         RETURN jsonb_build_object('ok', false, 'error', 'account_blocked');
     END IF;
 
-    UPDATE public.users
+    UPDATE public.users u
     SET last_seen_at = now(),
-        app_version = CASE WHEN v_app_version <> '' THEN v_app_version ELSE app_version END
-    WHERE id = v_user.id;
+        app_version = CASE WHEN v_app_version <> '' THEN v_app_version ELSE u.app_version END
+    WHERE u.id = v_user.id;
 
     RETURN jsonb_build_object(
         'ok', true,
@@ -641,6 +677,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_token text;
     v_token_hash text;
@@ -651,7 +688,7 @@ BEGIN
     END IF;
 
     v_token_hash := encode(digest(v_token, 'sha256'), 'hex');
-    DELETE FROM public.sessions WHERE token_hash = v_token_hash;
+    DELETE FROM public.sessions s WHERE s.token_hash = v_token_hash;
 
     RETURN jsonb_build_object('ok', true);
 END;
@@ -666,6 +703,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_token text;
     v_token_hash text;
@@ -688,7 +726,7 @@ BEGIN
         RETURN jsonb_build_object('ok', false, 'error', 'invalid_session');
     END IF;
 
-    DELETE FROM public.users WHERE id = v_user_id;
+    DELETE FROM public.users u WHERE u.id = v_user_id;
 
     RETURN jsonb_build_object('ok', true);
 END;
@@ -703,6 +741,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_admin_phone text;
     v_total bigint;
@@ -735,6 +774,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
+#variable_conflict use_column
 DECLARE
     v_admin_phone text;
     v_trimmed text;
