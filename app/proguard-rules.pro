@@ -72,6 +72,20 @@
 -keepclasseswithmembers class com.example.core.AccountSession {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class com.example.core.LastProfilePrefill$$serializer { *; }
+-keepclassmembers class com.example.core.LastProfilePrefill {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.core.LastProfilePrefill {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.example.core.EncryptedStorageEnvelope$$serializer { *; }
+-keepclassmembers class com.example.core.EncryptedStorageEnvelope {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.core.EncryptedStorageEnvelope {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 
 # App DTOs, Updater & Audio/TTS
 -keep class com.example.BuildConfig { *; }

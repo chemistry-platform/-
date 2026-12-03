@@ -95,6 +95,23 @@ object AccountValidator {
         SUPPORTED_COUNTRIES.firstOrNull { it.isoCode.equals(iso, ignoreCase = true) } ?: DEFAULT_COUNTRY
 
     /**
+     * Splits an E.164 phone number (e.g., "+201012345678") into its matching [CountryPhoneRule]
+     * and national number digits (matching longest dial code first).
+     */
+    fun splitPhoneE164(e164: String): Pair<CountryPhoneRule, String> {
+        val normalized = normalizeDigits(e164).trim().removePrefix("+")
+        val digitsOnly = normalized.filter { it.isDigit() }
+        val matched = SUPPORTED_COUNTRIES
+            .sortedByDescending { it.dialCode.length }
+            .firstOrNull { digitsOnly.startsWith(it.dialCode) }
+        return if (matched != null) {
+            matched to digitsOnly.removePrefix(matched.dialCode)
+        } else {
+            DEFAULT_COUNTRY to digitsOnly
+        }
+    }
+
+    /**
      * Converts Arabic-Indic (٠-٩) and Extended Arabic-Indic (۰-۹) digits to ASCII '0'-'9'.
      */
     fun normalizeDigits(input: String): String {

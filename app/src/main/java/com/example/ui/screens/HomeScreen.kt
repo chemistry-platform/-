@@ -1,21 +1,26 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +55,8 @@ import com.example.ui.components.SectionHeaderWithArabic
 import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.adaptiveTextStyle
+import com.example.ui.theme.pressableScale
+import com.example.ui.theme.rememberAnimationsEnabled
 import com.example.ui.viewmodel.HomeViewModel
 
 @Composable
@@ -176,7 +184,7 @@ fun HomeScreen(
                 }
             }
 
-            // Functional tool tiles: Text Translation + File Translation + Languages
+            // Functional tool tiles: flat neutral card surface with distinct solid vivid hue accent & 4dp side bar
             item(key = "home_tools_row", contentType = "tools_row") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -188,6 +196,7 @@ fun HomeScreen(
                             arabicTitle = "ترجمة النصوص",
                             subtitle = "59 offline languages",
                             icon = AppIcons.Translate,
+                            accentColor = semantic.sections.meanings.accent,
                             onClick = onOpenTranslation,
                             modifier = Modifier
                                 .weight(1f)
@@ -198,6 +207,7 @@ fun HomeScreen(
                             arabicTitle = "ترجمة الملفات",
                             subtitle = "PDF • Images • TXT",
                             icon = AppIcons.Description,
+                            accentColor = semantic.sections.phrasalVerbs.accent,
                             onClick = onOpenFileTranslation,
                             modifier = Modifier
                                 .weight(1f)
@@ -209,6 +219,7 @@ fun HomeScreen(
                         arabicTitle = "إدارة اللغات وحزم العمل دون إنترنت",
                         subtitle = "Download and update offline translation packs",
                         icon = AppIcons.Language,
+                        accentColor = semantic.sections.synonyms.accent,
                         onClick = onOpenLanguages,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -219,6 +230,7 @@ fun HomeScreen(
                         arabicTitle = "القواعد",
                         subtitle = "Explanation • Questions",
                         icon = AppIcons.Description,
+                        accentColor = semantic.sections.verbForms.accent,
                         onClick = onOpenGrammar,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -233,7 +245,7 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     color = colors.surface,
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, semantic.divider)
+                    border = BorderStroke(semantic.borderWidth, semantic.sections.collocations.accent)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -242,7 +254,7 @@ fun HomeScreen(
                         SectionHeaderWithArabic(
                             englishTitle = "Quick Dictionary Entries",
                             arabicSublineOverride = "مداخل قاموسية سريعة",
-                            titleColor = colors.onSurface
+                            titleColor = semantic.sections.collocations.accent
                         )
                         ChipWrapRow(
                             items = listOf("run", "look after", "resilient", "affect", "كتاب", "حكمة", "سلام"),
@@ -261,52 +273,72 @@ private fun HomeActionTile(
     arabicTitle: String,
     subtitle: String,
     icon: ImageVector,
+    accentColor: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = 112.dp)
+            .pressableScale(interactionSource, animationsEnabled)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            ),
         color = colors.surface,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, semantic.divider)
+        border = BorderStroke(semantic.borderWidth, accentColor)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .height(IntrinsicSize.Min)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = colors.secondary,
-                modifier = Modifier.size(22.dp)
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(accentColor)
             )
-            Spacer(modifier = Modifier.height(5.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.onSurface,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = arabicTitle,
-                style = ArabicSublineStyle,
-                color = semantic.arabicText,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = subtitle,
-                style = adaptiveTextStyle(subtitle, MaterialTheme.typography.bodySmall, ArabicSublineStyle),
-                color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accentColor,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accentColor,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = arabicTitle,
+                    style = ArabicSublineStyle,
+                    color = semantic.arabicText,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = subtitle,
+                    style = adaptiveTextStyle(subtitle, MaterialTheme.typography.bodySmall, ArabicSublineStyle),
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

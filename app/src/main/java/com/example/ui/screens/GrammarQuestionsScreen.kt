@@ -55,11 +55,15 @@ import com.example.ui.theme.adaptiveTextStyle
 fun GrammarQuestionsScreen(
     questions: List<GrammarQuestion>,
     lessonTitle: String,
+    category: String = "",
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val categoryAccent = remember(category, semantic) {
+        if (category.isNotBlank()) semantic.categoryColorFor(category) else semantic.sections.meanings.accent
+    }
     val selectedAnswers = remember(questions) { mutableStateMapOf<String, String>() }
     val submittedMap = remember(questions) { mutableStateMapOf<String, Boolean>() }
 
@@ -113,11 +117,17 @@ fun GrammarQuestionsScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Text(
-                    text = "$correctCount / ${questions.size}",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = colors.primary
-                )
+                Surface(
+                    color = categoryAccent,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "$correctCount / ${questions.size}",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = semantic.onSectionAccent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
                 if (submittedMap.isNotEmpty()) {
                     IconButton(
                         onClick = {
@@ -246,9 +256,9 @@ fun GrammarQuestionsScreen(
                                                 else -> colors.surfaceVariant
                                             }
                                             val optionBorder = when {
-                                                !isSubmitted -> if (isOptionSelected) colors.secondary else semantic.divider
-                                                isOptionCorrect -> semantic.correctGreen.copy(alpha = 0.7f)
-                                                isOptionSelected -> semantic.wrongRed.copy(alpha = 0.7f)
+                                                !isSubmitted -> if (isOptionSelected) categoryAccent else semantic.divider
+                                                isOptionCorrect -> semantic.correctGreen
+                                                isOptionSelected -> semantic.wrongRed
                                                 else -> semantic.divider
                                             }
                                             Surface(

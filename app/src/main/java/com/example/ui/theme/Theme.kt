@@ -12,18 +12,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val AlMakhzanjiDarkColorScheme = darkColorScheme(
-    primary = DarkRedAccent,
+    primary = ERROR_RED,
     onPrimary = Color.White,
-    primaryContainer = DarkRedContainer,
-    onPrimaryContainer = DarkTextPrimary,
+    primaryContainer = DarkSurfaceElevated,
+    onPrimaryContainer = ERROR_RED,
     secondary = ARABIC_BLUE,
     onSecondary = DarkCanvas,
-    secondaryContainer = DarkBlueContainer,
+    secondaryContainer = DarkSurfaceElevated,
     onSecondaryContainer = ARABIC_BLUE,
-    tertiary = TipTeal,
+    tertiary = SectionTeal,
     onTertiary = DarkCanvas,
-    tertiaryContainer = TipTealContainer,
-    onTertiaryContainer = TipTeal,
+    tertiaryContainer = DarkSurfaceElevated,
+    onTertiaryContainer = SectionTeal,
     background = DarkCanvas,
     onBackground = DarkTextPrimary,
     surface = DarkSurface,
@@ -37,25 +37,25 @@ private val AlMakhzanjiDarkColorScheme = darkColorScheme(
     surfaceContainerHighest = DarkOutline,
     outline = DarkOutline,
     outlineVariant = DarkOutline,
-    error = WrongRed,
+    error = ERROR_RED,
     onError = Color.White,
-    errorContainer = WrongRedContainer,
-    onErrorContainer = DarkTextPrimary
+    errorContainer = DarkSurfaceElevated,
+    onErrorContainer = ERROR_RED
 )
 
 private val AlMakhzanjiLightColorScheme = lightColorScheme(
     primary = LightRedAccent,
     onPrimary = Color.White,
-    primaryContainer = LightRedContainer,
+    primaryContainer = LightSurfaceElevated,
     onPrimaryContainer = LightRedAccent,
     secondary = LightBlueLink,
     onSecondary = Color.White,
-    secondaryContainer = LightBlueContainer,
+    secondaryContainer = LightSurfaceElevated,
     onSecondaryContainer = LightBlueLink,
-    tertiary = TipTeal,
-    onTertiary = LightYellowTextOnHighlight,
-    tertiaryContainer = LightTealContainer,
-    onTertiaryContainer = LightTextPrimary,
+    tertiary = LightSectionTeal,
+    onTertiary = Color.White,
+    tertiaryContainer = LightSurfaceElevated,
+    onTertiaryContainer = LightSectionTeal,
     background = LightCanvas,
     onBackground = LightTextPrimary,
     surface = LightSurface,
@@ -69,10 +69,74 @@ private val AlMakhzanjiLightColorScheme = lightColorScheme(
     surfaceContainerHighest = LightOutline,
     outline = LightOutline,
     outlineVariant = LightOutline,
-    error = WrongRed,
+    error = LightWrongRed,
     onError = Color.White,
-    errorContainer = LightRedContainer,
+    errorContainer = LightSurfaceElevated,
     onErrorContainer = LightRedAccent
+)
+
+private val AlMakhzanjiHighContrastDarkColorScheme = darkColorScheme(
+    primary = Color(0xFFFF7A7E),
+    onPrimary = HcDarkCanvas,
+    primaryContainer = HcDarkSurfaceElevated,
+    onPrimaryContainer = Color(0xFFFF7A7E),
+    secondary = HcDarkArabicBlue,
+    onSecondary = HcDarkCanvas,
+    secondaryContainer = HcDarkSurfaceElevated,
+    onSecondaryContainer = HcDarkArabicBlue,
+    tertiary = HighContrastDarkSectionPalette.meanings.accent,
+    onTertiary = HcDarkCanvas,
+    tertiaryContainer = HcDarkSurfaceElevated,
+    onTertiaryContainer = HighContrastDarkSectionPalette.meanings.accent,
+    background = HcDarkCanvas,
+    onBackground = HcDarkTextPrimary,
+    surface = HcDarkSurface,
+    onSurface = HcDarkTextPrimary,
+    surfaceVariant = HcDarkSurfaceElevated,
+    onSurfaceVariant = HcDarkTextMuted,
+    surfaceContainerLowest = HcDarkCanvas,
+    surfaceContainerLow = HcDarkSurface,
+    surfaceContainer = HcDarkSurface,
+    surfaceContainerHigh = HcDarkSurfaceElevated,
+    surfaceContainerHighest = HcDarkOutline,
+    outline = HcDarkOutline,
+    outlineVariant = HcDarkOutline,
+    error = Color(0xFFFF7A7E),
+    onError = HcDarkCanvas,
+    errorContainer = HcDarkSurfaceElevated,
+    onErrorContainer = Color(0xFFFF7A7E)
+)
+
+private val AlMakhzanjiHighContrastLightColorScheme = lightColorScheme(
+    primary = Color(0xFF6B0910),
+    onPrimary = Color.White,
+    primaryContainer = HcLightSurfaceElevated,
+    onPrimaryContainer = Color(0xFF6B0910),
+    secondary = HcLightArabicBlue,
+    onSecondary = Color.White,
+    secondaryContainer = HcLightSurfaceElevated,
+    onSecondaryContainer = HcLightArabicBlue,
+    tertiary = HighContrastLightSectionPalette.meanings.accent,
+    onTertiary = Color.White,
+    tertiaryContainer = HcLightSurfaceElevated,
+    onTertiaryContainer = HighContrastLightSectionPalette.meanings.accent,
+    background = HcLightCanvas,
+    onBackground = HcLightTextPrimary,
+    surface = HcLightSurface,
+    onSurface = HcLightTextPrimary,
+    surfaceVariant = HcLightSurfaceElevated,
+    onSurfaceVariant = HcLightTextMuted,
+    surfaceContainerLowest = HcLightSurface,
+    surfaceContainerLow = HcLightSurfaceElevated,
+    surfaceContainer = HcLightSurface,
+    surfaceContainerHigh = HcLightSurfaceElevated,
+    surfaceContainerHighest = HcLightOutline,
+    outline = HcLightOutline,
+    outlineVariant = HcLightOutline,
+    error = Color(0xFF6B0910),
+    onError = Color.White,
+    errorContainer = HcLightSurfaceElevated,
+    onErrorContainer = Color(0xFF6B0910)
 )
 
 val AlMakhzanjiShapes = Shapes(
@@ -86,6 +150,7 @@ val AlMakhzanjiShapes = Shapes(
 @Composable
 fun AlMakhzanjiTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
+    highContrast: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val useDark = when (themeMode) {
@@ -93,8 +158,18 @@ fun AlMakhzanjiTheme(
         ThemeMode.DARK -> true
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
-    val colorScheme = if (useDark) AlMakhzanjiDarkColorScheme else AlMakhzanjiLightColorScheme
-    val semanticColors = if (useDark) DarkSemanticColors else LightSemanticColors
+    val colorScheme = when {
+        useDark && highContrast -> AlMakhzanjiHighContrastDarkColorScheme
+        !useDark && highContrast -> AlMakhzanjiHighContrastLightColorScheme
+        useDark -> AlMakhzanjiDarkColorScheme
+        else -> AlMakhzanjiLightColorScheme
+    }
+    val semanticColors = when {
+        useDark && highContrast -> HighContrastDarkSemanticColors
+        !useDark && highContrast -> HighContrastLightSemanticColors
+        useDark -> DarkSemanticColors
+        else -> LightSemanticColors
+    }
 
     CompositionLocalProvider(LocalSemanticColors provides semanticColors) {
         MaterialTheme(

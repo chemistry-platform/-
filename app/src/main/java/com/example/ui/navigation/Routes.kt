@@ -68,3 +68,6 @@ data class GrammarQuestionsRoute(
 
 @Serializable
 object PrivacyPolicyRoute
+
+@Serializable
+object AdminPanelRoute

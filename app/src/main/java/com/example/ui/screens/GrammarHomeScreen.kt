@@ -6,10 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -311,10 +314,24 @@ fun GrammarHomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(items = categories, key = { "cat_$it" }) { cat ->
+                        val catAccent = semantic.categoryColorFor(cat)
+                        val isSelected = selectedCategory == cat
                         FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = { viewModel.setCategory(if (selectedCategory == cat) null else cat) },
-                            label = { Text(cat, maxLines = 1) },
+                            selected = isSelected,
+                            onClick = { viewModel.setCategory(if (isSelected) null else cat) },
+                            label = { Text(cat, maxLines = 1, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = colors.surfaceVariant,
+                                labelColor = colors.onSurface,
+                                selectedContainerColor = catAccent,
+                                selectedLabelColor = semantic.onSectionAccent
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = catAccent,
+                                selectedBorderColor = catAccent
+                            ),
                             modifier = Modifier.testTag("filter_category_$cat")
                         )
                     }
@@ -385,6 +402,7 @@ fun GrammarHomeScreen(
                         val questionCount = remember(lesson.id, isLoaded) {
                             viewModel.questionCountForLesson(lesson.id)
                         }
+                        val catAccent = semantic.categoryColorFor(lesson.category)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -396,73 +414,88 @@ fun GrammarHomeScreen(
                                 .testTag("grammar_lesson_${lesson.id}"),
                             color = colors.surface,
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, semantic.divider)
+                            border = BorderStroke(semantic.borderWidth, if (semantic.isHighContrast) semantic.divider else catAccent)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Box(
+                                    modifier = Modifier
+                                        .width(4.dp)
+                                        .fillMaxHeight()
+                                        .background(catAccent)
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        text = lesson.titleEn,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (selectedTab == 1) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = lesson.titleEn,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (selectedTab == 1) {
+                                            Surface(
+                                                color = colors.surfaceVariant,
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(1.dp, catAccent)
+                                            ) {
+                                                Text(
+                                                    text = "$questionCount Q",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = catAccent,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
                                         Surface(
-                                            color = colors.primaryContainer,
+                                            color = catAccent,
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
-                                                text = "$questionCount Q",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.primary,
+                                                text = lesson.level,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = semantic.onSectionAccent,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
-                                    Surface(
-                                        color = colors.surfaceVariant,
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(
-                                            text = lesson.level,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.primary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = lesson.titleAr,
+                                        style = ArabicSublineStyle,
+                                        color = semantic.arabicText
+                                    )
+                                    Text(
+                                        text = "${lesson.category} • ${lesson.curriculum}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = catAccent
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = lesson.overviewEn,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = lesson.overviewAr,
+                                        style = ArabicBodyStyle,
+                                        color = semantic.arabicText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                Text(
-                                    text = lesson.titleAr,
-                                    style = ArabicSublineStyle,
-                                    color = semantic.arabicText
-                                )
-                                Text(
-                                    text = "${lesson.category} • ${lesson.curriculum}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = lesson.overviewEn,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = lesson.overviewAr,
-                                    style = ArabicBodyStyle,
-                                    color = semantic.arabicText,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }

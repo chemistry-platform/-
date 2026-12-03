@@ -112,13 +112,14 @@ fun DiscoverScreen(
             }
 
             item {
+                val wotdStyle = semantic.sections.collocations
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onOpenWord("run") },
                     color = colors.surface,
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.5f))
+                    border = BorderStroke(semantic.borderWidth, wotdStyle.accent)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -131,13 +132,13 @@ fun DiscoverScreen(
                             Icon(
                                 imageVector = AppIcons.Lightbulb,
                                 contentDescription = null,
-                                tint = semantic.cautionHighlight,
+                                tint = wotdStyle.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = tr("Multi-Context Word of the Day", "كلمة اليوم متعددة السياقات"),
                                 style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.labelLarge,
-                                color = if (isAr) semantic.arabicText else semantic.tipTeal
+                                color = if (isAr) semantic.arabicText else wotdStyle.accent
                             )
                         }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -163,7 +164,7 @@ fun DiscoverScreen(
                 Text(
                     text = tr("Suggested Vocabulary", "مفردات مقترحة"),
                     style = if (isAr) ArabicSublineStyle.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineSmall,
-                    color = if (isAr) semantic.arabicText else colors.primary
+                    color = if (isAr) semantic.arabicText else semantic.sections.synonyms.accent
                 )
             }
 
@@ -172,13 +173,22 @@ fun DiscoverScreen(
                     modifier = Modifier.fillMaxWidth(),
                     color = colors.surface,
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, colors.outline)
+                    border = BorderStroke(semantic.borderWidth, colors.outline)
                 ) {
+                    val rowAccents = listOf(
+                        semantic.sections.meanings.accent,
+                        semantic.sections.verbForms.accent,
+                        semantic.sections.synonyms.accent,
+                        semantic.sections.phrasalVerbs.accent,
+                        semantic.sections.idioms.accent,
+                        semantic.sections.confusables.accent
+                    )
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        curatedWords.forEach { item ->
+                        curatedWords.forEachIndexed { idx, item ->
+                            val rowAccent = rowAccents[idx % rowAccents.size]
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -197,7 +207,7 @@ fun DiscoverScreen(
                                     Text(
                                         text = item.word,
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.secondary
+                                        color = rowAccent
                                     )
                                 }
                             }
@@ -206,13 +216,18 @@ fun DiscoverScreen(
                 }
             }
 
-            topicSets.forEach { set ->
+            topicSets.forEachIndexed { idx, set ->
                 item {
+                    val topicStyle = when (idx % 3) {
+                        0 -> semantic.sections.verbForms
+                        1 -> semantic.sections.phrasalVerbs
+                        else -> semantic.sections.idioms
+                    }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = colors.surface,
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, colors.outline)
+                        border = BorderStroke(semantic.borderWidth, topicStyle.accent)
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -222,7 +237,7 @@ fun DiscoverScreen(
                             Text(
                                 text = titleText,
                                 style = adaptiveTextStyle(titleText, MaterialTheme.typography.headlineSmall, ArabicSublineStyle.copy(fontWeight = FontWeight.Bold)),
-                                color = if (isAr) semantic.arabicText else colors.onSurface
+                                color = if (isAr) semantic.arabicText else topicStyle.accent
                             )
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 FlowRow(

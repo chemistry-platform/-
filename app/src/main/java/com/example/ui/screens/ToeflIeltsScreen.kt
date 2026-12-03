@@ -309,7 +309,7 @@ private fun ExamCard(
             .clickable(onClick = onClick),
         color = colors.surface,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, colors.outline)
+        border = BorderStroke(semantic.borderWidth, colors.outline)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -352,20 +352,20 @@ private fun AwlWordRow(
             .testTag("awl_word_${item.word}"),
         color = colors.surface,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, colors.outline)
+        border = BorderStroke(semantic.borderWidth, colors.outline)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Column(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = item.word,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -381,40 +381,39 @@ private fun AwlWordRow(
                             maxLines = 1
                         )
                     }
+                    if (item.summaryDefinition.isNotBlank()) {
+                        val summaryIsAr = containsArabicScript(item.summaryDefinition)
+                        Text(
+                            text = item.summaryDefinition,
+                            style = if (summaryIsAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
+                            color = if (summaryIsAr) semantic.arabicText else colors.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                if (item.summaryDefinition.isNotBlank()) {
-                    val summaryIsAr = containsArabicScript(item.summaryDefinition)
-                    Text(
-                        text = item.summaryDefinition,
-                        style = if (summaryIsAr) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
-                        color = if (summaryIsAr) semantic.arabicText else colors.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
 
-            Spacer(modifier = Modifier.width(8.dp))
-            CompactWordAudioButtons(
-                hasUsAudio = true,
-                hasUkAudio = true,
-                onPlayUs = {
-                    audioManager.playHumanPronunciation(
-                        word = item.word,
-                        accent = Accent.US,
-                        audioUrl = item.usAudioUrl,
-                        key = "awl_us_${item.word}"
-                    )
-                },
-                onPlayUk = {
-                    audioManager.playHumanPronunciation(
-                        word = item.word,
-                        accent = Accent.UK,
-                        audioUrl = item.ukAudioUrl,
-                        key = "awl_uk_${item.word}"
-                    )
-                }
-            )
+                CompactWordAudioButtons(
+                    hasUsAudio = true,
+                    hasUkAudio = true,
+                    onPlayUs = {
+                        audioManager.playHumanPronunciation(
+                            word = item.word,
+                            accent = Accent.US,
+                            audioUrl = item.usAudioUrl,
+                            key = "awl_us_${item.word}"
+                        )
+                    },
+                    onPlayUk = {
+                        audioManager.playHumanPronunciation(
+                            word = item.word,
+                            accent = Accent.UK,
+                            audioUrl = item.ukAudioUrl,
+                            key = "awl_uk_${item.word}"
+                        )
+                    }
+                )
+            }
         }
     }
 }

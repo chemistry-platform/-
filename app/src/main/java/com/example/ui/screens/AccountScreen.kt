@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -84,6 +87,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.AccountValidator
 import com.example.core.BilingualMessage
 import com.example.core.CountryPhoneRule
+import com.example.core.SecretAdminTapDetector
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicSublineStyle
@@ -116,6 +120,11 @@ fun AccountScreen(
     var showAdminCode by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
+    val adminTapDetector = remember { SecretAdminTapDetector() }
+
+    LaunchedEffect(state.isAdminMode) {
+        adminTapDetector.reset()
+    }
 
     BackHandler(enabled = state.isAdminMode) {
         viewModel.closeAdminSignIn()
@@ -145,13 +154,35 @@ fun AccountScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     color = colors.onBackground
                 )
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Text(
-                        text = "معجم المخزنجي",
-                        style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
-                        color = semantic.arabicText,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (!state.isAdminMode) {
+                                Modifier.pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            if (adminTapDetector.registerTap()) {
+                                                viewModel.openAdminSignIn()
+                                            }
+                                        }
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(24.dp)
+                        .testTag("account_header_ar_title")
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = "معجم المخزنجي",
+                            style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
+                            color = semantic.arabicText,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
                 Text(
                     text = "Sign in or register an account to continue",
@@ -707,33 +738,6 @@ fun AccountScreen(
                                 )
                                 Text(
                                     text = "يرجى الانتظار",
-                                    style = ArabicButtonStyle,
-                                    color = semantic.arabicText
-                                )
-                            }
-                        }
-
-                        // Small subtle Admin link at the bottom of the Sign in tab
-                        if (state.selectedTab == AccountTab.SIGN_IN && !state.isAdminMode) {
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.CenterHorizontally)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(enabled = !state.isSubmitting) {
-                                        viewModel.openAdminSignIn()
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                                    .testTag("account_admin_link"),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = "Admin",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "المشرف",
                                     style = ArabicButtonStyle,
                                     color = semantic.arabicText
                                 )

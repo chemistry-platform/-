@@ -200,4 +200,63 @@ class BugFix9UpdateCheckTest {
         assertEquals(3, callCount.get())
         assertTrue(third is AppUpdateManager.UpdateCheckOutcome.Error)
     }
+
+    @Test
+    fun evaluateReleasesJson_comparesSemVerNumericallyAcrossMajorAndMinorVersions() {
+        val majorUpdateJson = """
+            [
+              {
+                "tag_name": "v2.0.1",
+                "draft": false,
+                "prerelease": false,
+                "assets": [
+                  {
+                    "name": "app-release.apk",
+                    "browser_download_url": "https://example.com/2.0.1.apk"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        // Major 2.0.1 > 1.0.50 even though trailing patch 1 < 50
+        val majorAvail = AppUpdateManager.evaluateReleasesJson(
+            jsonBody = majorUpdateJson,
+            installedVersionCode = 50,
+            installedVersionName = "1.0.50"
+        )
+        assertTrue(majorAvail is AppUpdateManager.UpdateCheckOutcome.UpdateAvailable)
+        assertEquals("v2.0.1", (majorAvail as AppUpdateManager.UpdateCheckOutcome.UpdateAvailable).tagName)
+
+        // Installed 2.0.2 >= v2.0.1 -> UpToDate
+        val upToDate = AppUpdateManager.evaluateReleasesJson(
+            jsonBody = majorUpdateJson,
+            installedVersionCode = 2,
+            installedVersionName = "2.0.2"
+        )
+        assertTrue(upToDate is AppUpdateManager.UpdateCheckOutcome.UpToDate)
+
+        // Numerical 1.10.0 > 1.2.0 (string compare would fail)
+        val minorJson = """
+            [
+              {
+                "tag_name": "v1.10.0",
+                "draft": false,
+                "prerelease": false,
+                "assets": [
+                  {
+                    "name": "app-release.apk",
+                    "browser_download_url": "https://example.com/1.10.0.apk"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+        val minorAvail = AppUpdateManager.evaluateReleasesJson(
+            jsonBody = minorJson,
+            installedVersionCode = 12,
+            installedVersionName = "1.2.0"
+        )
+        assertTrue(minorAvail is AppUpdateManager.UpdateCheckOutcome.UpdateAvailable)
+    }
 }

@@ -158,7 +158,7 @@ class ArabicDiacritizerTest {
     fun themeUsesBlueAndNotoNaskhArabic() {
         assertEquals(0xFF6CB4FFUL, ARABIC_BLUE.value shr 32)
         assertEquals(ARABIC_BLUE, DarkSemanticColors.arabicText)
-        assertEquals(ARABIC_BLUE, LightSemanticColors.arabicText)
+        assertTrue(com.example.ui.theme.ContrastMath.contrastRatio(LightSemanticColors.arabicText, com.example.ui.theme.LightSurface) >= 7.0)
         assertEquals(ARABIC_BLUE, DarkSemanticColors.wordSubline)
         assertEquals(ARABIC_BLUE, DarkSemanticColors.definitionTranslation)
         assertEquals(ARABIC_BLUE, DarkSemanticColors.exampleTranslation)

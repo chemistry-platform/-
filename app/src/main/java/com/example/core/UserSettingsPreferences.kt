@@ -62,6 +62,11 @@ class UserSettingsPreferences(context: Context) {
     )
     val appLanguage: StateFlow<AppLanguage> = _appLanguage.asStateFlow()
 
+    private val _highContrast = MutableStateFlow(
+        prefs.getBoolean(KEY_HIGH_CONTRAST, false)
+    )
+    val highContrast: StateFlow<Boolean> = _highContrast.asStateFlow()
+
     fun setAudioSpeed(speed: Float) {
         val valid = AudioSpeedOptions.sanitize(speed)
         prefs.edit().putFloat(KEY_AUDIO_SPEED, valid).apply()
@@ -93,6 +98,11 @@ class UserSettingsPreferences(context: Context) {
         _appLanguage.value = language
     }
 
+    fun setHighContrast(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HIGH_CONTRAST, enabled).apply()
+        _highContrast.value = enabled
+    }
+
     private companion object {
         const val KEY_AUDIO_SPEED = "audio_speed"
         const val KEY_SENTENCE_ACCENT = "sentence_accent"
@@ -100,5 +110,6 @@ class UserSettingsPreferences(context: Context) {
         const val KEY_SHOW_MACHINE_LABEL = "show_machine_translation_label"
         const val KEY_LITERAL_TRANSLATION = "literal_translation"
         const val KEY_APP_LANGUAGE = "app_language"
+        const val KEY_HIGH_CONTRAST = "high_contrast_mode"
     }
 }

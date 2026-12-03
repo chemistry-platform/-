@@ -47,13 +47,20 @@ jobs:
           fi
           chmod +x ./gradlew
 
+      - name: Read APP_MAJOR_VERSION
+        id: version
+        run: |
+          MAJOR=$(grep -E '^APP_MAJOR_VERSION=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          MAJOR=${MAJOR:-1}
+          echo "major=$MAJOR" >> "$GITHUB_OUTPUT"
+
       - name: Build Signed Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 1.0.${{ github.run_number }}
+          VERSION_NAME: ${{ steps.version.outputs.major }}.0.${{ github.run_number }}
           GITHUB_REPO: ${{ github.repository }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -87,8 +94,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: "v1.0.${{ github.run_number }}"
+          tag_name: v${{ steps.version.outputs.major }}.0.${{ github.run_number }}
+          name: "v${{ steps.version.outputs.major }}.0.${{ github.run_number }}"
           files: app-release.apk
           make_latest: true
 

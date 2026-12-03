@@ -97,13 +97,43 @@ import com.example.domain.model.InstantTranslationResult
 import com.example.domain.model.LanguageDirection
 import com.example.domain.model.PhraseSheetData
 import com.example.domain.model.SearchSuggestion
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicHeadingStyle
 import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.SectionKind
 import com.example.ui.theme.adaptiveTextStyle
+import com.example.ui.theme.pressableScale
+import com.example.ui.theme.rememberAnimationsEnabled
 import java.util.Locale
+
+fun sectionIconFor(kind: SectionKind): ImageVector = when (kind) {
+    SectionKind.MEANINGS -> AppIcons.MenuBook
+    SectionKind.VERB_FORMS -> AppIcons.ConjugationBolt
+    SectionKind.SYNONYMS -> AppIcons.EqualCheck
+    SectionKind.ANTONYMS -> AppIcons.CompareArrows
+    SectionKind.PHRASAL_VERBS -> AppIcons.AutoMerge
+    SectionKind.IDIOMS -> AppIcons.Lightbulb
+    SectionKind.COLLOCATIONS -> AppIcons.LinkChain
+    SectionKind.CONFUSABLES -> AppIcons.VisibilityEye
+    SectionKind.WORD_FAMILY -> AppIcons.WordTree
+    SectionKind.EXAMPLES -> AppIcons.FormatQuote
+}
+
+fun sectionKindForTitle(title: String): SectionKind = when (title.trim().lowercase(Locale.US)) {
+    "meanings", "translation", "english matches" -> SectionKind.MEANINGS
+    "verb forms" -> SectionKind.VERB_FORMS
+    "synonyms" -> SectionKind.SYNONYMS
+    "antonyms" -> SectionKind.ANTONYMS
+    "phrasal verbs" -> SectionKind.PHRASAL_VERBS
+    "idioms & expressions", "idioms", "compound expressions", "phrases" -> SectionKind.IDIOMS
+    "collocations" -> SectionKind.COLLOCATIONS
+    "homophones", "look-alike words", "sound-alike words" -> SectionKind.CONFUSABLES
+    "word family", "related terms", "words in sentence" -> SectionKind.WORD_FAMILY
+    else -> SectionKind.EXAMPLES
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.clickableOrDoubleTap(
@@ -230,13 +260,13 @@ fun PronunciationPillButton(
                     } else {
                         tr("Pronounce UK accent", "نطق بريطاني")
                     },
-                    tint = if (hasAudio) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.4f),
+                    tint = if (hasAudio) colors.primary else colors.outline,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = regionLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (hasAudio) colors.onSurface else colors.onSurfaceVariant.copy(alpha = 0.5f)
+                    color = if (hasAudio) colors.onSurface else colors.onSurfaceVariant
                 )
                 if (displayIpa.isNotEmpty()) {
                     Text(
@@ -375,7 +405,7 @@ fun RegisterBadge(text: String, modifier: Modifier = Modifier) {
         modifier = modifier,
         color = colors.tertiaryContainer,
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, colors.tertiary.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, colors.tertiary)
     ) {
         Text(
             text = text,
@@ -393,7 +423,7 @@ fun UsageLabelChip(text: String, modifier: Modifier = Modifier) {
         modifier = modifier,
         color = colors.tertiaryContainer,
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, colors.tertiary.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, colors.tertiary)
     ) {
         Text(
             text = text,
@@ -424,7 +454,7 @@ fun DirectionToggleChip(
             .testTag("manual_direction_toggle"),
         color = colors.surfaceVariant,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.6f))
+        border = BorderStroke(1.dp, colors.secondary)
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 10.dp),
@@ -594,7 +624,7 @@ fun HighlightedEnglishText(
             text = annotated,
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurface,
-            modifier = modifier.fillMaxWidth()
+            modifier = modifier
         )
     }
 }
@@ -626,7 +656,7 @@ fun HighlightedSentenceWithIdioms(
                 withStyle(
                     SpanStyle(
                         color = colors.primary,
-                        background = colors.primaryContainer.copy(alpha = 0.45f),
+                        background = colors.primaryContainer,
                         fontWeight = FontWeight.Bold
                     )
                 ) {
@@ -657,7 +687,7 @@ fun NoInternetBanner(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         color = colors.errorContainer,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.4f))
+        border = BorderStroke(1.dp, colors.error)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -916,9 +946,9 @@ fun LongTextAudioBar(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = if (isPlaying) colors.primaryContainer.copy(alpha = 0.25f) else colors.surfaceVariant.copy(alpha = 0.6f),
+        color = if (isPlaying) colors.primaryContainer else colors.surfaceVariant,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, if (isPlaying) colors.primary.copy(alpha = 0.45f) else colors.outline)
+        border = BorderStroke(1.dp, if (isPlaying) colors.primary else colors.outline)
     ) {
         Column(
             modifier = Modifier
@@ -1028,7 +1058,7 @@ fun LongTextAudioBar(
                             Icon(
                                 imageVector = AppIcons.SkipPrevious,
                                 contentDescription = tr("Previous sentence", "الجملة السابقة"),
-                                tint = if (activeReader.currentIndex > 0) colors.onSurface else colors.onSurfaceVariant.copy(alpha = 0.4f),
+                                tint = if (activeReader.currentIndex > 0) colors.onSurface else colors.outline,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1096,7 +1126,7 @@ fun LongTextAudioBar(
                             .testTag(stopTag),
                         color = colors.errorContainer,
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.4f))
+                        border = BorderStroke(1.dp, colors.error)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp),
@@ -1290,26 +1320,29 @@ fun InstantTranslationCard(
     val isSentence = ArabicTextUtils.isMultiWordQuery(result.query)
     val transColor = if (isSentence) semantic.exampleTranslation else semantic.definitionTranslation
 
+    val animationsEnabled = rememberAnimationsEnabled()
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpenFull)
+            .pressableScale(interactionSource, animationsEnabled)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onOpenFull)
             .testTag("instant_translation_card"),
         color = colors.surface,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, semantic.divider)
+        border = BorderStroke(semantic.borderWidth, semantic.divider)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (result.isArabicSource) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (result.isArabicSource) LayoutDirection.Rtl else LayoutDirection.Ltr
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = result.query,
@@ -1321,75 +1354,73 @@ fun InstantTranslationCard(
                         color = colors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                when {
-                    isSingleEnglishWord -> {
-                        CompactWordAudioButtons(
-                            hasUsAudio = true,
-                            hasUkAudio = true,
-                            onPlayUs = {
-                                audioManager.playHumanPronunciation(
-                                    word = result.query,
-                                    accent = Accent.US,
-                                    audioUrl = result.usAudioUrl,
-                                    key = "inst_us_${result.query}"
-                                )
-                            },
-                            onPlayUk = {
-                                audioManager.playHumanPronunciation(
-                                    word = result.query,
-                                    accent = Accent.UK,
-                                    audioUrl = result.ukAudioUrl,
-                                    key = "inst_uk_${result.query}"
-                                )
-                            }
-                        )
-                    }
-                    !result.isArabicSource -> {
-                        val prefix = "inst_sent_${result.query.hashCode()}"
-                        SentenceDualSpeakerButtons(
-                            playingKey = playingKey,
-                            keyPrefix = prefix,
-                            onPlayUs = {
-                                audioManager.playSentenceAudio(
-                                    sentence = result.query,
-                                    audioUrl = null,
-                                    key = "${prefix}_us",
-                                    accentOverride = Accent.US
-                                )
-                            },
-                            onPlayUk = {
-                                audioManager.playSentenceAudio(
-                                    sentence = result.query,
-                                    audioUrl = null,
-                                    key = "${prefix}_uk",
-                                    accentOverride = Accent.UK
-                                )
-                            },
-                            onStop = { audioManager.stopPlayback() }
-                        )
-                    }
-                    else -> {
-                        val sentKey = "inst_sent_ar_${result.query.hashCode()}"
-                        SentenceSpeakerButton(
-                            isPlaying = playingKey == sentKey,
-                            onClick = {
-                                if (playingKey == sentKey) {
-                                    audioManager.stopPlayback()
-                                } else {
+                    when {
+                        isSingleEnglishWord -> {
+                            CompactWordAudioButtons(
+                                hasUsAudio = true,
+                                hasUkAudio = true,
+                                onPlayUs = {
+                                    audioManager.playHumanPronunciation(
+                                        word = result.query,
+                                        accent = Accent.US,
+                                        audioUrl = result.usAudioUrl,
+                                        key = "inst_us_${result.query}"
+                                    )
+                                },
+                                onPlayUk = {
+                                    audioManager.playHumanPronunciation(
+                                        word = result.query,
+                                        accent = Accent.UK,
+                                        audioUrl = result.ukAudioUrl,
+                                        key = "inst_uk_${result.query}"
+                                    )
+                                }
+                            )
+                        }
+                        !result.isArabicSource -> {
+                            val prefix = "inst_sent_${result.query.hashCode()}"
+                            SentenceDualSpeakerButtons(
+                                playingKey = playingKey,
+                                keyPrefix = prefix,
+                                onPlayUs = {
                                     audioManager.playSentenceAudio(
                                         sentence = result.query,
                                         audioUrl = null,
-                                        key = sentKey
+                                        key = "${prefix}_us",
+                                        accentOverride = Accent.US
                                     )
+                                },
+                                onPlayUk = {
+                                    audioManager.playSentenceAudio(
+                                        sentence = result.query,
+                                        audioUrl = null,
+                                        key = "${prefix}_uk",
+                                        accentOverride = Accent.UK
+                                    )
+                                },
+                                onStop = { audioManager.stopPlayback() }
+                            )
+                        }
+                        else -> {
+                            val sentKey = "inst_sent_ar_${result.query.hashCode()}"
+                            SentenceSpeakerButton(
+                                isPlaying = playingKey == sentKey,
+                                onClick = {
+                                    if (playingKey == sentKey) {
+                                        audioManager.stopPlayback()
+                                    } else {
+                                        audioManager.playSentenceAudio(
+                                            sentence = result.query,
+                                            audioUrl = null,
+                                            key = sentKey
+                                        )
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -1398,56 +1429,56 @@ fun InstantTranslationCard(
 
             if (!result.translation.isNullOrBlank()) {
                 if (result.isArabicSource) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            text = result.translation,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.secondary,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("instant_translation_text")
-                        )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = result.translation,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.secondary,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("instant_translation_text")
+                            )
+                            val prefix = "inst_trans_${result.translation.hashCode()}"
+                            SentenceDualSpeakerButtons(
+                                playingKey = playingKey,
+                                keyPrefix = prefix,
+                                onPlayUs = {
+                                    audioManager.playSentenceAudio(
+                                        sentence = result.translation,
+                                        audioUrl = null,
+                                        key = "${prefix}_us",
+                                        accentOverride = Accent.US
+                                    )
+                                },
+                                onPlayUk = {
+                                    audioManager.playSentenceAudio(
+                                        sentence = result.translation,
+                                        audioUrl = null,
+                                        key = "${prefix}_uk",
+                                        accentOverride = Accent.UK
+                                    )
+                                },
+                                onStop = { audioManager.stopPlayback() }
+                            )
+                        }
                     }
-                    val prefix = "inst_trans_${result.translation.hashCode()}"
-                    SentenceDualSpeakerButtons(
-                        playingKey = playingKey,
-                        keyPrefix = prefix,
-                        onPlayUs = {
-                            audioManager.playSentenceAudio(
-                                sentence = result.translation,
-                                audioUrl = null,
-                                key = "${prefix}_us",
-                                accentOverride = Accent.US
-                            )
-                        },
-                        onPlayUk = {
-                            audioManager.playSentenceAudio(
-                                sentence = result.translation,
-                                audioUrl = null,
-                                key = "${prefix}_uk",
-                                accentOverride = Accent.UK
-                            )
-                        },
-                        onStop = { audioManager.stopPlayback() }
+                } else {
+                    ArabicTranslatedText(
+                        text = result.translation,
+                        isMachineTranslated = result.isMachine,
+                        showMachineLabel = false,
+                        style = ArabicHeadingStyle,
+                        color = semantic.arabicText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("instant_translation_text")
                     )
                 }
-            } else {
-                ArabicTranslatedText(
-                    text = result.translation,
-                    isMachineTranslated = result.isMachine,
-                    showMachineLabel = false,
-                    style = ArabicHeadingStyle,
-                    color = semantic.arabicText,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("instant_translation_text")
-                )
-            }
         } else if (result.noMeaningFound) {
             Text(
                 text = "No idiom meaning found / لم يُعثر على معنى للتعبير",
@@ -1497,13 +1528,13 @@ fun PhraseFallbackBottomSheet(
                 .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (isArabicPhrase) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (isArabicPhrase) LayoutDirection.Rtl else LayoutDirection.Ltr
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = sheetData.phrase,
@@ -1513,68 +1544,66 @@ fun PhraseFallbackBottomSheet(
                             MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
                         },
                         color = colors.onSurface,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                when {
-                    isSingleEnglishWord -> {
-                        CompactWordAudioButtons(
-                            hasUsAudio = true,
-                            hasUkAudio = true,
-                            onPlayUs = {
-                                audioManager.playHumanPronunciation(
-                                    word = sheetData.phrase,
-                                    accent = Accent.US,
-                                    audioUrl = sheetData.usAudioUrl,
-                                    key = "sheet_us_${sheetData.phrase}"
-                                )
-                            },
-                            onPlayUk = {
-                                audioManager.playHumanPronunciation(
-                                    word = sheetData.phrase,
-                                    accent = Accent.UK,
-                                    audioUrl = sheetData.ukAudioUrl,
-                                    key = "sheet_uk_${sheetData.phrase}"
-                                )
-                            }
-                        )
-                    }
-                    !isArabicPhrase -> {
-                        val prefix = "sheet_phrase_${sheetData.phrase.hashCode()}"
-                        SentenceDualSpeakerButtons(
-                            playingKey = playingKey,
-                            keyPrefix = prefix,
-                            onPlayUs = {
-                                audioManager.playSentenceAudio(
-                                    sentence = sheetData.phrase,
-                                    audioUrl = null,
-                                    key = "${prefix}_us",
-                                    accentOverride = Accent.US
-                                )
-                            },
-                            onPlayUk = {
-                                audioManager.playSentenceAudio(
-                                    sentence = sheetData.phrase,
-                                    audioUrl = null,
-                                    key = "${prefix}_uk",
-                                    accentOverride = Accent.UK
-                                )
-                            },
-                            onStop = { audioManager.stopPlayback() }
-                        )
-                    }
-                    else -> {
-                        val sheetKey = "sheet_phrase_${sheetData.phrase.hashCode()}"
-                        SentenceSpeakerButton(
-                            isPlaying = playingKey == sheetKey,
-                            onClick = {
-                                if (playingKey == sheetKey) audioManager.stopPlayback()
-                                else audioManager.playSentenceAudio(sheetData.phrase, null, sheetKey)
-                            }
-                        )
+                    when {
+                        isSingleEnglishWord -> {
+                            CompactWordAudioButtons(
+                                hasUsAudio = true,
+                                hasUkAudio = true,
+                                onPlayUs = {
+                                    audioManager.playHumanPronunciation(
+                                        word = sheetData.phrase,
+                                        accent = Accent.US,
+                                        audioUrl = sheetData.usAudioUrl,
+                                        key = "sheet_us_${sheetData.phrase}"
+                                    )
+                                },
+                                onPlayUk = {
+                                    audioManager.playHumanPronunciation(
+                                        word = sheetData.phrase,
+                                        accent = Accent.UK,
+                                        audioUrl = sheetData.ukAudioUrl,
+                                        key = "sheet_uk_${sheetData.phrase}"
+                                    )
+                                }
+                            )
+                        }
+                        !isArabicPhrase -> {
+                            val prefix = "sheet_phrase_${sheetData.phrase.hashCode()}"
+                            SentenceDualSpeakerButtons(
+                                playingKey = playingKey,
+                                keyPrefix = prefix,
+                                onPlayUs = {
+                                    audioManager.playSentenceAudio(
+                                        sentence = sheetData.phrase,
+                                        audioUrl = null,
+                                        key = "${prefix}_us",
+                                        accentOverride = Accent.US
+                                    )
+                                },
+                                onPlayUk = {
+                                    audioManager.playSentenceAudio(
+                                        sentence = sheetData.phrase,
+                                        audioUrl = null,
+                                        key = "${prefix}_uk",
+                                        accentOverride = Accent.UK
+                                    )
+                                },
+                                onStop = { audioManager.stopPlayback() }
+                            )
+                        }
+                        else -> {
+                            val sheetKey = "sheet_phrase_${sheetData.phrase.hashCode()}"
+                            SentenceSpeakerButton(
+                                isPlaying = playingKey == sheetKey,
+                                onClick = {
+                                    if (playingKey == sheetKey) audioManager.stopPlayback()
+                                    else audioManager.playSentenceAudio(sheetData.phrase, null, sheetKey)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -1651,37 +1680,39 @@ fun PhraseFallbackBottomSheet(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             val exPrefix = "sheet_ex_${sheetData.phrase.hashCode()}"
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                HighlightedEnglishText(
-                                    sentence = sheetData.example,
-                                    targetWord = sheetData.phrase,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                SentenceDualSpeakerButtons(
-                                    playingKey = playingKey,
-                                    keyPrefix = exPrefix,
-                                    onPlayUs = {
-                                        audioManager.playSentenceAudio(
-                                            sentence = sheetData.example,
-                                            audioUrl = sheetData.exampleAudioUrl,
-                                            key = "${exPrefix}_us",
-                                            accentOverride = Accent.US
-                                        )
-                                    },
-                                    onPlayUk = {
-                                        audioManager.playSentenceAudio(
-                                            sentence = sheetData.example,
-                                            audioUrl = sheetData.exampleAudioUrl,
-                                            key = "${exPrefix}_uk",
-                                            accentOverride = Accent.UK
-                                        )
-                                    },
-                                    onStop = { audioManager.stopPlayback() }
-                                )
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    HighlightedEnglishText(
+                                        sentence = sheetData.example,
+                                        targetWord = sheetData.phrase,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    SentenceDualSpeakerButtons(
+                                        playingKey = playingKey,
+                                        keyPrefix = exPrefix,
+                                        onPlayUs = {
+                                            audioManager.playSentenceAudio(
+                                                sentence = sheetData.example,
+                                                audioUrl = sheetData.exampleAudioUrl,
+                                                key = "${exPrefix}_us",
+                                                accentOverride = Accent.US
+                                            )
+                                        },
+                                        onPlayUk = {
+                                            audioManager.playSentenceAudio(
+                                                sentence = sheetData.example,
+                                                audioUrl = sheetData.exampleAudioUrl,
+                                                key = "${exPrefix}_uk",
+                                                accentOverride = Accent.UK
+                                            )
+                                        },
+                                        onStop = { audioManager.stopPlayback() }
+                                    )
+                                }
                             }
                             if (!sheetData.exampleArabic.isNullOrBlank()) {
                                 ArabicTranslatedText(
@@ -1755,7 +1786,7 @@ fun MissingArabicPackTopBanner(
         modifier = modifier.fillMaxWidth(),
         color = colors.errorContainer,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, colors.error)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1883,9 +1914,9 @@ fun OfflineDictionaryPackBanner(
                 modifier = modifier
                     .fillMaxWidth()
                     .testTag("offline_pack_downloading_banner"),
-                color = colors.primaryContainer.copy(alpha = 0.65f),
+                color = colors.primaryContainer,
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f))
+                border = BorderStroke(1.dp, colors.primary)
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1927,9 +1958,9 @@ fun OfflineDictionaryPackBanner(
                     modifier = modifier
                         .fillMaxWidth()
                         .testTag("offline_pack_missing_banner"),
-                    color = colors.secondaryContainer.copy(alpha = 0.65f),
+                    color = colors.secondaryContainer,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.4f))
+                    border = BorderStroke(1.dp, colors.secondary)
                 ) {
                     Row(
                         modifier = Modifier
@@ -1969,9 +2000,9 @@ fun OfflineDictionaryPackBanner(
                     modifier = modifier
                         .fillMaxWidth()
                         .testTag("offline_pack_paused_banner"),
-                    color = colors.secondaryContainer.copy(alpha = 0.65f),
+                    color = colors.secondaryContainer,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.4f))
+                    border = BorderStroke(1.dp, colors.secondary)
                 ) {
                     Row(
                         modifier = Modifier
@@ -2016,7 +2047,7 @@ fun OfflineDictionaryPackBanner(
                         .testTag("offline_pack_error_banner"),
                     color = colors.errorContainer,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colors.error.copy(alpha = 0.35f))
+                    border = BorderStroke(1.dp, colors.error)
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -2068,7 +2099,8 @@ private val SHARED_POS_LEADING_TAG_REGEX =
     Regex("^((?:v\\.|n\\.|adj\\.|adv\\.|prep\\.|conj\\.|pron\\.|interj\\.|det\\.|part\\.|num\\.|idiom|phr\\.|prov\\.)\\s*)(.*)$")
 
 /**
- * Bilingual English section heading + Soft Amber (#F2B94B) Arabic translation directly underneath.
+ * Bilingual English section heading + Arabic Blue (#6CB4FF) translation directly underneath,
+ * optionally accompanied by a distinct SectionKind icon badge & accent color.
  */
 @Composable
 fun SectionHeaderWithArabic(
@@ -2076,39 +2108,62 @@ fun SectionHeaderWithArabic(
     count: Int? = null,
     titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
     arabicSublineOverride: String? = null,
+    sectionKind: SectionKind? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val sectionStyle = sectionKind?.let { semantic.sections.styleFor(it) }
+    val resolvedTitleColor = sectionStyle?.accent ?: titleColor
     val arabicSub = (arabicSublineOverride ?: StaticLabels.arabicFor(englishTitle)).trim()
-    Column(
+    Row(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = englishTitle,
-                style = MaterialTheme.typography.headlineSmall,
-                color = titleColor
-            )
-            if (count != null) {
-                Text(
-                    text = "($count)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant
-                )
+        if (sectionKind != null && sectionStyle != null) {
+            Surface(
+                color = colors.surfaceVariant,
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(semantic.borderWidth, sectionStyle.accent),
+                modifier = Modifier.size(30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = sectionIconFor(sectionKind),
+                        contentDescription = null,
+                        tint = sectionStyle.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
-        if (arabicSub.isNotEmpty()) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text(
-                    text = arabicSub,
-                    style = ArabicSublineStyle,
-                    color = semantic.arabicText
+                    text = englishTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = resolvedTitleColor
                 )
+                if (count != null) {
+                    Text(
+                        text = "($count)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+            }
+            if (arabicSub.isNotEmpty()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = arabicSub,
+                        style = ArabicSublineStyle,
+                        color = semantic.arabicText
+                    )
+                }
             }
         }
     }
@@ -2148,9 +2203,9 @@ fun FullWidthSeeMoreFooter(
                     onDoubleClick = if (isExpanded) onDoubleTapCollapse else null
                 )
                 .testTag(testTag),
-            color = colors.surfaceVariant.copy(alpha = 0.72f),
+            color = colors.surfaceVariant,
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, semantic.divider)
+            border = BorderStroke(semantic.borderWidth, semantic.divider)
         ) {
             Row(
                 modifier = Modifier

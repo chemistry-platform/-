@@ -43,6 +43,31 @@ class AccountViewModel(
 
     val forcedSignOutMessage: StateFlow<BilingualMessage?> = accountRepository.forcedSignOutMessage
 
+    private var appliedInitialPrefill = false
+
+    init {
+        viewModelScope.launch {
+            accountRepository.initialPrefill.collect { prefill ->
+                if (prefill != null && !appliedInitialPrefill) {
+                    appliedInitialPrefill = true
+                    val (country, nationalDigits) = AccountValidator.splitPhoneE164(prefill.phoneE164)
+                    _uiState.update {
+                        it.copy(
+                            selectedTab = AccountTab.SIGN_IN,
+                            isAdminMode = false,
+                            fullName = prefill.fullName,
+                            selectedCountry = country,
+                            phoneNumber = nationalDigits,
+                            birthDate = prefill.birthDate,
+                            fieldErrors = AccountFieldErrors(),
+                            generalError = null
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     fun selectTab(tab: AccountTab) {
         _uiState.update {
             it.copy(

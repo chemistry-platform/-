@@ -115,7 +115,8 @@ class AppUpdateManager(
                         okHttpClient = okHttpClient,
                         url = url,
                         installedVersionCode = installedCode,
-                        userAgent = "Al-Makhzanji-Android-Updater/$installedName"
+                        userAgent = "Al-Makhzanji-Android-Updater/$installedName",
+                        installedVersionName = installedName
                     )
                 }
 
@@ -123,7 +124,7 @@ class AppUpdateManager(
                     is UpdateCheckOutcome.UpdateAvailable -> {
                         Log.d(
                             TAG,
-                            "Update available: remote=${outcome.tagName} (${outcome.versionCode}) > installed=$installedCode"
+                            "Update available: remote=${outcome.tagName} (${outcome.semVer ?: outcome.versionCode}) > installed=$installedName ($installedCode)"
                         )
                         _uiState.value = UpdateUiState.UpdateAvailable(outcome.downloadUrl)
                     }
@@ -299,7 +300,8 @@ class AppUpdateManager(
         data class UpdateAvailable(
             val downloadUrl: String,
             val tagName: String,
-            val versionCode: Int
+            val versionCode: Int,
+            val semVer: SemVer? = null
         ) : UpdateCheckOutcome
 
         data object UpToDate : UpdateCheckOutcome
@@ -332,7 +334,8 @@ class AppUpdateManager(
             okHttpClient: OkHttpClient,
             url: String,
             installedVersionCode: Int,
-            userAgent: String
+            userAgent: String,
+            installedVersionName: String? = null
         ): UpdateCheckOutcome {
             return try {
                 val request = Request.Builder()
@@ -353,7 +356,8 @@ class AppUpdateManager(
                     }
                     evaluateReleasesJson(
                         jsonBody = rawBody,
-                        installedVersionCode = installedVersionCode
+                        installedVersionCode = installedVersionCode,
+                        installedVersionName = installedVersionName
                     )
                 }
             } catch (e: Exception) {
@@ -366,12 +370,14 @@ class AppUpdateManager(
 
         /**
          * Parses GitHub releases JSON purely using org.json (no reflection) so R8 never breaks it.
-         * Extracts the integer after the last dot in tag_name (e.g. v1.0.5 -> 5) and compares against
-         * BuildConfig.VERSION_CODE, ignoring draft, prerelease, and dictionary-pack releases.
+         * Compares tags numerically via [SemVer] when [installedVersionName] is provided (falling back
+         * to trailing integer comparison if only [installedVersionCode] is supplied), ignoring draft,
+         * prerelease, and dictionary-pack releases.
          */
         internal fun evaluateReleasesJson(
             jsonBody: String,
-            installedVersionCode: Int
+            installedVersionCode: Int = 0,
+            installedVersionName: String? = null
         ): UpdateCheckOutcome {
             val trimmed = jsonBody.trim()
             if (trimmed.isEmpty()) {
@@ -400,8 +406,11 @@ class AppUpdateManager(
                 )
             }
 
+            val installedSemVer = installedVersionName?.let { SemVer.parse(it) }
+
             var bestTag = ""
             var bestVersionCode = -1
+            var bestSemVer: SemVer? = null
             var bestApkUrl: String? = null
 
             for (i in 0 until releasesArray.length()) {
@@ -417,7 +426,14 @@ class AppUpdateManager(
                     continue
                 }
 
-                val versionCode = parseVersionAfterLastDot(tagName) ?: continue
+                val remoteSemVer = SemVer.parse(tagName)
+                val versionCode = parseVersionAfterLastDot(tagName) ?: remoteSemVer?.patch
+                if (installedSemVer != null) {
+                    if (remoteSemVer == null) continue
+                } else if (versionCode == null) {
+                    continue
+                }
+
                 val assetsArray = releaseObj.optJSONArray("assets") ?: continue
                 var apkUrl: String? = null
                 for (j in 0 until assetsArray.length()) {
@@ -431,18 +447,32 @@ class AppUpdateManager(
                 }
                 if (apkUrl == null) continue
 
-                if (versionCode > bestVersionCode) {
-                    bestVersionCode = versionCode
+                val isBetter = if (installedSemVer != null && remoteSemVer != null) {
+                    bestSemVer == null || remoteSemVer > bestSemVer
+                } else {
+                    (versionCode ?: -1) > bestVersionCode
+                }
+
+                if (isBetter) {
+                    bestVersionCode = versionCode ?: bestSemVer?.patch ?: -1
+                    bestSemVer = remoteSemVer
                     bestTag = tagName
                     bestApkUrl = apkUrl
                 }
             }
 
-            return if (bestApkUrl != null && bestVersionCode > installedVersionCode) {
+            val isNewer = if (installedSemVer != null && bestSemVer != null) {
+                bestSemVer > installedSemVer
+            } else {
+                bestVersionCode > installedVersionCode
+            }
+
+            return if (bestApkUrl != null && isNewer) {
                 UpdateCheckOutcome.UpdateAvailable(
                     downloadUrl = bestApkUrl,
                     tagName = bestTag,
-                    versionCode = bestVersionCode
+                    versionCode = bestVersionCode.coerceAtLeast(0),
+                    semVer = bestSemVer
                 )
             } else {
                 UpdateCheckOutcome.UpToDate

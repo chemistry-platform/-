@@ -24,7 +24,7 @@ jobs:
         run: python -m pip install --upgrade pip nltk
 
       - name: Build dictionary-pack.json.gz (< 80 MB)
-        run: python .github/scripts/build_dictionary_pack.py --out dictionary-pack.json.gz
+        run: python .github/scripts/build_dictionary_pack.py --out dictionary-pack.json.gz --fail-on-gate
 
       - name: Verify pack size and Arabic collision stats
         run: |

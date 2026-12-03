@@ -7,7 +7,9 @@ import com.example.core.AccountValidationResult
 import com.example.core.AccountValidator
 import com.example.core.BilingualMessage
 import com.example.core.CountryPhoneRule
+import com.example.core.LastProfilePrefill
 import com.example.core.NetworkMonitor
+import com.example.core.SemVer
 import com.example.data.remote.AccountRemoteApi
 import com.example.data.remote.AdminCountOutcome
 import com.example.data.remote.AdminUsersOutcome
@@ -70,17 +72,62 @@ class AccountRepository(
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val _session = MutableStateFlow(sessionStore.readSession())
+    private val runningMajorVersion: Int =
+        SemVer.majorOf(appVersion, BuildConfig.APP_MAJOR_VERSION)
+
+    private val _session = MutableStateFlow<AccountSession?>(null)
     val session: StateFlow<AccountSession?> = _session.asStateFlow()
 
     private val _forcedSignOutMessage = MutableStateFlow<BilingualMessage?>(null)
     val forcedSignOutMessage: StateFlow<BilingualMessage?> = _forcedSignOutMessage.asStateFlow()
 
+    private val _initialPrefill = MutableStateFlow<LastProfilePrefill?>(null)
+    val initialPrefill: StateFlow<LastProfilePrefill?> = _initialPrefill.asStateFlow()
+
     @Volatile
     private var lastValidatedAtMs: Long = 0L
 
+    init {
+        val saved = sessionStore.readSession()
+        if (saved != null && runningMajorVersion > saved.sessionMajorVersion) {
+            if (!saved.isAdmin &&
+                saved.fullName.isNotBlank() &&
+                saved.phoneE164.isNotBlank() &&
+                saved.birthDate.isNotBlank()
+            ) {
+                val prefill = LastProfilePrefill(
+                    fullName = saved.fullName,
+                    phoneE164 = saved.phoneE164,
+                    birthDate = saved.birthDate
+                )
+                sessionStore.savePrefill(prefill)
+                _initialPrefill.value = prefill
+            } else {
+                sessionStore.clearPrefill()
+                _initialPrefill.value = null
+            }
+            // Clear ONLY local session; preserve offline packs / history / FirstLaunchDataStore
+            sessionStore.clearSession(destroyKey = false)
+            _session.value = null
+            _forcedSignOutMessage.value = MAJOR_UPDATE_SIGN_IN_MESSAGE
+        } else {
+            _session.value = saved
+            if (saved == null) {
+                _initialPrefill.value = sessionStore.readPrefill()
+            } else {
+                sessionStore.clearPrefill()
+                _initialPrefill.value = null
+            }
+        }
+    }
+
     fun consumeForcedSignOutMessage() {
         _forcedSignOutMessage.value = null
+    }
+
+    fun consumePrefill() {
+        _initialPrefill.value = null
+        sessionStore.clearPrefill()
     }
 
     suspend fun register(
@@ -127,11 +174,13 @@ class AccountRepository(
 
         return when (val outcome = remoteApi.registerUser(validPhone, validName.displayName, validDate, appVersion)) {
             is SupabaseRpcOutcome.Success -> {
-                sessionStore.saveSession(outcome.session)
+                val stamped = stampSession(outcome.session)
+                sessionStore.saveSession(stamped)
+                consumePrefill()
                 _forcedSignOutMessage.value = null
                 lastValidatedAtMs = System.currentTimeMillis()
-                _session.value = outcome.session
-                AccountActionResult.Success(outcome.session)
+                _session.value = stamped
+                AccountActionResult.Success(stamped)
             }
             is SupabaseRpcOutcome.Error -> AccountActionResult.RemoteFailed(outcome.message)
             SupabaseRpcOutcome.UnitSuccess -> AccountActionResult.RemoteFailed(
@@ -177,11 +226,13 @@ class AccountRepository(
 
         return when (val outcome = remoteApi.signIn(validPhone, validName.displayName, validDate, appVersion)) {
             is SupabaseRpcOutcome.Success -> {
-                sessionStore.saveSession(outcome.session)
+                val stamped = stampSession(outcome.session)
+                sessionStore.saveSession(stamped)
+                consumePrefill()
                 _forcedSignOutMessage.value = null
                 lastValidatedAtMs = System.currentTimeMillis()
-                _session.value = outcome.session
-                AccountActionResult.Success(outcome.session)
+                _session.value = stamped
+                AccountActionResult.Success(stamped)
             }
             is SupabaseRpcOutcome.Error -> AccountActionResult.RemoteFailed(outcome.message)
             SupabaseRpcOutcome.UnitSuccess -> AccountActionResult.RemoteFailed(
@@ -229,11 +280,13 @@ class AccountRepository(
         val validPhone = (phoneCheck as AccountValidationResult.Valid).value
         return when (val outcome = remoteApi.adminSignIn(validPhone, trimmedCode, appVersion)) {
             is SupabaseRpcOutcome.Success -> {
-                sessionStore.saveSession(outcome.session)
+                val stamped = stampSession(outcome.session)
+                sessionStore.saveSession(stamped)
+                consumePrefill()
                 _forcedSignOutMessage.value = null
                 lastValidatedAtMs = System.currentTimeMillis()
-                _session.value = outcome.session
-                AccountActionResult.Success(outcome.session)
+                _session.value = stamped
+                AccountActionResult.Success(stamped)
             }
             is SupabaseRpcOutcome.Error -> AccountActionResult.RemoteFailed(outcome.message)
             SupabaseRpcOutcome.UnitSuccess -> AccountActionResult.RemoteFailed(
@@ -266,9 +319,11 @@ class AccountRepository(
             )
         }
         val outcome = remoteApi.adminCountUsers(current.token)
-        if (outcome is AdminCountOutcome.Error && outcome.isTerminalSessionError) {
+        if (outcome is AdminCountOutcome.Error &&
+            isTerminalAdminSessionError(outcome.code, outcome.isTerminalSessionError)
+        ) {
             sessionStore.clearSession(destroyKey = false)
-            _forcedSignOutMessage.value = outcome.message
+            _forcedSignOutMessage.value = GENERIC_SESSION_ENDED_MESSAGE
             _session.value = null
         }
         return outcome
@@ -300,9 +355,11 @@ class AccountRepository(
             )
         }
         val outcome = remoteApi.adminListUsers(current.token, query, page, pageSize, sortBy)
-        if (outcome is AdminUsersOutcome.Error && outcome.isTerminalSessionError) {
+        if (outcome is AdminUsersOutcome.Error &&
+            isTerminalAdminSessionError(outcome.code, outcome.isTerminalSessionError)
+        ) {
             sessionStore.clearSession(destroyKey = false)
-            _forcedSignOutMessage.value = outcome.message
+            _forcedSignOutMessage.value = GENERIC_SESSION_ENDED_MESSAGE
             _session.value = null
         }
         return outcome
@@ -323,15 +380,20 @@ class AccountRepository(
         when (val outcome = remoteApi.validateSession(current.token, appVersion)) {
             is SupabaseRpcOutcome.Success -> {
                 lastValidatedAtMs = now
-                if (outcome.session != current) {
-                    sessionStore.saveSession(outcome.session)
-                    _session.value = outcome.session
+                val stamped = stampSession(outcome.session)
+                if (stamped != current) {
+                    sessionStore.saveSession(stamped)
+                    _session.value = stamped
                 }
             }
             is SupabaseRpcOutcome.Error -> {
                 if (outcome.isTerminalSessionError) {
                     sessionStore.clearSession(destroyKey = false)
-                    _forcedSignOutMessage.value = outcome.message
+                    _forcedSignOutMessage.value = if (current.isAdmin) {
+                        GENERIC_SESSION_ENDED_MESSAGE
+                    } else {
+                        outcome.message
+                    }
                     _session.value = null
                 }
             }
@@ -342,6 +404,7 @@ class AccountRepository(
     fun signOut() {
         val token = _session.value?.token
         sessionStore.clearSession(destroyKey = false)
+        consumePrefill()
         _forcedSignOutMessage.value = null
         _session.value = null
         lastValidatedAtMs = 0L
@@ -375,6 +438,7 @@ class AccountRepository(
             is SupabaseRpcOutcome.UnitSuccess,
             is SupabaseRpcOutcome.Success -> {
                 sessionStore.clearSession(destroyKey = true)
+                consumePrefill()
                 runCatching { onClearLocalUserData() }
                 _forcedSignOutMessage.value = null
                 lastValidatedAtMs = 0L
@@ -384,6 +448,7 @@ class AccountRepository(
             is SupabaseRpcOutcome.Error -> {
                 if (outcome.isTerminalSessionError) {
                     sessionStore.clearSession(destroyKey = true)
+                    consumePrefill()
                     runCatching { onClearLocalUserData() }
                     _forcedSignOutMessage.value = outcome.message
                     lastValidatedAtMs = 0L
@@ -394,5 +459,22 @@ class AccountRepository(
                 }
             }
         }
+    }
+
+    private fun stampSession(session: AccountSession): AccountSession =
+        session.copy(sessionMajorVersion = maxOf(session.sessionMajorVersion, runningMajorVersion))
+
+    private fun isTerminalAdminSessionError(code: String, isTerminal: Boolean): Boolean =
+        isTerminal || code == "forbidden" || code == "session_expired" || code == "invalid_session"
+
+    internal companion object {
+        val MAJOR_UPDATE_SIGN_IN_MESSAGE = BilingualMessage(
+            en = "This is a major update. Please sign in again.",
+            ar = "هذا تحديث رئيسي. يرجى تسجيل الدخول مرة أخرى."
+        )
+        val GENERIC_SESSION_ENDED_MESSAGE = BilingualMessage(
+            en = "Your session has ended. Please sign in again.",
+            ar = "انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى."
+        )
     }
 }

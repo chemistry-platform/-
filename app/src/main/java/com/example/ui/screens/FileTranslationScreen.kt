@@ -285,7 +285,7 @@ fun FileTranslationScreen(
                         modifier = Modifier.fillMaxWidth(),
                         color = colors.errorContainer,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.error.copy(alpha = 0.4f))
+                        border = BorderStroke(1.dp, colors.error)
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),

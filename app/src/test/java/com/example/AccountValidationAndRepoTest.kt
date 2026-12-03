@@ -362,6 +362,47 @@ class AccountValidationAndRepoTest {
     }
 
     @Test
+    fun splitPhoneE164_extractsMatchingCountryAndNationalDigits() {
+        val (egCountry, egDigits) = AccountValidator.splitPhoneE164("+201012345678")
+        assertEquals("EG", egCountry.isoCode)
+        assertEquals("1012345678", egDigits)
+
+        val (saCountry, saDigits) = AccountValidator.splitPhoneE164("+966501234567")
+        assertEquals("SA", saCountry.isoCode)
+        assertEquals("501234567", saDigits)
+
+        val (usCountry, usDigits) = AccountValidator.splitPhoneE164("+14155552671")
+        assertEquals("US", usCountry.isoCode)
+        assertEquals("4155552671", usDigits)
+    }
+
+    @Test
+    fun adminRpcSessionError_signsOutWithGenericMessageWithoutMentioningAdmin() = runBlocking {
+        val store = FakeSessionStore()
+        val api = FakeAccountRemoteApi()
+        api.seedAdmin("+201099998888", "secret")
+        val repo = AccountRepository(
+            sessionStore = store,
+            remoteApi = api,
+            isOnlineCheck = { true },
+            appVersion = "1.0.0"
+        )
+        val login = repo.adminSignIn(AccountValidator.DEFAULT_COUNTRY, "01099998888", "secret")
+        assertTrue(login is AccountActionResult.Success)
+        val token = (login as AccountActionResult.Success).session.token
+        // Invalidate admin token on server
+        api.signOut(token)
+
+        val countRes = repo.adminCountUsers()
+        assertTrue(countRes is AdminCountOutcome.Error)
+        assertNull(repo.session.value)
+        val forcedMsg = repo.forcedSignOutMessage.value
+        assertNotNull(forcedMsg)
+        assertFalse(forcedMsg!!.en.contains("Admin", ignoreCase = true))
+        assertFalse(forcedMsg.ar.contains("المشرف"))
+    }
+
+    @Test
     fun buildConfig_neverContainsServiceRoleOrCommittedCredentials() {
         assertFalse(BuildConfig.SUPABASE_ANON_KEY.contains("service_role"))
     }

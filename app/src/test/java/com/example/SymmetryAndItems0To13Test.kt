@@ -489,10 +489,10 @@ class SymmetryAndItems0To13Test {
 
     @Test
     fun item8And9_staticLabelsAndDarkPaletteTokensAreSymmetricAndComplete() {
-        // Exact dark theme contrast tokens (Items 8 & 9)
+        // Flat near-black & vivid semantic tokens (Change 4)
         assertEquals(0xFF0B0B0CUL, DarkCanvas.value shr 32)
         assertEquals(0xFF151517UL, DarkSurface.value shr 32)
-        assertEquals(0xFF262629UL, DarkOutline.value shr 32)
+        assertEquals(0xFF2C2C32UL, DarkOutline.value shr 32)
         assertEquals(0xFFE5484DUL, DarkRedAccent.value shr 32)
         assertEquals(0xFF6CB4FFUL, ARABIC_BLUE.value shr 32)
         assertEquals(0xFFFFE9A0UL, LIGHT_YELLOW.value shr 32)

@@ -253,7 +253,7 @@ fun TranslationScreen(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     color = colors.errorContainer,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colors.error.copy(alpha = 0.4f))
+                    border = BorderStroke(1.dp, colors.error)
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),

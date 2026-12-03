@@ -45,6 +45,125 @@ ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
 ARABIC_DIACRITIC_RE = re.compile(r"[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 ASCII_WORD_RE = re.compile(r"^[a-z][a-z' -]{0,60}$")
 
+PARTICLE_WORDS = {
+    "up", "down", "in", "out", "on", "off", "over", "away", "back", "through",
+    "into", "onto", "around", "about", "along", "after", "across", "by", "for",
+    "from", "to", "with", "at", "of", "through", "forth", "apart", "aside", "under",
+}
+
+FORM_OF_GLOSS_RE = re.compile(
+    r"(?i)^(?:"
+    r"third[- ]person singular(?: simple present)?(?: indicative)?|"
+    r"simple past(?: tense)?(?: and past participle)?|"
+    r"past(?: tense)? and past participle|"
+    r"past participle|"
+    r"past tense|"
+    r"present participle(?: and gerund)?|"
+    r"gerund(?: and present participle)?|"
+    r"(?:regular |irregular )?plural|"
+    r"comparative(?: degree)?|"
+    r"superlative(?: degree)?|"
+    r"inflection|"
+    r"alternative (?:spelling|form|letter case)|"
+    r"obsolete spelling|archaic spelling|dated form|misspelling"
+    r")\s+(?:form\s+)?of\s+([a-zA-Z][a-zA-Z' -]{0,48}?)(?:[.!?;:,].*)?$"
+)
+
+GOLDEN_VERBS_30 = [
+    "be", "have", "do", "say", "go", "get", "make", "know", "think", "take",
+    "see", "come", "want", "look", "use", "find", "give", "tell", "work", "call",
+    "try", "ask", "need", "feel", "become", "leave", "put", "mean", "keep", "eat",
+]
+
+ARCHAIC_RARE_TAGS = {"archaic", "obsolete", "dated", "rare", "dialectal", "slang", "vulgar", "historical"}
+
+
+def extract_form_of_info(gloss: str, sense_obj: dict = None) -> tuple:
+    """
+    Returns (is_form_of: bool, form_label: str, base_word: str)
+    for Wiktionary grammatical form-of glosses such as
+    'third-person singular simple present indicative of eat'.
+    """
+    tags = {str(t).lower() for t in ((sense_obj or {}).get("tags") or [])}
+    form_of_refs = (sense_obj or {}).get("form_of") or []
+    base_from_ref = ""
+    if form_of_refs and isinstance(form_of_refs[0], dict):
+        base_from_ref = (form_of_refs[0].get("word") or "").strip().lower()
+
+    m = FORM_OF_GLOSS_RE.match((gloss or "").strip())
+    if m:
+        raw_base = (base_from_ref or m.group(1)).strip().lower()
+        gl = gloss.lower()
+        if "third-person singular" in gl or "third person singular" in gl:
+            lbl = "3rd sg."
+        elif "past participle" in gl and ("simple past" in gl or "past tense" in gl):
+            lbl = "pa. t. / p.p."
+        elif "past participle" in gl:
+            lbl = "pa. pple."
+        elif "simple past" in gl or "past tense" in gl:
+            lbl = "pa. t."
+        elif "present participle" in gl or "gerund" in gl:
+            lbl = "pres. pple."
+        elif "plural" in gl:
+            lbl = "pl."
+        elif "comparative" in gl:
+            lbl = "comp."
+        elif "superlative" in gl:
+            lbl = "sup."
+        else:
+            lbl = "form"
+        return True, lbl, raw_base
+
+    if "form-of" in tags and base_from_ref:
+        lbl = "3rd sg." if ("third-person" in tags and "singular" in tags) else (
+            "pa. pple." if ("past" in tags and "participle" in tags) else (
+                "pa. t." if "past" in tags else (
+                    "pres. pple." if ("present" in tags and "participle" in tags) else (
+                        "pl." if "plural" in tags else "form"
+                    )
+                )
+            )
+        )
+        return True, lbl, base_from_ref
+
+    return False, "", ""
+
+
+def is_inflected_phrasal_noise(phrase: str, first_def: str = "", all_senses_form_of: bool = False) -> bool:
+    """Rejects inflected verb+particle strings ('eats with', 'eats at', 'eating away') from phrasals/idioms."""
+    parts = (phrase or "").strip().lower().split()
+    if len(parts) < 2:
+        return False
+    if all_senses_form_of:
+        return True
+    is_fo, _, _ = extract_form_of_info(first_def, None)
+    if is_fo:
+        return True
+    head = parts[0]
+    tail = parts[-1]
+    if tail in PARTICLE_WORDS and len(parts) <= 3:
+        # Inflected forms ending in -s / -ed / -ing when preceded by gloss referencing base phrasal verb
+        if head.endswith(("s", "ed", "ing")) and head not in {
+            "pass", "press", "dress", "cross", "miss", "kiss", "bless", "guess", "discuss",
+            "focus", "bring", "sing", "ring", "wing", "king", "feed", "need", "speed", "bleed",
+            "lead", "read", "head", "bed", "shed", "wed", "spread",
+        }:
+            return " of " in (first_def or "").lower()
+    return False
+
+
+def sense_everyday_priority(sense_dict: dict, has_verb_pos: bool) -> tuple:
+    pos = (sense_dict.get("pos") or "").lower()
+    tags = {str(t).lower() for t in (sense_dict.get("_tags") or [])}
+    ar = (sense_dict.get("ar") or "").strip()
+    eng = (sense_dict.get("def") or "").lower()
+    pos_prio = 0 if (has_verb_pos and pos == "verb") else (1 if pos == "noun" else 2)
+    archaic_penalty = 1 if (tags & ARCHAIC_RARE_TAGS) or any(
+        k in eng for k in ("(archaic)", "(obsolete)", "(dated)", "(slang)", "(dialect)")
+    ) else 0
+    has_ar_bonus = 0 if ar else 1
+    return (pos_prio, archaic_penalty, has_ar_bonus, len(eng))
+
 # Curated high-frequency idioms guaranteed to have accurate Arabic meanings even if Wiktionary lacks ar gloss
 CURATED_CORE_IDIOMS = {
     "hit the town": {
@@ -392,16 +511,24 @@ def extract_arabic_glosses(entry: dict) -> dict:
     return by_sense
 
 
-def detect_idiom_category(word: str, pos: str, tags: list) -> str:
+def detect_idiom_category(word: str, pos: str, tags: list, eng_def: str = "") -> str:
     p = (pos or "").lower()
     tag_set = {t.lower() for t in tags}
-    if p == "verb" or "phrasal" in tag_set:
-        return "PHRASAL"
-    if p in ("idiom", "proverb") or "idiomatic" in tag_set or "idiom" in tag_set:
+    words = (word or "").strip().lower().split()
+    def_l = (eng_def or "").lower()
+    if "proverb" in p or "proverb" in tag_set:
         return "IDIOM"
-    if len(word.split()) >= 3:
+    if "idiomatic" in tag_set or "idiom" in tag_set or "figurative" in tag_set or p == "idiom":
         return "IDIOM"
-    return "PHRASE"
+    if "phrasal" in tag_set or "phrasal verb" in def_l or (
+        p == "verb" and len(words) in (2, 3) and words[-1] in PARTICLE_WORDS
+    ):
+        return "PHRASAL_VERB"
+    if p == "verb":
+        return "PHRASAL_VERB" if len(words) <= 3 else "IDIOM"
+    if len(words) >= 3 and p in ("phrase", "prep_phrase", "word", ""):
+        return "IDIOM"
+    return "COMPOUND" if p in ("noun", "adjective", "adj", "adverb", "adv") else "PHRASE"
 
 
 def process_kaikki_english(
@@ -468,12 +595,18 @@ def process_kaikki_english(
             is_multiword = " " in word
             entry_tags = []
             parsed_senses = []
+            inflection_links = []
             word_synonyms = []
             word_antonyms = []
             first_eng_def = ""
             first_ar_meaning = ""
             first_ex = ""
-            is_idiomatic_entry = pos in ("idiom", "phrase", "proverb")
+            all_entry_tags = {str(t).lower() for t in (obj.get("tags") or [])}
+            is_idiomatic_entry = pos in ("idiom", "proverb") or bool(
+                all_entry_tags & {"idiomatic", "idiom", "proverb", "figurative"}
+            )
+            form_of_count = 0
+            total_gloss_senses = 0
 
             for s in senses_raw[:500]:
                 glosses = s.get("glosses") or s.get("raw_glosses") or []
@@ -482,10 +615,19 @@ def process_kaikki_english(
                 eng_def = clean_text(glosses[0], 200)
                 if not eng_def or eng_def.startswith("Alternative form of") or eng_def.startswith("Misspelling of"):
                     continue
+                total_gloss_senses += 1
+
+                is_fo, fo_label, fo_base = extract_form_of_info(eng_def, s)
+                if is_fo and fo_base:
+                    form_of_count += 1
+                    inflection_links.append({"base": fo_base, "label": fo_label, "pos": pos})
+                    continue
+
                 if not first_eng_def:
                     first_eng_def = eng_def
 
                 s_tags = [str(t) for t in (s.get("tags") or [])]
+                all_entry_tags.update(t.lower() for t in s_tags)
                 if any(t.lower() in ("idiomatic", "idiom", "figurative") for t in s_tags):
                     is_idiomatic_entry = True
                 if "academic" in {t.lower() for t in s_tags}:
@@ -532,6 +674,8 @@ def process_kaikki_english(
                         word_antonyms.append(x)
 
                 sense_dict = {"pos": pos, "def": eng_def}
+                if s_tags:
+                    sense_dict["_tags"] = s_tags
                 if ar_str:
                     sense_dict["ar"] = ar_str
                 if examples:
@@ -557,6 +701,24 @@ def process_kaikki_english(
                             "rank": rank,
                             "src": "wiktionary",
                         }
+
+            all_senses_form_of = total_gloss_senses > 0 and form_of_count == total_gloss_senses
+            if not parsed_senses and not inflection_links:
+                continue
+
+            if not parsed_senses and inflection_links and not is_multiword:
+                # Store clean inflection metadata only — never dump form-of text as a definition or idiom
+                rank = freq_ranks.get(lower, 999999)
+                w_entry = words_map.setdefault(
+                    lower,
+                    {"word": lower, "lang": "en", "rank": rank, "senses": []},
+                )
+                if us_ipa and "phonetic" not in w_entry:
+                    w_entry["phonetic"] = us_ipa
+                if uk_ipa and "ukIpa" not in w_entry:
+                    w_entry["ukIpa"] = uk_ipa
+                w_entry["inflectionOf"] = inflection_links[0]
+                continue
 
             if not parsed_senses:
                 continue
@@ -591,10 +753,12 @@ def process_kaikki_english(
 
             rank = freq_ranks.get(lower, 999999)
 
-            # Collect multi-word idioms / phrasal verbs / collocations
-            if is_multiword or is_idiomatic_entry:
+            # Collect multi-word idioms / phrasal verbs / collocations (reject inflected phrasal noise)
+            if (is_multiword or is_idiomatic_entry) and not is_inflected_phrasal_noise(
+                lower, first_eng_def, all_senses_form_of
+            ):
                 if first_eng_def:
-                    cat = detect_idiom_category(lower, pos, entry_tags)
+                    cat = detect_idiom_category(lower, pos, list(all_entry_tags) + entry_tags, first_eng_def)
                     existing_i = idioms_map.get(lower)
                     ex_ar = ""
                     if not first_ex and lower in tatoeba_examples:
@@ -1054,11 +1218,213 @@ def serialize_pack(words_list: list, idioms_list: list, reverse_list: list, out_
     return os.path.getsize(out_path)
 
 
+def finalize_word_senses(words_map: dict):
+    """Enforce verb-first, everyday-first ordering and strip internal _tags keys before serialization."""
+    for entry in words_map.values():
+        senses = entry.get("senses") or []
+        if not senses:
+            continue
+        has_verb = any((s.get("pos") or "").lower() == "verb" for s in senses)
+        senses.sort(key=lambda s: sense_everyday_priority(s, has_verb))
+        for s in senses:
+            s.pop("_tags", None)
+
+
+def evaluate_pack_quality_gates(words_map: dict, idioms_map: dict, reverse_list: list) -> dict:
+    """
+    Runs automated quality gates checking:
+    - zero untranslated/raw form-of glosses inside serialized word senses
+    - zero inflected verb+particle entries ('eats with', 'eats at', etc.) in idioms_map
+    - verb-first POS ordering for multi-POS verbs
+    - golden verb coverage and Arabic vocalized homograph preservation
+    """
+    form_of_leaks = []
+    verb_order_failures = []
+    for word, entry in words_map.items():
+        senses = entry.get("senses") or []
+        for s in senses:
+            d = s.get("def", "")
+            is_fo, _, _ = extract_form_of_info(d, None)
+            if is_fo:
+                form_of_leaks.append(f"{word}: {d}")
+        pos_list = [(s.get("pos") or "").lower() for s in senses]
+        if "verb" in pos_list and pos_list[0] != "verb":
+            verb_order_failures.append(word)
+
+    inflected_idiom_leaks = [
+        p for p, meta in idioms_map.items()
+        if is_inflected_phrasal_noise(p, meta.get("def", ""), False)
+        or p in {"eats with", "eats at", "eats away", "eats into", "eats in", "eats of", "eats from", "eats for"}
+    ]
+    missing_golden = [v for v in GOLDEN_VERBS_30 if v not in words_map]
+    collision_stats = analyze_arabic_collisions(reverse_list)
+
+    report = {
+        "total_words": len(words_map),
+        "total_idioms": len(idioms_map),
+        "total_reverse_ar": len(reverse_list),
+        "form_of_leaks": len(form_of_leaks),
+        "form_of_leak_samples": form_of_leaks[:10],
+        "inflected_idiom_leaks": len(inflected_idiom_leaks),
+        "inflected_idiom_samples": inflected_idiom_leaks[:10],
+        "verb_order_failures": len(verb_order_failures),
+        "verb_order_failure_samples": verb_order_failures[:10],
+        "golden_verbs_present": len(GOLDEN_VERBS_30) - len(missing_golden),
+        "golden_verbs_total": len(GOLDEN_VERBS_30),
+        "missing_golden_verbs": missing_golden,
+        "ambiguous_skeletons": collision_stats.get("ambiguous_skeletons", 0),
+        "passed": (
+            len(form_of_leaks) == 0
+            and len(inflected_idiom_leaks) == 0
+            and len(verb_order_failures) == 0
+        ),
+    }
+    return report
+
+
+def run_fixture_verification(out_report_path: str = None) -> dict:
+    """
+    Deterministic offline verification harness exercising process_kaikki_english +
+    categorization + verb-first ranking + gate assertions over representative multi-source entries.
+    """
+    import tempfile
+
+    sample_entries = []
+    # 30 golden verbs with multiple POS to prove verb-first + everyday-first ordering
+    for idx, v in enumerate(GOLDEN_VERBS_30):
+        sample_entries.append({
+            "word": v,
+            "pos": "noun",
+            "senses": [{"glosses": [f"A noun sense of {v}."], "tags": ["rare"]}],
+            "translations": [{"code": "ar", "word": "اِسْم", "sense": f"noun sense of {v}"}],
+        })
+        sample_entries.append({
+            "word": v,
+            "pos": "verb",
+            "senses": [{"glosses": [f"To perform the core action of {v}."], "examples": [{"text": f"I {v} well."}]}],
+            "translations": [{"code": "ar", "word": "يَفْعَلُ" if v != "eat" else "يَأْكُلُ", "sense": f"perform the core action of {v}"}],
+        })
+
+    # Inflected forms + noisy phrasals ("eats", "ate", "eaten", "children", "eats with", "eats away", "eat away")
+    sample_entries.extend([
+        {
+            "word": "eats",
+            "pos": "verb",
+            "senses": [{
+                "glosses": ["third-person singular simple present indicative of eat"],
+                "tags": ["form-of"],
+                "form_of": [{"word": "eat"}],
+            }],
+        },
+        {
+            "word": "ate",
+            "pos": "verb",
+            "senses": [{
+                "glosses": ["simple past tense of eat"],
+                "tags": ["form-of"],
+                "form_of": [{"word": "eat"}],
+            }],
+        },
+        {
+            "word": "eaten",
+            "pos": "verb",
+            "senses": [{
+                "glosses": ["past participle of eat"],
+                "tags": ["form-of"],
+                "form_of": [{"word": "eat"}],
+            }],
+        },
+        {
+            "word": "children",
+            "pos": "noun",
+            "senses": [{
+                "glosses": ["plural of child"],
+                "tags": ["form-of"],
+                "form_of": [{"word": "child"}],
+            }],
+        },
+        {
+            "word": "eats with",
+            "pos": "verb",
+            "senses": [{"glosses": ["third-person singular simple present indicative of eat with"], "tags": ["form-of"]}],
+        },
+        {
+            "word": "eats away",
+            "pos": "verb",
+            "senses": [{"glosses": ["third-person singular simple present indicative of eat away"], "tags": ["form-of"]}],
+        },
+        {
+            "word": "eat away",
+            "pos": "verb",
+            "tags": ["phrasal"],
+            "senses": [{"glosses": ["To erode or corrode gradually."], "tags": ["phrasal"]}],
+            "translations": [{"code": "ar", "word": "يَتَآكَلُ تَدْرِيجِيًّا", "sense": "erode"}],
+        },
+        {
+            "word": "eat one's words",
+            "pos": "verb",
+            "senses": [{"glosses": ["To retract what one said earlier."], "tags": ["idiomatic"]}],
+            "translations": [{"code": "ar", "word": "يَتَرَاجَعُ عَنْ كَلَامِهِ", "sense": "retract"}],
+        },
+    ])
+
+    words_map = {}
+    idioms_map = {}
+    reverse_ar = defaultdict(dict)
+    freq_ranks = {v: i + 1 for i, v in enumerate(GOLDEN_VERBS_30)}
+
+    with tempfile.NamedTemporaryFile(suffix=".jsonl.gz", delete=False) as tf:
+        tmp_gz = tf.name
+    try:
+        with gzip.open(tmp_gz, "wt", encoding="utf-8") as gz:
+            for item in sample_entries:
+                gz.write(json.dumps(item) + "\n")
+        process_kaikki_english(tmp_gz, freq_ranks, words_map, idioms_map, reverse_ar, {})
+    finally:
+        if os.path.exists(tmp_gz):
+            os.remove(tmp_gz)
+
+    apply_curated_idioms(idioms_map)
+    apply_curated_ambiguous_arabic(reverse_ar)
+    finalize_word_senses(words_map)
+
+    reverse_list = []
+    for (norm_ar, voc_ar), matches_dict in reverse_ar.items():
+        reverse_list.append({
+            "ar": norm_ar,
+            "voc": voc_ar,
+            "matches": list(matches_dict.values()),
+        })
+
+    report = evaluate_pack_quality_gates(words_map, idioms_map, reverse_list)
+    assert report["passed"], f"Fixture gate failed: {report}"
+    assert report["golden_verbs_present"] == len(GOLDEN_VERBS_30)
+    assert words_map.get("eats", {}).get("inflectionOf", {}).get("base") == "eat"
+    assert idioms_map.get("eat away", {}).get("cat") == "PHRASAL_VERB"
+    assert idioms_map.get("eat one's words", {}).get("cat") == "IDIOM"
+    assert "eats away" not in idioms_map and "eats with" not in idioms_map
+
+    if out_report_path:
+        with open(out_report_path, "w", encoding="utf-8") as rf:
+            json.dump(report, rf, indent=2, ensure_ascii=False)
+    print(f"[gate] PASS: {json.dumps(report, ensure_ascii=False)}")
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build dictionary-pack.json.gz (< 80 MB)")
     parser.add_argument("--out", default="dictionary-pack.json.gz", help="Output .json.gz file path")
     parser.add_argument("--cache-dir", default="/tmp/lexicon_build_cache", help="Download cache dir")
+    parser.add_argument("--fail-on-gate", action="store_true", help="Fail non-zero if quality gates detect leaks or ordering violations")
+    parser.add_argument("--verify-fixtures", action="store_true", help="Run deterministic offline quality-gate verification over fixtures without downloading multi-GB dumps")
+    parser.add_argument("--report-out", default="", help="Optional path to write JSON gate metrics")
     args = parser.parse_args()
+
+    if args.verify_fixtures:
+        report = run_fixture_verification(args.report_out or None)
+        if args.fail_on_gate and not report.get("passed"):
+            sys.exit(1)
+        return
 
     os.makedirs(args.cache_dir, exist_ok=True)
     freq_ranks = load_frequency_ranks(args.cache_dir)
@@ -1101,6 +1467,7 @@ def main():
     apply_curated_idioms(idioms_map)
     apply_common_names(words_map, reverse_ar)
     apply_curated_ambiguous_arabic(reverse_ar)
+    finalize_word_senses(words_map)
 
     if len(idioms_map) < MIN_IDIOMS_TARGET:
         print(
@@ -1128,6 +1495,13 @@ def main():
         )
     reverse_list.sort(key=lambda g: (0 if has_diacritics(g["voc"]) else 1, g["ar"], g["voc"]))
     collision_stats = analyze_arabic_collisions(reverse_list)
+    gate_report = evaluate_pack_quality_gates(words_map, idioms_map, reverse_list)
+    print(f"[gate] Metrics: {json.dumps(gate_report, ensure_ascii=False)}")
+    if args.report_out:
+        with open(args.report_out, "w", encoding="utf-8") as rf:
+            json.dump(gate_report, rf, indent=2, ensure_ascii=False)
+    if args.fail_on_gate and not gate_report.get("passed"):
+        sys.exit(f"FATAL: Quality gate failed: {gate_report}")
     print(
         f"[collision] ambiguous_skeletons={collision_stats['ambiguous_skeletons']:,}, "
         f"ambiguous_vocalized_forms={collision_stats['ambiguous_vocalized_forms']:,}, "

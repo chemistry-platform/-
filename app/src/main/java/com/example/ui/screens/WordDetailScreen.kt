@@ -94,6 +94,7 @@ import com.example.ui.components.DirectionToggleChip
 import com.example.ui.components.FullWidthSeeMoreFooter
 import com.example.ui.components.HeadwordCard
 import com.example.ui.components.HighlightedEnglishText
+import com.example.ui.components.InflectedFormHeaderCard
 import com.example.ui.components.LiveSearchSuggestionRow
 import com.example.ui.components.MissingArabicPackTopBanner
 import com.example.ui.components.MissingEnglishTtsVoiceBanner
@@ -111,6 +112,7 @@ import com.example.ui.components.clickableOrDoubleTap
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.SectionKind
 import com.example.ui.theme.adaptiveInputTextStyle
 import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.viewmodel.UsageFilterOption
@@ -628,6 +630,7 @@ fun WordDetailScreen(
                         if (showOfflinePackBanner) curIdx++
                         if (showMissingArBanner) curIdx++
                         if (showMissingTtsBanner) curIdx++
+                        if (entry.inflectedFormHeader != null) curIdx++
                         curIdx++ // headword
                         val reverseGroupsIdx = if (showReverseGroups) curIdx++ else -1
                         if (hasAnyUsageLabels) curIdx++
@@ -690,6 +693,15 @@ fun WordDetailScreen(
                                                 context.startActivity(audioManager.buildInstallTtsDataIntent())
                                             }
                                         }
+                                    )
+                                }
+                            }
+
+                            entry.inflectedFormHeader?.let { inflectedHeader ->
+                                item(key = "inflected_header_${entry.word}", contentType = "inflected_header") {
+                                    InflectedFormHeaderCard(
+                                        header = inflectedHeader,
+                                        onOpenBaseWord = { baseWord -> viewModel.openWordReady(baseWord) }
                                     )
                                 }
                             }
@@ -1250,24 +1262,24 @@ fun WordDetailScreen(
                                             visibleFamily.forEachIndexed { idx, member ->
                                                 val memberArabic = chipMeanings[member.word.trim().lowercase(Locale.US)]
                                                 val memberIsArabic = ArabicTextUtils.containsArabicLetters(member.word)
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .clickableOrDoubleTap(
-                                                            onClick = { viewModel.onChipTapped(member.word) },
-                                                            onDoubleClick = onCollapse
-                                                        )
-                                                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                CompositionLocalProvider(
+                                                    LocalLayoutDirection provides if (memberIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
                                                 ) {
-                                                    Column(
-                                                        modifier = Modifier.weight(1f),
-                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickableOrDoubleTap(
+                                                                onClick = { viewModel.onChipTapped(member.word) },
+                                                                onDoubleClick = onCollapse
+                                                            )
+                                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
-                                                        CompositionLocalProvider(
-                                                            LocalLayoutDirection provides if (memberIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                                        Column(
+                                                            modifier = Modifier.weight(1f, fill = false),
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp)
                                                         ) {
                                                             Text(
                                                                 text = member.word,
@@ -1278,40 +1290,40 @@ fun WordDetailScreen(
                                                                 },
                                                                 color = if (memberIsArabic) colors.onSurface else colors.secondary
                                                             )
-                                                        }
-                                                        if (!memberArabic.isNullOrBlank()) {
-                                                            val memberTransIsArabic = ArabicTextUtils.containsArabicLetters(memberArabic)
-                                                            CompositionLocalProvider(
-                                                                LocalLayoutDirection provides if (memberTransIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
-                                                            ) {
-                                                                Text(
-                                                                    text = memberArabic,
-                                                                    style = if (memberTransIsArabic) ArabicSublineStyle else MaterialTheme.typography.bodySmall,
-                                                                    color = if (memberTransIsArabic) semantic.arabicText else colors.onSurfaceVariant
-                                                                )
+                                                            if (!memberArabic.isNullOrBlank()) {
+                                                                val memberTransIsArabic = ArabicTextUtils.containsArabicLetters(memberArabic)
+                                                                CompositionLocalProvider(
+                                                                    LocalLayoutDirection provides if (memberTransIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                                                ) {
+                                                                    Text(
+                                                                        text = memberArabic,
+                                                                        style = if (memberTransIsArabic) ArabicSublineStyle else MaterialTheme.typography.bodySmall,
+                                                                        color = if (memberTransIsArabic) semantic.arabicText else colors.onSurfaceVariant
+                                                                    )
+                                                                }
                                                             }
                                                         }
-                                                    }
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        if (member.partOfSpeechArabic.isNotBlank()) {
-                                                            PosBadgeWithArabic(
-                                                                partOfSpeech = member.partOfSpeechArabic,
-                                                                partOfSpeechArabic = member.partOfSpeechArabic
-                                                            )
-                                                        }
-                                                        IconButton(
-                                                            onClick = { speakChip(member.word) },
-                                                            modifier = Modifier.size(40.dp)
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                         ) {
-                                                            Icon(
-                                                                imageVector = AppIcons.VolumeUp,
-                                                                contentDescription = "Pronounce ${member.word}",
-                                                                tint = colors.primary,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
+                                                            if (member.partOfSpeechArabic.isNotBlank()) {
+                                                                PosBadgeWithArabic(
+                                                                    partOfSpeech = member.partOfSpeechArabic,
+                                                                    partOfSpeechArabic = member.partOfSpeechArabic
+                                                                )
+                                                            }
+                                                            IconButton(
+                                                                onClick = { speakChip(member.word) },
+                                                                modifier = Modifier.size(40.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = AppIcons.VolumeUp,
+                                                                    contentDescription = "Pronounce ${member.word}",
+                                                                    tint = colors.primary,
+                                                                    modifier = Modifier.size(18.dp)
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -1451,109 +1463,112 @@ fun WordDetailScreen(
                                         count = entry.tatoebaSentences.size,
                                         expanded = tatoebaExpanded,
                                         onToggle = { tatoebaExpanded = !tatoebaExpanded },
-                                        onDoubleCollapse = onCollapse
+                                        onDoubleCollapse = onCollapse,
+                                        sectionKind = SectionKind.EXAMPLES
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             visibleTat.forEachIndexed { idx, pair ->
                                                 val tatKey = "tat_${entry.word}_$idx"
                                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     if (entry.isArabicWord) {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                        ) {
-                                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                            ) {
                                                                 Text(
                                                                     text = pair.arabic,
                                                                     style = ArabicBodyStyle,
                                                                     color = colors.onSurface,
-                                                                    modifier = Modifier.weight(1f)
+                                                                    modifier = Modifier.weight(1f, fill = false)
+                                                                )
+                                                                SentenceSpeakerButton(
+                                                                    isPlaying = playingKey == "${tatKey}_ar",
+                                                                    onClick = {
+                                                                        if (playingKey == "${tatKey}_ar") audioManager.stopPlayback()
+                                                                        else audioManager.playSentenceAudio(
+                                                                            sentence = pair.arabic,
+                                                                            audioUrl = null,
+                                                                            key = "${tatKey}_ar"
+                                                                        )
+                                                                    },
+                                                                    onDoubleClick = onCollapse,
+                                                                    modifier = Modifier.testTag("tatoeba_speak_ar_$idx")
                                                                 )
                                                             }
-                                                            SentenceSpeakerButton(
-                                                                isPlaying = playingKey == "${tatKey}_ar",
-                                                                onClick = {
-                                                                    if (playingKey == "${tatKey}_ar") audioManager.stopPlayback()
-                                                                    else audioManager.playSentenceAudio(
-                                                                        sentence = pair.arabic,
-                                                                        audioUrl = null,
-                                                                        key = "${tatKey}_ar"
-                                                                    )
-                                                                },
-                                                                onDoubleClick = onCollapse,
-                                                                modifier = Modifier.testTag("tatoeba_speak_ar_$idx")
-                                                            )
                                                         }
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                        ) {
-                                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                            ) {
                                                                 Text(
                                                                     text = pair.english,
                                                                     style = MaterialTheme.typography.bodySmall,
                                                                     color = colors.secondary,
-                                                                    modifier = Modifier.weight(1f)
+                                                                    modifier = Modifier.weight(1f, fill = false)
+                                                                )
+                                                                SentenceDualSpeakerButtons(
+                                                                    playingKey = playingKey,
+                                                                    keyPrefix = tatKey,
+                                                                    onPlayUs = {
+                                                                        audioManager.playSentenceAudio(
+                                                                            sentence = pair.english,
+                                                                            audioUrl = pair.audioUrl,
+                                                                            key = "${tatKey}_us",
+                                                                            accentOverride = Accent.US
+                                                                        )
+                                                                    },
+                                                                    onPlayUk = {
+                                                                        audioManager.playSentenceAudio(
+                                                                            sentence = pair.english,
+                                                                            audioUrl = pair.audioUrl,
+                                                                            key = "${tatKey}_uk",
+                                                                            accentOverride = Accent.UK
+                                                                        )
+                                                                    },
+                                                                    onStop = { audioManager.stopPlayback() },
+                                                                    onDoubleClick = onCollapse
                                                                 )
                                                             }
-                                                            SentenceDualSpeakerButtons(
-                                                                playingKey = playingKey,
-                                                                keyPrefix = tatKey,
-                                                                onPlayUs = {
-                                                                    audioManager.playSentenceAudio(
-                                                                        sentence = pair.english,
-                                                                        audioUrl = pair.audioUrl,
-                                                                        key = "${tatKey}_us",
-                                                                        accentOverride = Accent.US
-                                                                    )
-                                                                },
-                                                                onPlayUk = {
-                                                                    audioManager.playSentenceAudio(
-                                                                        sentence = pair.english,
-                                                                        audioUrl = pair.audioUrl,
-                                                                        key = "${tatKey}_uk",
-                                                                        accentOverride = Accent.UK
-                                                                    )
-                                                                },
-                                                                onStop = { audioManager.stopPlayback() },
-                                                                onDoubleClick = onCollapse
-                                                            )
                                                         }
                                                     } else {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                        ) {
-                                                            HighlightedEnglishText(
-                                                                sentence = pair.english,
-                                                                targetWord = entry.word,
-                                                                modifier = Modifier.weight(1f)
-                                                            )
-                                                            SentenceDualSpeakerButtons(
-                                                                playingKey = playingKey,
-                                                                keyPrefix = tatKey,
-                                                                onPlayUs = {
-                                                                    audioManager.playSentenceAudio(
-                                                                        sentence = pair.english,
-                                                                        audioUrl = pair.audioUrl,
-                                                                        key = "${tatKey}_us",
-                                                                        accentOverride = Accent.US
-                                                                    )
-                                                                },
-                                                                onPlayUk = {
-                                                                    audioManager.playSentenceAudio(
-                                                                        sentence = pair.english,
-                                                                        audioUrl = pair.audioUrl,
-                                                                        key = "${tatKey}_uk",
-                                                                        accentOverride = Accent.UK
-                                                                    )
-                                                                },
-                                                                onStop = { audioManager.stopPlayback() },
-                                                                onDoubleClick = onCollapse
-                                                            )
+                                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                            ) {
+                                                                HighlightedEnglishText(
+                                                                    sentence = pair.english,
+                                                                    targetWord = entry.word,
+                                                                    modifier = Modifier.weight(1f, fill = false)
+                                                                )
+                                                                SentenceDualSpeakerButtons(
+                                                                    playingKey = playingKey,
+                                                                    keyPrefix = tatKey,
+                                                                    onPlayUs = {
+                                                                        audioManager.playSentenceAudio(
+                                                                            sentence = pair.english,
+                                                                            audioUrl = pair.audioUrl,
+                                                                            key = "${tatKey}_us",
+                                                                            accentOverride = Accent.US
+                                                                        )
+                                                                    },
+                                                                    onPlayUk = {
+                                                                        audioManager.playSentenceAudio(
+                                                                            sentence = pair.english,
+                                                                            audioUrl = pair.audioUrl,
+                                                                            key = "${tatKey}_uk",
+                                                                            accentOverride = Accent.UK
+                                                                        )
+                                                                    },
+                                                                    onStop = { audioManager.stopPlayback() },
+                                                                    onDoubleClick = onCollapse
+                                                                )
+                                                            }
                                                         }
                                                         ArabicTranslatedText(
                                                             text = pair.arabic,

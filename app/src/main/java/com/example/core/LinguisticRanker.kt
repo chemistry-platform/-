@@ -64,6 +64,8 @@ object LinguisticRanker {
     fun posPriority(pos: String): Int =
         POS_PRIORITY[pos.trim().lowercase(Locale.US)] ?: 50
 
+    private val LEADING_PAREN_REGEX = Regex("^\\(([^)]{1,64})\\)\\s+")
+
     /**
      * Deduplicates similar definitions within the same POS while merging examples, synonyms,
      * antonyms, labels, and curated Arabic meanings, then ranks senses by practical utility.
@@ -72,18 +74,46 @@ object LinguisticRanker {
         if (raw.isEmpty()) return emptyList()
 
         val groupedByPos = LinkedHashMap<String, MutableList<SenseItem>>()
+        val exactNormIndexByPos = LinkedHashMap<String, HashMap<String, Int>>()
+        val tokensByPos = LinkedHashMap<String, MutableList<Set<String>>>()
+        val tokenPostingsByPos = LinkedHashMap<String, HashMap<String, MutableList<Int>>>()
+
         for (sense in raw) {
-            val cleanDef = sense.definition.replace(Regex("\\s+"), " ").trim()
+            val cleanDef = collapseWhitespaceFast(sense.definition)
             if (cleanDef.length < 3) continue
-            val enriched = enrichSenseMetadata(sense.copy(definition = cleanDef))
+            if (InflectionFormHelper.isFormOfGloss(cleanDef)) continue
+            val baseSense = if (cleanDef === sense.definition) sense else sense.copy(definition = cleanDef)
+            val enriched = enrichSenseMetadata(baseSense)
             val posKey = enriched.partOfSpeech.lowercase(Locale.US).ifBlank { "word" }
             val bucket = groupedByPos.getOrPut(posKey) { ArrayList() }
+            val exactIndex = exactNormIndexByPos.getOrPut(posKey) { HashMap() }
+            val bucketTokens = tokensByPos.getOrPut(posKey) { ArrayList() }
+            val postings = tokenPostingsByPos.getOrPut(posKey) { HashMap() }
 
-            val matchIdx = findDuplicateIndex(bucket, enriched)
+            val (candNorm, candTokens) = normalizeAndTokenizeFast(enriched.definition)
+
+            val matchIdx = findDuplicateIndexFast(
+                existing = bucket,
+                exactIndex = exactIndex,
+                existingTokens = bucketTokens,
+                postings = postings,
+                candidate = enriched,
+                candNorm = candNorm,
+                candTokens = candTokens
+            )
             if (matchIdx >= 0) {
                 bucket[matchIdx] = mergeTwoSenses(bucket[matchIdx], enriched)
             } else {
+                val newIdx = bucket.size
                 bucket.add(enriched)
+                bucketTokens.add(candTokens)
+                if (enriched.headwordVariant.isNullOrBlank()) {
+                    exactIndex.putIfAbsent(candNorm, newIdx)
+                }
+                for (tok in candTokens) {
+                    val list = postings.getOrPut(tok) { ArrayList(2) }
+                    if (list.size < 16) list.add(newIdx)
+                }
             }
         }
 
@@ -122,11 +152,22 @@ object LinguisticRanker {
     }
 
     private fun enrichSenseMetadata(sense: SenseItem): SenseItem {
+        val startsWithParen = sense.definition.startsWith('(')
+        if (!startsWithParen && sense.usageLabels.isEmpty()) {
+            val note = sense.usageNote?.takeIf { it.isNotBlank() } ?: when {
+                sense.isFigurative -> "معنى مجازي أو اصطلاحي يختلف عن المعنى الحرفي"
+                else -> null
+            }
+            return if (note == sense.usageNote) sense else sense.copy(usageNote = note)
+        }
+
         val labels = LinkedHashSet(sense.usageLabels)
-        val defLower = sense.definition.lowercase(Locale.US)
+        val defLower = if (startsWithParen) sense.definition.lowercase(Locale.US) else ""
 
         // Check explicit parenthetical qualifiers inside the definition itself (not guessing prose)
-        val leadingParen = Regex("^\\(([^)]{1,64})\\)\\s+").find(sense.definition)
+        val leadingParen = if (startsWithParen) {
+            LEADING_PAREN_REGEX.find(sense.definition)
+        } else null
         if (leadingParen != null) {
             val inner = leadingParen.groupValues[1].lowercase(Locale.US)
             if (inner.contains("figurative")) labels.add("مجازي")
@@ -174,28 +215,78 @@ object LinguisticRanker {
         }
     }
 
-    private fun findDuplicateIndex(existing: List<SenseItem>, candidate: SenseItem): Int {
-        val candTokens = contentTokens(candidate.definition)
-        val candNorm = normalizeDefForDedup(candidate.definition)
-        for (i in existing.indices) {
-            val prev = existing[i]
-            // Never merge two different vocalized Arabic headwords!
-            if (!prev.headwordVariant.isNullOrBlank() &&
-                !candidate.headwordVariant.isNullOrBlank() &&
-                prev.headwordVariant != candidate.headwordVariant
-            ) {
-                continue
+    private fun findDuplicateIndexFast(
+        existing: List<SenseItem>,
+        exactIndex: HashMap<String, Int>,
+        existingTokens: List<Set<String>>,
+        postings: HashMap<String, MutableList<Int>>,
+        candidate: SenseItem,
+        candNorm: String,
+        candTokens: Set<String>
+    ): Int {
+        if (candidate.headwordVariant.isNullOrBlank()) {
+            exactIndex[candNorm]?.let { idx ->
+                val prev = existing[idx]
+                if (prev.headwordVariant.isNullOrBlank()) return idx
             }
-            val prevNorm = normalizeDefForDedup(prev.definition)
-            if (prevNorm == candNorm) return i
-            if (candTokens.size >= 3 && prevNorm.isNotBlank()) {
-                val prevTokens = contentTokens(prev.definition)
-                if (prevTokens.size >= 3) {
-                    val intersection = candTokens.count { it in prevTokens }
-                    val union = (candTokens + prevTokens).size
-                    if (union > 0 && intersection.toFloat() / union.toFloat() >= 0.80f) {
-                        return i
-                    }
+        }
+        if (candTokens.size < 3 || candNorm.isBlank()) {
+            if (!candidate.headwordVariant.isNullOrBlank()) {
+                for (i in existing.indices) {
+                    val prev = existing[i]
+                    if (!prev.headwordVariant.isNullOrBlank() && prev.headwordVariant != candidate.headwordVariant) continue
+                    if (normalizeDefForDedup(prev.definition) == candNorm) return i
+                }
+            }
+            return -1
+        }
+        val candSize = candTokens.size
+        // Pigeonhole principle: for |A ∩ B| / |A ∪ B| >= 0.80, at least 1 out of floor(0.2 * |A|) + 1 tokens must match.
+        val probeCount = (candSize / 5) + 1
+        val seenCandidates = HashSet<Int>(8)
+        var probesLeft = probeCount
+        // Pick rarest tokens via linear scan without sorting allocations
+        val picked = HashSet<String>(probeCount)
+        while (probesLeft > 0) {
+            var bestTok: String? = null
+            var bestSize = Int.MAX_VALUE
+            for (tok in candTokens) {
+                if (tok in picked) continue
+                val sz = postings[tok]?.size ?: 0
+                if (sz < bestSize) {
+                    bestSize = sz
+                    bestTok = tok
+                    if (sz == 0) break
+                }
+            }
+            if (bestTok == null) break
+            picked.add(bestTok)
+            probesLeft--
+            val postingList = postings[bestTok] ?: continue
+            for (idx in postingList) {
+                if (!seenCandidates.add(idx)) continue
+                val prev = existing[idx]
+                if (!prev.headwordVariant.isNullOrBlank() &&
+                    !candidate.headwordVariant.isNullOrBlank() &&
+                    prev.headwordVariant != candidate.headwordVariant
+                ) {
+                    continue
+                }
+                val prevTokens = existingTokens[idx]
+                val prevSize = prevTokens.size
+                if (prevSize < 3) continue
+                val minSize = if (candSize < prevSize) candSize else prevSize
+                val maxSize = if (candSize > prevSize) candSize else prevSize
+                if (minSize.toFloat() / maxSize.toFloat() < 0.80f) continue
+
+                var intersection = 0
+                val (smaller, larger) = if (candSize <= prevSize) candTokens to prevTokens else prevTokens to candTokens
+                for (tok in smaller) {
+                    if (tok in larger) intersection++
+                }
+                val union = candSize + prevSize - intersection
+                if (union > 0 && intersection.toFloat() / union.toFloat() >= 0.80f) {
+                    return idx
                 }
             }
         }
@@ -296,19 +387,135 @@ object LinguisticRanker {
         SenseSource.WORDNET -> 1
     }
 
-    private fun normalizeDefForDedup(def: String): String {
-        return def.lowercase(Locale.US)
-            .replace(Regex("^\\([^)]{1,48}\\)\\s*"), "")
-            .replace(Regex("[^a-z0-9\\u0621-\\u064A\\s]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+    private fun collapseWhitespaceFast(input: String): String {
+        val len = input.length
+        if (len == 0) return ""
+        var start = 0
+        while (start < len && input[start].isWhitespace()) start++
+        var end = len
+        while (end > start && input[end - 1].isWhitespace()) end--
+        if (start >= end) return ""
+
+        // Fast scan: check if trimming alone suffices (no double/non-space whitespace)
+        var needsCollapse = false
+        var prevSpace = false
+        var i = start
+        while (i < end) {
+            val ch = input[i]
+            if (ch.isWhitespace()) {
+                if (ch != ' ' || prevSpace) {
+                    needsCollapse = true
+                    break
+                }
+                prevSpace = true
+            } else {
+                prevSpace = false
+            }
+            i++
+        }
+        if (!needsCollapse) {
+            return if (start == 0 && end == len) input else input.substring(start, end)
+        }
+        val sb = StringBuilder(end - start)
+        prevSpace = false
+        i = start
+        while (i < end) {
+            val ch = input[i]
+            if (ch.isWhitespace()) {
+                if (!prevSpace) {
+                    sb.append(' ')
+                    prevSpace = true
+                }
+            } else {
+                sb.append(ch)
+                prevSpace = false
+            }
+            i++
+        }
+        return sb.toString()
     }
 
-    private fun contentTokens(def: String): Set<String> {
-        return normalizeDefForDedup(def)
-            .split(' ')
-            .filter { it.length >= 3 && it !in STOP_WORDS_FOR_SIMILARITY }
-            .toSet()
+    private fun normalizeDefForDedup(def: String): String {
+        val startOffset = skipLeadingParenIndex(def)
+        val sb = StringBuilder(def.length - startOffset)
+        var prevSpace = true
+        for (i in startOffset until def.length) {
+            val ch = def[i]
+            val normCh = when (ch) {
+                in 'A'..'Z' -> (ch.code + 32).toChar()
+                in 'a'..'z', in '0'..'9', in '\u0621'..'\u064A' -> ch
+                else -> ' '
+            }
+            if (normCh == ' ') {
+                if (!prevSpace) {
+                    sb.append(' ')
+                    prevSpace = true
+                }
+            } else {
+                sb.append(normCh)
+                prevSpace = false
+            }
+        }
+        val n = sb.length
+        if (n > 0 && sb[n - 1] == ' ') sb.setLength(n - 1)
+        return sb.toString()
+    }
+
+    private fun normalizeAndTokenizeFast(def: String): Pair<String, Set<String>> {
+        val startOffset = skipLeadingParenIndex(def)
+        val normSb = StringBuilder(def.length - startOffset)
+        val tokSb = StringBuilder(16)
+        val tokens = HashSet<String>(8)
+        var prevSpace = true
+
+        for (i in startOffset until def.length) {
+            val ch = def[i]
+            val normCh = when (ch) {
+                in 'A'..'Z' -> (ch.code + 32).toChar()
+                in 'a'..'z', in '0'..'9', in '\u0621'..'\u064A' -> ch
+                else -> ' '
+            }
+            if (normCh == ' ') {
+                if (!prevSpace) {
+                    normSb.append(' ')
+                    prevSpace = true
+                }
+                if (tokSb.length >= 3 || hasAsciiDigit(tokSb)) {
+                    val tok = tokSb.toString()
+                    if (tok !in STOP_WORDS_FOR_SIMILARITY) tokens.add(tok)
+                }
+                tokSb.setLength(0)
+            } else {
+                normSb.append(normCh)
+                tokSb.append(normCh)
+                prevSpace = false
+            }
+        }
+        if (tokSb.length >= 3 || hasAsciiDigit(tokSb)) {
+            val tok = tokSb.toString()
+            if (tok !in STOP_WORDS_FOR_SIMILARITY) tokens.add(tok)
+        }
+        val n = normSb.length
+        if (n > 0 && normSb[n - 1] == ' ') normSb.setLength(n - 1)
+        return normSb.toString() to tokens
+    }
+
+    private fun hasAsciiDigit(sb: StringBuilder): Boolean {
+        for (i in 0 until sb.length) {
+            if (sb[i] in '0'..'9') return true
+        }
+        return false
+    }
+
+    private fun skipLeadingParenIndex(def: String): Int {
+        if (!def.startsWith('(')) return 0
+        val close = def.indexOf(')')
+        if (close in 1..49) {
+            var idx = close + 1
+            while (idx < def.length && def[idx].isWhitespace()) idx++
+            return idx
+        }
+        return 0
     }
 
     /**
@@ -497,7 +704,7 @@ object LinguisticRanker {
     }
 
     private fun splitConciseGlosses(raw: String, isTargetArabic: Boolean): List<String> {
-        val trimmed = raw.replace(Regex("\\s+"), " ").trim()
+        val trimmed = collapseWhitespaceFast(raw)
         if (trimmed.isEmpty()) return emptyList()
         val parts = ArrayList<String>()
         val current = StringBuilder()
@@ -539,7 +746,7 @@ object LinguisticRanker {
     }
 
     private fun meaningDedupKey(text: String, isTargetArabic: Boolean): String {
-        val cleaned = text.replace(Regex("\\s+"), " ").trim()
+        val cleaned = collapseWhitespaceFast(text)
         if (cleaned.isEmpty()) return ""
         return if (isTargetArabic) {
             ArabicTextUtils.normalizeArabicForMatching(cleaned).lowercase(Locale.US)
@@ -667,6 +874,7 @@ object LinguisticRanker {
     }
 
     private fun mergeDistinctArabicMeanings(first: String, second: String): String {
+        val maxGlosses = 24
         val seen = LinkedHashMap<String, String>()
         for (raw in listOf(first, second)) {
             for (part in splitConciseGlosses(raw, isTargetArabic = true)) {
@@ -674,6 +882,7 @@ object LinguisticRanker {
                 if (key.isEmpty()) continue
                 val existing = seen[key]
                 if (existing == null) {
+                    if (seen.size >= maxGlosses) break
                     seen[key] = part
                 } else if (!ArabicTextUtils.hasArabicDiacritics(existing) &&
                     ArabicTextUtils.hasArabicDiacritics(part)
@@ -681,6 +890,7 @@ object LinguisticRanker {
                     seen[key] = part
                 }
             }
+            if (seen.size >= maxGlosses) break
         }
         return if (seen.isEmpty()) first else seen.values.joinToString("؛ ")
     }

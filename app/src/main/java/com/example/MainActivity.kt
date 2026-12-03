@@ -9,15 +9,36 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -27,8 +48,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import kotlinx.coroutines.delay
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -52,6 +86,7 @@ import com.example.ui.components.AppUpdateDialogs
 import com.example.ui.components.BottomNavTab
 import com.example.ui.components.FirstLaunchOfflinePackDialog
 import kotlinx.coroutines.launch
+import com.example.ui.navigation.AdminPanelRoute
 import com.example.ui.navigation.DiscoverRoute
 import com.example.ui.navigation.ExamInfoRoute
 import com.example.ui.navigation.FavoritesRoute
@@ -70,6 +105,7 @@ import com.example.ui.navigation.ToeflIeltsRoute
 import com.example.ui.navigation.TranslationRoute
 import com.example.ui.navigation.WordDetailRoute
 import com.example.ui.screens.AccountScreen
+import com.example.ui.screens.AdminPanelScreen
 import com.example.ui.screens.CrashReportScreen
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.ExamInfoScreen
@@ -89,8 +125,10 @@ import com.example.ui.screens.ToeflIeltsScreen
 import com.example.ui.screens.TranslationScreen
 import com.example.ui.screens.WordDetailScreen
 import com.example.ui.theme.AlMakhzanjiTheme
+import com.example.ui.theme.AppMotion
 import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.AccountViewModel
+import com.example.ui.viewmodel.AdminPanelViewModel
 import com.example.ui.viewmodel.FavoritesViewModel
 import com.example.ui.viewmodel.FileTranslationViewModel
 import com.example.ui.viewmodel.GrammarHomeViewModel
@@ -108,6 +146,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var appContainer: AppContainer
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
 
         appContainer = (application as AlMakhzanjiApplication).appContainer
@@ -116,6 +155,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by appContainer.themePreferences.themeMode.collectAsStateWithLifecycle()
             val appLanguage by appContainer.userSettingsPreferences.appLanguage.collectAsStateWithLifecycle()
+            val highContrast by appContainer.userSettingsPreferences.highContrast.collectAsStateWithLifecycle()
             val isDark = when (themeMode) {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
@@ -136,30 +176,107 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            AlMakhzanjiTheme(themeMode = themeMode) {
+            AlMakhzanjiTheme(themeMode = themeMode, highContrast = highContrast) {
                 CompositionLocalProvider(
                     LocalAppLanguage provides appLanguage
                 ) {
-                    var pendingCrashReport by remember {
-                        mutableStateOf(CrashReporter.readLastCrash(this@MainActivity))
+                    var showWelcomeSplash by rememberSaveable { mutableStateOf(true) }
+                    val animationsEnabled = com.example.ui.theme.rememberAnimationsEnabled()
+                    LaunchedEffect(animationsEnabled) {
+                        if (showWelcomeSplash) {
+                            delay(if (animationsEnabled) com.example.ui.theme.AppMotion.SPLASH_HOLD_MS else 600L)
+                            showWelcomeSplash = false
+                        }
                     }
-                    val reportText = pendingCrashReport
-                    val accountSession by appContainer.accountRepository.session.collectAsStateWithLifecycle()
-                    if (reportText != null) {
-                        CrashReportScreen(
-                            crashTrace = reportText,
-                            onContinueToApp = {
-                                CrashReporter.clearLastCrash(this@MainActivity)
-                                pendingCrashReport = null
-                            }
-                        )
-                    } else if (accountSession == null) {
-                        AccountGateHost(appContainer = appContainer)
-                    } else {
-                        AlMakhzanjiApp(appContainer = appContainer)
+
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        var pendingCrashReport by remember {
+                            mutableStateOf(CrashReporter.readLastCrash(this@MainActivity))
+                        }
+                        val reportText = pendingCrashReport
+                        val accountSession by appContainer.accountRepository.session.collectAsStateWithLifecycle()
+                        if (reportText != null) {
+                            CrashReportScreen(
+                                crashTrace = reportText,
+                                onContinueToApp = {
+                                    CrashReporter.clearLastCrash(this@MainActivity)
+                                    pendingCrashReport = null
+                                }
+                            )
+                        } else if (accountSession == null) {
+                            AccountGateHost(appContainer = appContainer)
+                        } else {
+                            AlMakhzanjiApp(appContainer = appContainer)
+                        }
+
+                        AnimatedVisibility(
+                            visible = showWelcomeSplash,
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            WelcomeSplashOverlay(
+                                onDismiss = { showWelcomeSplash = false }
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun WelcomeSplashOverlay(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantic = com.example.ui.theme.LocalSemanticColors.current
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+            .testTag("welcome_splash_overlay"),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 32.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.al_makhzanji_icon_1795465573196),
+                contentDescription = stringResource(id = R.string.app_name),
+                modifier = Modifier
+                    .size(92.dp)
+                    .clip(RoundedCornerShape(22.dp))
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "AlMakhzanji Dictionary",
+                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.onBackground,
+                textAlign = TextAlign.Center
+            )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Text(
+                    text = "مَرْحَبًا بِكَ فِي مُعْجَمِ المَخْزَنْجِيّ",
+                    style = com.example.ui.theme.ArabicSectionTitleStyle,
+                    color = semantic.arabicText,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Text(
+                text = "Tap anywhere to continue",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -189,6 +306,7 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val snackbarHostState = remember { SnackbarHostState() }
+    val animationsEnabled = com.example.ui.theme.rememberAnimationsEnabled()
 
     val updateManager = appContainer.appUpdateManager
     val updateUiState by updateManager.uiState.collectAsStateWithLifecycle()
@@ -402,7 +520,53 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                     onOpenPrivacyPolicy = { navController.navigate(PrivacyPolicyRoute) },
                     onOpenWord = { word ->
                         navController.navigate(WordDetailRoute(query = word))
+                    },
+                    onOpenAdminPanel = { navController.navigate(AdminPanelRoute) }
+                )
+            }
+
+            composable<AdminPanelRoute>(
+                enterTransition = {
+                    if (animationsEnabled) {
+                        slideInHorizontally(
+                            animationSpec = tween(AppMotion.EXPAND_DURATION_MS, easing = FastOutSlowInEasing),
+                            initialOffsetX = { it / 4 }
+                        ) + fadeIn(tween(AppMotion.EXPAND_DURATION_MS))
+                    } else {
+                        EnterTransition.None
                     }
+                },
+                exitTransition = {
+                    if (animationsEnabled) {
+                        fadeOut(tween(AppMotion.EXPAND_DURATION_MS))
+                    } else {
+                        ExitTransition.None
+                    }
+                },
+                popEnterTransition = {
+                    if (animationsEnabled) {
+                        fadeIn(tween(AppMotion.EXPAND_DURATION_MS))
+                    } else {
+                        EnterTransition.None
+                    }
+                },
+                popExitTransition = {
+                    if (animationsEnabled) {
+                        slideOutHorizontally(
+                            animationSpec = tween(AppMotion.EXPAND_DURATION_MS, easing = FastOutSlowInEasing),
+                            targetOffsetX = { it / 4 }
+                        ) + fadeOut(tween(AppMotion.EXPAND_DURATION_MS))
+                    } else {
+                        ExitTransition.None
+                    }
+                }
+            ) {
+                val adminPanelViewModel: AdminPanelViewModel = viewModel(
+                    factory = AdminPanelViewModel.Factory(appContainer.accountRepository)
+                )
+                AdminPanelScreen(
+                    viewModel = adminPanelViewModel,
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -622,6 +786,7 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                 GrammarQuestionsScreen(
                     questions = questions,
                     lessonTitle = lesson?.titleEn ?: args.lessonId,
+                    category = lesson?.category.orEmpty(),
                     onBack = { navController.popBackStack() }
                 )
             }

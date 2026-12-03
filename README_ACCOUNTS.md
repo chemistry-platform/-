@@ -40,9 +40,10 @@ ON CONFLICT (phone_e164) DO UPDATE SET code_hash = EXCLUDED.code_hash, failed_at
 4. Trigger a build from **Actions → Build Signed Release APK** (or push to `main`). The workflow injects both secrets into `BuildConfig.SUPABASE_URL` and `BuildConfig.SUPABASE_ANON_KEY`.
 
 ### 5. Use the In-App Admin Panel & Block / Unblock Users
-1. On the **Sign in** tab, tap the small **Admin** link at the bottom, enter your owner phone number and secret **Admin code**, and sign in.
-2. Open **Settings** to see the **Admin Panel** (visible only to admin sessions): view total registered users, search by phone/name/birth date, switch sort order, page 20 users at a time, and tap any phone number to copy it.
+1. On the account sign-in screen, tap the Arabic header title **«معجم المخزنجي»** **10 times** within 6 seconds (without pausing longer than 2 seconds) to reveal the hidden **Admin sign in** form, then enter your owner phone number and secret **Admin code**.
+2. Open **Settings** and tap **Admin Panel / لوحة الإدارة** (visible only to admin sessions) to open the full-screen Admin Panel: view total registered users, search by phone/name/birth date, switch sort order, page 20 users at a time, and tap any phone number to copy it.
 3. To **ban / block** or **unblock** a user, open Supabase Dashboard → **Table Editor → `users`**, change their `status` between `active` and `blocked`, and save.
+4. Minor/patch updates keep all signed-in users logged in seamlessly. To require non-admin users to re-authenticate on a breaking release (with their Sign-in details prefilled), increment `APP_MAJOR_VERSION` in `gradle.properties`.
 
 ---
 
@@ -83,6 +84,7 @@ ON CONFLICT (phone_e164) DO UPDATE SET code_hash = EXCLUDED.code_hash, failed_at
 4. أعد بناء التطبيق من **Actions** ليتم حقن القيم في `BuildConfig.SUPABASE_URL` و `BuildConfig.SUPABASE_ANON_KEY`.
 
 ### ٥. استخدام لوحة الإدارة وحظر أو إلغاء حظر المستخدمين
-1. في شاشة **تسجيل الدخول (Sign in)** اضغط رابط **المشرف (Admin)** الصغير أسفل الشاشة، وأدخل رقم هاتف المالك وكود المشرف.
-2. داخل **الإعدادات (Settings)** ستظهر **لوحة الإدارة (Admin Panel)** لحساب المشرف فقط: لعرض إجمالي المستخدمين، والبحث بالاسم أو رقم الهاتف أو سنة/تاريخ الميلاد، والفرز بالأحدث أو بالاسم، والتنقل بين الصفحات (20 مستخدماً في الصفحة)، ونسخ أي رقم هاتف بالضغط عليه.
+1. في شاشة الحساب، اضغط على العنوان العربي **«معجم المخزنجي»** **10 مرات متتالية** خلال 6 ثوانٍ (بفاصل لا يتجاوز ثانيتين بين كل ضغطة) لإظهار شاشة **تسجيل دخول المشرف** المخفية، ثم أدخل رقم هاتف المالك وكود المشرف.
+2. داخل **الإعدادات (Settings)** اضغط على صف **Admin Panel / لوحة الإدارة** (يظهر لحساب المشرف فقط) لفتح صفحة لوحة الإدارة الكاملة: لعرض إجمالي المستخدمين، والبحث بالاسم أو رقم الهاتف أو سنة/تاريخ الميلاد، والفرز بالأحدث أو بالاسم، والتنقل بين الصفحات (20 مستخدماً في الصفحة)، ونسخ أي رقم هاتف بالضغط عليه.
 3. **لحظر أو إلغاء حظر مستخدم**: من لوحة تحكم Supabase افتح **Table Editor → `users`** وغيّر عمود `status` بين `active` و `blocked`.
+4. التحديثات الفرعية تحافظ على بقاء المستخدمين مسجّلي الدخول تلقائياً. ولطلب إعادة تسجيل الدخول عند إصدار رئيسي جديد (مع تعبئة بيانات الدخول مسبقاً للمستخدمين)، قم بزيادة `APP_MAJOR_VERSION` في ملف `gradle.properties`.

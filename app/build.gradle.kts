@@ -13,8 +13,13 @@ android {
     applicationId = "com.aistudio.almakhzanji.krmxvp"
     minSdk = 24
     targetSdk = 36
+    val appMajorVersion = (project.findProperty("APP_MAJOR_VERSION") as? String)
+      ?.trim()
+      ?.toIntOrNull()
+      ?: 1
     versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-    versionName = System.getenv("VERSION_NAME") ?: "1.0.0"
+    versionName = System.getenv("VERSION_NAME") ?: "$appMajorVersion.0.0"
+    buildConfigField("int", "APP_MAJOR_VERSION", appMajorVersion.toString())
 
     val githubRepo = System.getenv("GITHUB_REPO") ?: "unknown/unknown"
     buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
@@ -130,6 +135,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.core.splashscreen)
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)

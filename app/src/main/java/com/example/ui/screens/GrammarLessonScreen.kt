@@ -234,14 +234,14 @@ fun GrammarLessonScreen(
                     GrammarSectionCard(
                         titleEn = "Form",
                         titleAr = "الصيغة والقاعدة",
-                        accentBorderColor = semantic.formulaPurple.copy(alpha = 0.65f),
+                        accentBorderColor = semantic.formulaPurple,
                         titleAccentColor = semantic.formulaPurple
                     ) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             color = semantic.formulaPurpleContainer,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, semantic.formulaPurple.copy(alpha = 0.5f))
+                            border = BorderStroke(1.dp, semantic.formulaPurple)
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (displayMode != 1) {
@@ -304,57 +304,55 @@ fun GrammarLessonScreen(
                                     val exKey = "g_ex_${lesson.id}_$idx"
                                     val statusColor = if (ex.isCorrect) semantic.correctGreen else semantic.wrongRed
                                     val containerBg = if (ex.isCorrect) {
-                                        semantic.correctGreenContainer.copy(alpha = 0.55f)
+                                        semantic.correctGreenContainer
                                     } else {
-                                        semantic.wrongRedContainer.copy(alpha = 0.55f)
+                                        semantic.wrongRedContainer
                                     }
                                     Surface(
                                         color = containerBg,
                                         shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
+                                        border = BorderStroke(1.dp, statusColor)
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(10.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (ex.isCorrect) Icons.Rounded.Check else Icons.Rounded.Close,
-                                                    contentDescription = if (ex.isCorrect) "Correct example" else "Incorrect example",
-                                                    tint = statusColor,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                if (displayMode != 1) {
-                                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (ex.isCorrect) Icons.Rounded.Check else Icons.Rounded.Close,
+                                                        contentDescription = if (ex.isCorrect) "Correct example" else "Incorrect example",
+                                                        tint = statusColor,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    if (displayMode != 1) {
                                                         Text(
                                                             text = ex.sentenceEn,
                                                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                                                             color = colors.onSurface,
-                                                            modifier = Modifier.weight(1f)
+                                                            modifier = Modifier.weight(1f, fill = false)
                                                         )
                                                     }
-                                                } else {
-                                                    Spacer(modifier = Modifier.weight(1f))
+                                                    SentenceSpeakerButton(
+                                                        isPlaying = playingKey == exKey,
+                                                        onClick = {
+                                                            if (playingKey == exKey) {
+                                                                audioManager.stopPlayback()
+                                                            } else {
+                                                                audioManager.playSentenceAudio(
+                                                                    sentence = ex.sentenceEn,
+                                                                    audioUrl = ex.audioUrl,
+                                                                    key = exKey
+                                                                )
+                                                            }
+                                                        },
+                                                        modifier = Modifier.testTag("grammar_ex_speak_$idx")
+                                                    )
                                                 }
-                                                SentenceSpeakerButton(
-                                                    isPlaying = playingKey == exKey,
-                                                    onClick = {
-                                                        if (playingKey == exKey) {
-                                                            audioManager.stopPlayback()
-                                                        } else {
-                                                            audioManager.playSentenceAudio(
-                                                                sentence = ex.sentenceEn,
-                                                                audioUrl = ex.audioUrl,
-                                                                key = exKey
-                                                            )
-                                                        }
-                                                    },
-                                                    modifier = Modifier.testTag("grammar_ex_speak_$idx")
-                                                )
                                             }
                                             if (displayMode != 0) {
                                                 Text(
@@ -377,7 +375,7 @@ fun GrammarLessonScreen(
                         GrammarSectionCard(
                             titleEn = "Comparison & Nuances",
                             titleAr = "فروق ومقارنات دقيقة",
-                            accentBorderColor = semantic.tipTeal.copy(alpha = 0.55f),
+                            accentBorderColor = semantic.tipTeal,
                             titleAccentColor = semantic.tipTeal
                         ) {
                             if (displayMode != 1 && lesson.comparisonNotesEn.isNotBlank()) {
@@ -400,7 +398,7 @@ fun GrammarLessonScreen(
                         GrammarSectionCard(
                             titleEn = "Common Mistakes",
                             titleAr = "أخطاء شائعة",
-                            accentBorderColor = semantic.wrongRed.copy(alpha = 0.55f),
+                            accentBorderColor = semantic.wrongRed,
                             titleAccentColor = semantic.wrongRed
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -442,7 +440,7 @@ fun GrammarLessonScreen(
                         GrammarSectionCard(
                             titleEn = "Watch Out",
                             titleAr = "انتبه جيداً",
-                            accentBorderColor = semantic.cautionHighlight.copy(alpha = 0.7f),
+                            accentBorderColor = semantic.cautionHighlight,
                             titleAccentColor = semantic.cautionHighlight
                         ) {
                             Row(
@@ -487,7 +485,7 @@ fun GrammarLessonScreen(
                         GrammarSectionCard(
                             titleEn = "Arabic vs English",
                             titleAr = "المقارنة بين العربية والإنجليزية",
-                            accentBorderColor = semantic.tipTeal.copy(alpha = 0.55f),
+                            accentBorderColor = semantic.tipTeal,
                             titleAccentColor = semantic.tipTeal
                         ) {
                             if (displayMode != 1 && lesson.arabicVsEnglishEn.isNotBlank()) {
@@ -583,7 +581,7 @@ internal fun GrammarSectionCard(
         modifier = Modifier.fillMaxWidth(),
         color = colors.surface,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, accentBorderColor ?: semantic.divider)
+        border = BorderStroke(semantic.borderWidth, accentBorderColor ?: semantic.divider)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

@@ -176,6 +176,15 @@ private val openSources = listOf(
         url = "https://github.com/notofonts/arabic"
     ),
     CreditSource(
+        titleEn = "Merriweather, Source Serif 4, Inter, Nunito & JetBrains Mono",
+        titleAr = "خطوط Merriweather و Source Serif 4 و Inter و Nunito و JetBrains Mono",
+        descriptionEn = "Bundled local Latin & monospace typefaces used for dictionary headwords, IPA phonetics, definitions, and UI labels.",
+        descriptionAr = "مَجْمُوعَةُ خُطُوطٍ مَحَلِّيَّةٍ لِلْعَنَاوِينِ الإِنْجِلِيزِيَّةِ وَالنُّطْقِ الصَّوْتِيِّ (IPA) وَالتَّعْرِيفَاتِ وَوَاجِهَةِ التَّطْبِيقِ.",
+        licenseEn = "License: SIL Open Font License 1.1",
+        licenseAr = "الترخيص: رخصة الخط المفتوح SIL 1.1",
+        url = "https://openfontlicense.org/"
+    ),
+    CreditSource(
         titleEn = "Selective Arabic Diacritizer",
         titleAr = "المُشَكِّلُ العَرَبِيُّ الِانْتِقَائِيُّ",
         descriptionEn = "High-confidence selective Arabic diacritizer (rules + lexicon) that preserves existing tashkeel and skips ambiguous homographs.",

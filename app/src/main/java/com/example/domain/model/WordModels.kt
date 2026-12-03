@@ -189,6 +189,16 @@ data class VerbFormDetail(
 
 @Immutable
 @Serializable
+data class InflectedFormHeader(
+    val inflectedWord: String,
+    val baseWord: String,
+    val grammaticalLabelEn: String,
+    val grammaticalLabelAr: String,
+    val arabicMeaning: String = ""
+)
+
+@Immutable
+@Serializable
 data class WordEntry(
     val word: String,
     val displayWord: String = word,
@@ -224,6 +234,7 @@ data class WordEntry(
     val tatoebaSentences: List<TatoebaSentence> = emptyList(),
     val verbForms: List<VerbFormDetail> = emptyList(),
     val derivativeOfBaseWord: String? = null,
+    val inflectedFormHeader: InflectedFormHeader? = null,
     val compoundAdjectives: List<String> = emptyList(),
     val compoundNouns: List<String> = emptyList(),
     val compoundVerbs: List<String> = emptyList(),

@@ -57,19 +57,131 @@ import com.example.core.StaticLabels
 import com.example.domain.model.ArabicVocalizedGroup
 import com.example.domain.model.ConfusableCandidate
 import com.example.domain.model.ConfusableWordDetail
+import com.example.domain.model.InflectedFormHeader
 import com.example.domain.model.PhraseDetailItem
 import com.example.domain.model.PosSenseGroup
 import com.example.domain.model.ReverseEnglishMatch
 import com.example.domain.model.SenseItem
 import com.example.domain.model.WordEntry
 import com.example.ui.theme.ArabicBodyStyle
+import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicHeadingStyle
 import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.SectionKind
 import com.example.ui.theme.containsArabicScript
+import com.example.ui.theme.pressableScale
+import com.example.ui.theme.rememberAnimationsEnabled
+import com.example.ui.theme.respectfulAnimateContentSize
 import java.util.Locale
 
 internal const val WORD_DETAIL_INITIAL_VISIBLE = 10
+
+@Composable
+internal fun InflectedFormHeaderCard(
+    header: InflectedFormHeader,
+    onOpenBaseWord: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val sectionStyle = semantic.sections.styleFor(SectionKind.VERB_FORMS)
+    val linkInteraction = remember { MutableInteractionSource() }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("inflected_form_header_card"),
+        color = colors.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            semantic.borderWidth,
+            if (semantic.isHighContrast) semantic.divider else sectionStyle.accent
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    color = sectionStyle.accent,
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = "Inflected form • صيغة صرفية",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = semantic.onSectionAccent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    text = "${header.inflectedWord} — ${header.grammaticalLabelEn}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.onSurface,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            val arLine = listOfNotNull(
+                header.grammaticalLabelAr.takeIf { it.isNotBlank() },
+                header.arabicMeaning.takeIf { it.isNotBlank() }
+            ).joinToString(" — ")
+            if (arLine.isNotBlank()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = arLine,
+                        style = ArabicBodyStyle.copy(fontWeight = FontWeight.SemiBold),
+                        color = semantic.arabicText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .pressableScale(linkInteraction, animationsEnabled)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(
+                        interactionSource = linkInteraction,
+                        indication = null,
+                        onClick = { onOpenBaseWord(header.baseWord) }
+                    )
+                    .testTag("inflected_base_link"),
+                color = colors.surface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(semantic.borderWidth, sectionStyle.accent)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "See full entry for \"${header.baseWord}\"",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = sectionStyle.accent
+                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = "عرض المادة الأصلية",
+                            style = ArabicButtonStyle,
+                            color = semantic.arabicText
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun PosBadgeWithArabic(
@@ -156,7 +268,7 @@ internal fun HeadwordCard(
         modifier = Modifier.fillMaxWidth(),
         color = colors.surface,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, semantic.divider)
+        border = BorderStroke(semantic.borderWidth, semantic.divider)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -206,22 +318,24 @@ internal fun HeadwordCard(
             }
 
             if (entry.isArabicWord) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Start
-                ) {
-                    SentenceSpeakerButton(
-                        isPlaying = false,
-                        onClick = {
-                            audioManager.playSentenceAudio(
-                                sentence = entry.displayWord.ifBlank { entry.word },
-                                audioUrl = null,
-                                key = "head_ar_${entry.word}"
-                            )
-                        },
-                        contentDescription = "Pronounce Arabic word",
-                        modifier = Modifier.testTag("pronounce_ar_button")
-                    )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        SentenceSpeakerButton(
+                            isPlaying = false,
+                            onClick = {
+                                audioManager.playSentenceAudio(
+                                    sentence = entry.displayWord.ifBlank { entry.word },
+                                    audioUrl = null,
+                                    key = "head_ar_${entry.word}"
+                                )
+                            },
+                            contentDescription = "Pronounce Arabic word",
+                            modifier = Modifier.testTag("pronounce_ar_button")
+                        )
+                    }
                 }
             } else {
                 Row(
@@ -318,7 +432,7 @@ internal fun HeadwordCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("headword_translations_box"),
-                    color = colors.surfaceVariant.copy(alpha = 0.5f),
+                    color = colors.surfaceVariant,
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, semantic.divider)
                 ) {
@@ -328,7 +442,8 @@ internal fun HeadwordCard(
                     ) {
                         SectionHeaderWithArabic(
                             englishTitle = "Translation",
-                            titleColor = colors.onSurface
+                            titleColor = colors.onSurface,
+                            sectionKind = SectionKind.MEANINGS
                         )
 
                         if (posSummaries.isNotEmpty()) {
@@ -431,7 +546,8 @@ internal fun HeadwordCard(
                 SectionHeaderWithArabic(
                     englishTitle = "Word Forms",
                     count = entry.wordForms.size,
-                    titleColor = colors.onSurface
+                    titleColor = colors.onSurface,
+                    sectionKind = SectionKind.VERB_FORMS
                 )
                 FlowRow(
                     modifier = Modifier
@@ -447,7 +563,7 @@ internal fun HeadwordCard(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(10.dp)),
-                            color = colors.surfaceVariant.copy(alpha = 0.65f),
+                            color = colors.surfaceVariant,
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, semantic.divider)
                         ) {
@@ -550,7 +666,7 @@ internal fun HeadwordCard(
                                 .testTag("awl_badge_chip"),
                             color = colors.secondaryContainer,
                             shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.4f))
+                            border = BorderStroke(1.dp, colors.secondary)
                         ) {
                             Text(
                                 text = "#AWL",
@@ -615,6 +731,8 @@ internal fun PosGroupCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val sectionStyle = semantic.sections.styleFor(SectionKind.MEANINGS)
     val visibleSenses = if (showAll) group.senses else group.senses.take(WORD_DETAIL_INITIAL_VISIBLE)
     val onDoubleCollapse: (() -> Unit)? = if (showAll && group.senses.size > WORD_DETAIL_INITIAL_VISIBLE) {
         onCollapseToTen
@@ -624,10 +742,15 @@ internal fun PosGroupCard(
     val interaction = remember { MutableInteractionSource() }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .respectfulAnimateContentSize(animationsEnabled),
         color = colors.surface,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, semantic.divider)
+        border = BorderStroke(
+            semantic.borderWidth,
+            if (semantic.isHighContrast) semantic.divider else sectionStyle.accent
+        )
     ) {
         Column(
             modifier = Modifier
@@ -643,54 +766,68 @@ internal fun PosGroupCard(
                         Modifier
                     }
                 )
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surfaceVariant)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                PosBadgeWithArabic(
-                    partOfSpeech = group.partOfSpeech,
-                    partOfSpeechArabic = group.partOfSpeechArabic
-                )
-                SectionHeaderWithArabic(
-                    englishTitle = "Meanings",
-                    count = group.senses.size,
-                    titleColor = colors.onSurfaceVariant
-                )
-            }
-
-            HorizontalDivider(color = semantic.divider, thickness = 1.dp)
-
-            visibleSenses.forEachIndexed { idx, sense ->
-                SenseCardContent(
-                    word = word,
-                    sense = sense,
-                    showArabicTranslations = showArabicTranslations,
-                    playingKey = playingKey,
-                    chipMeanings = chipMeanings,
-                    onSpeakSentence = onSpeakSentence,
-                    onStopAudio = onStopAudio,
-                    onChipClick = onChipClick,
-                    onOpenWord = onOpenWord,
-                    onSpeakChip = onSpeakChip,
-                    onDoubleCollapse = onDoubleCollapse
-                )
-                if (idx < visibleSenses.lastIndex) {
-                    HorizontalDivider(color = semantic.divider, thickness = 1.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PosBadgeWithArabic(
+                        partOfSpeech = group.partOfSpeech,
+                        partOfSpeechArabic = group.partOfSpeechArabic
+                    )
+                    SectionHeaderWithArabic(
+                        englishTitle = "Meanings",
+                        count = group.senses.size,
+                        titleColor = sectionStyle.accent,
+                        sectionKind = SectionKind.MEANINGS
+                    )
                 }
             }
 
-            if (group.senses.size > WORD_DETAIL_INITIAL_VISIBLE) {
-                FullWidthSeeMoreFooter(
-                    isExpanded = showAll,
-                    remainingCount = group.senses.size - WORD_DETAIL_INITIAL_VISIBLE,
-                    onClick = onToggleShowAll,
-                    onDoubleTapCollapse = onDoubleCollapse,
-                    testTag = "pos_see_more_${group.partOfSpeech}"
-                )
+            HorizontalDivider(
+                color = if (semantic.isHighContrast) semantic.divider else sectionStyle.accent,
+                thickness = semantic.borderWidth
+            )
+
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                visibleSenses.forEachIndexed { idx, sense ->
+                    SenseCardContent(
+                        word = word,
+                        sense = sense,
+                        showArabicTranslations = showArabicTranslations,
+                        playingKey = playingKey,
+                        chipMeanings = chipMeanings,
+                        onSpeakSentence = onSpeakSentence,
+                        onStopAudio = onStopAudio,
+                        onChipClick = onChipClick,
+                        onOpenWord = onOpenWord,
+                        onSpeakChip = onSpeakChip,
+                        onDoubleCollapse = onDoubleCollapse
+                    )
+                    if (idx < visibleSenses.lastIndex) {
+                        HorizontalDivider(color = semantic.divider, thickness = 1.dp)
+                    }
+                }
+
+                if (group.senses.size > WORD_DETAIL_INITIAL_VISIBLE) {
+                    FullWidthSeeMoreFooter(
+                        isExpanded = showAll,
+                        remainingCount = group.senses.size - WORD_DETAIL_INITIAL_VISIBLE,
+                        onClick = onToggleShowAll,
+                        onDoubleTapCollapse = onDoubleCollapse,
+                        testTag = "pos_see_more_${group.partOfSpeech}"
+                    )
+                }
             }
         }
     }
@@ -839,28 +976,28 @@ private fun SenseCardContent(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (exIsArabic) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Text(
                                     text = example,
                                     style = ArabicBodyStyle,
                                     color = colors.onSurface,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                SentenceSpeakerButton(
+                                    isPlaying = playingKey == exPrefix,
+                                    onClick = {
+                                        if (playingKey == exPrefix) onStopAudio()
+                                        else onSpeakSentence(example, exAudioUrl, exPrefix, null)
+                                    },
+                                    onDoubleClick = onDoubleCollapse,
+                                    modifier = Modifier.testTag("speaker_$exPrefix")
                                 )
                             }
-                            SentenceSpeakerButton(
-                                isPlaying = playingKey == exPrefix,
-                                onClick = {
-                                    if (playingKey == exPrefix) onStopAudio()
-                                    else onSpeakSentence(example, exAudioUrl, exPrefix, null)
-                                },
-                                onDoubleClick = onDoubleCollapse,
-                                modifier = Modifier.testTag("speaker_$exPrefix")
-                            )
                         }
                         if (exTranslation != null) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -875,24 +1012,26 @@ private fun SenseCardContent(
                             }
                         }
                     } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            HighlightedEnglishText(
-                                sentence = example,
-                                targetWord = word,
-                                modifier = Modifier.weight(1f)
-                            )
-                            SentenceDualSpeakerButtons(
-                                playingKey = playingKey,
-                                keyPrefix = exPrefix,
-                                onPlayUs = { onSpeakSentence(example, exAudioUrl, "${exPrefix}_us", Accent.US) },
-                                onPlayUk = { onSpeakSentence(example, exAudioUrl, "${exPrefix}_uk", Accent.UK) },
-                                onStop = onStopAudio,
-                                onDoubleClick = onDoubleCollapse
-                            )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HighlightedEnglishText(
+                                    sentence = example,
+                                    targetWord = word,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                SentenceDualSpeakerButtons(
+                                    playingKey = playingKey,
+                                    keyPrefix = exPrefix,
+                                    onPlayUs = { onSpeakSentence(example, exAudioUrl, "${exPrefix}_us", Accent.US) },
+                                    onPlayUk = { onSpeakSentence(example, exAudioUrl, "${exPrefix}_uk", Accent.UK) },
+                                    onStop = onStopAudio,
+                                    onDoubleClick = onDoubleCollapse
+                                )
+                            }
                         }
 
                         if (showArabicTranslations && exTranslation != null) {
@@ -964,22 +1103,22 @@ internal fun PhrasalIdiomDetailCard(
     val badgeText = LocalizedLabels.phraseBadge(item.category, item.isIdiom, AppLanguage.ENGLISH)
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (phraseIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
         ) {
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickableOrDoubleTap(onClick = onTapPhrase, onDoubleClick = onDoubleCollapse)
-                    .padding(vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (phraseIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+                Row(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickableOrDoubleTap(onClick = onTapPhrase, onDoubleClick = onDoubleCollapse)
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = item.phrase,
@@ -993,25 +1132,25 @@ internal fun PhrasalIdiomDetailCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    UsageLabelChip(text = badgeText)
                 }
-                UsageLabelChip(text = badgeText)
-            }
 
-            if (phraseIsArabic) {
-                SentenceSpeakerButton(
-                    isPlaying = playingKey == "${phrasePrefix}_ar",
-                    onClick = { onSpeak(item.phrase, null, "${phrasePrefix}_ar", null) },
-                    onDoubleClick = onDoubleCollapse
-                )
-            } else {
-                SentenceDualSpeakerButtons(
-                    playingKey = playingKey,
-                    keyPrefix = phrasePrefix,
-                    onPlayUs = { onSpeak(item.phrase, null, "${phrasePrefix}_us", Accent.US) },
-                    onPlayUk = { onSpeak(item.phrase, null, "${phrasePrefix}_uk", Accent.UK) },
-                    onStop = onStop,
-                    onDoubleClick = onDoubleCollapse
-                )
+                if (phraseIsArabic) {
+                    SentenceSpeakerButton(
+                        isPlaying = playingKey == "${phrasePrefix}_ar",
+                        onClick = { onSpeak(item.phrase, null, "${phrasePrefix}_ar", null) },
+                        onDoubleClick = onDoubleCollapse
+                    )
+                } else {
+                    SentenceDualSpeakerButtons(
+                        playingKey = playingKey,
+                        keyPrefix = phrasePrefix,
+                        onPlayUs = { onSpeak(item.phrase, null, "${phrasePrefix}_us", Accent.US) },
+                        onPlayUk = { onSpeak(item.phrase, null, "${phrasePrefix}_uk", Accent.UK) },
+                        onStop = onStop,
+                        onDoubleClick = onDoubleCollapse
+                    )
+                }
             }
         }
 
@@ -1092,39 +1231,47 @@ internal fun PhrasalIdiomDetailCard(
                     modifier = Modifier.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (exIsArabic) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    if (exIsArabic) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Text(
                                     text = item.example,
                                     style = ArabicBodyStyle,
                                     color = colors.onSurface,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                SentenceSpeakerButton(
+                                    isPlaying = playingKey == "${exPrefix}_ar",
+                                    onClick = { onSpeak(item.example, item.exampleAudioUrl, "${exPrefix}_ar", null) },
+                                    onDoubleClick = onDoubleCollapse
                                 )
                             }
-                            SentenceSpeakerButton(
-                                isPlaying = playingKey == "${exPrefix}_ar",
-                                onClick = { onSpeak(item.example, item.exampleAudioUrl, "${exPrefix}_ar", null) },
-                                onDoubleClick = onDoubleCollapse
-                            )
-                        } else {
-                            HighlightedEnglishText(
-                                sentence = item.example,
-                                targetWord = item.phrase,
-                                modifier = Modifier.weight(1f)
-                            )
-                            SentenceDualSpeakerButtons(
-                                playingKey = playingKey,
-                                keyPrefix = exPrefix,
-                                onPlayUs = { onSpeak(item.example, item.exampleAudioUrl, "${exPrefix}_us", Accent.US) },
-                                onPlayUk = { onSpeak(item.example, item.exampleAudioUrl, "${exPrefix}_uk", Accent.UK) },
-                                onStop = onStop,
-                                onDoubleClick = onDoubleCollapse
-                            )
+                        }
+                    } else {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HighlightedEnglishText(
+                                    sentence = item.example,
+                                    targetWord = item.phrase,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                SentenceDualSpeakerButtons(
+                                    playingKey = playingKey,
+                                    keyPrefix = exPrefix,
+                                    onPlayUs = { onSpeak(item.example, item.exampleAudioUrl, "${exPrefix}_us", Accent.US) },
+                                    onPlayUk = { onSpeak(item.example, item.exampleAudioUrl, "${exPrefix}_uk", Accent.UK) },
+                                    onStop = onStop,
+                                    onDoubleClick = onDoubleCollapse
+                                )
+                            }
                         }
                     }
                     if (showArabicTranslations && !item.exampleArabic.isNullOrBlank()) {
@@ -1170,24 +1317,24 @@ private fun ConfusableCard(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickableOrDoubleTap(onClick = onOpenWord, onDoubleClick = onDoubleCollapse)
-                        .padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickableOrDoubleTap(onClick = onOpenWord, onDoubleClick = onDoubleCollapse)
+                            .padding(vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Surface(
                                 color = semantic.cautionHighlight,
                                 shape = RoundedCornerShape(8.dp)
@@ -1199,43 +1346,43 @@ private fun ConfusableCard(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
+                            if (detail.partOfSpeech.isNotBlank()) {
+                                PosBadgeWithArabic(partOfSpeech = detail.partOfSpeech)
+                            }
                         }
-                        if (detail.partOfSpeech.isNotBlank()) {
-                            PosBadgeWithArabic(partOfSpeech = detail.partOfSpeech)
+                        if (!wordArabicMeaning.isNullOrBlank()) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = wordArabicMeaning,
+                                    style = ArabicBodyStyle,
+                                    color = semantic.arabicText
+                                )
+                            }
                         }
                     }
-                    if (!wordArabicMeaning.isNullOrBlank()) {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Text(
-                                text = wordArabicMeaning,
-                                style = ArabicBodyStyle,
-                                color = semantic.arabicText
-                            )
-                        }
-                    }
-                }
 
-                CompactWordAudioButtons(
-                    hasUsAudio = hasUs,
-                    hasUkAudio = hasUk,
-                    onPlayUs = {
-                        audioManager.playHumanPronunciation(
-                            word = detail.word,
-                            accent = Accent.US,
-                            audioUrl = detail.usAudioUrl,
-                            key = "conf_us_${detail.word}"
-                        )
-                    },
-                    onPlayUk = {
-                        audioManager.playHumanPronunciation(
-                            word = detail.word,
-                            accent = Accent.UK,
-                            audioUrl = detail.ukAudioUrl,
-                            key = "conf_uk_${detail.word}"
-                        )
-                    },
-                    onDoubleClick = onDoubleCollapse
-                )
+                    CompactWordAudioButtons(
+                        hasUsAudio = hasUs,
+                        hasUkAudio = hasUk,
+                        onPlayUs = {
+                            audioManager.playHumanPronunciation(
+                                word = detail.word,
+                                accent = Accent.US,
+                                audioUrl = detail.usAudioUrl,
+                                key = "conf_us_${detail.word}"
+                            )
+                        },
+                        onPlayUk = {
+                            audioManager.playHumanPronunciation(
+                                word = detail.word,
+                                accent = Accent.UK,
+                                audioUrl = detail.ukAudioUrl,
+                                key = "conf_uk_${detail.word}"
+                            )
+                        },
+                        onDoubleClick = onDoubleCollapse
+                    )
+                }
             }
 
             if (detail.labels.isNotEmpty()) {
@@ -1365,7 +1512,8 @@ internal fun CollapsibleChipsSection(
     chipMeanings: Map<String, String> = emptyMap(),
     highlightedChip: String? = null,
     onChipClick: (String) -> Unit,
-    onSpeak: ((String) -> Unit)? = null
+    onSpeak: ((String) -> Unit)? = null,
+    sectionKind: SectionKind = sectionKindForTitle(title)
 ) {
     val visibleItems = if (showAll) items else items.take(WORD_DETAIL_INITIAL_VISIBLE)
     CollapsibleSectionCard(
@@ -1373,7 +1521,8 @@ internal fun CollapsibleChipsSection(
         count = items.size,
         expanded = expanded,
         onToggle = onToggle,
-        onDoubleCollapse = onDoubleCollapse
+        onDoubleCollapse = onDoubleCollapse,
+        sectionKind = sectionKind
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ChipWrapRow(
@@ -1405,21 +1554,30 @@ internal fun CollapsibleSectionCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     onDoubleCollapse: (() -> Unit)? = null,
+    sectionKind: SectionKind = sectionKindForTitle(title),
     content: @Composable () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val sectionStyle = semantic.sections.styleFor(sectionKind)
     val interaction = remember { MutableInteractionSource() }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .respectfulAnimateContentSize(animationsEnabled),
         color = colors.surface,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, semantic.divider)
+        border = BorderStroke(
+            semantic.borderWidth,
+            if (semantic.isHighContrast) semantic.divider else sectionStyle.accent
+        )
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(colors.surfaceVariant)
                     .clickable(onClick = onToggle)
                     .padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1428,17 +1586,21 @@ internal fun CollapsibleSectionCard(
                 SectionHeaderWithArabic(
                     englishTitle = title,
                     count = count,
-                    titleColor = colors.onSurface
+                    titleColor = sectionStyle.accent,
+                    sectionKind = sectionKind
                 )
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                     contentDescription = if (expanded) "Collapse" else "Expand",
-                    tint = colors.onSurfaceVariant
+                    tint = sectionStyle.accent
                 )
             }
 
             if (expanded) {
-                HorizontalDivider(color = semantic.divider, thickness = 1.dp)
+                HorizontalDivider(
+                    color = if (semantic.isHighContrast) semantic.divider else sectionStyle.accent,
+                    thickness = semantic.borderWidth
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1485,13 +1647,17 @@ internal fun ReverseArabicGroupsCard(
     }
     val interaction = remember { MutableInteractionSource() }
 
+    val sectionStyle = semantic.sections.styleFor(SectionKind.MEANINGS)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("reverse_arabic_groups_card"),
         color = colors.surface,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, semantic.divider)
+        border = BorderStroke(
+            semantic.borderWidth,
+            if (semantic.isHighContrast) semantic.divider else sectionStyle.accent
+        )
     ) {
         Column(
             modifier = Modifier
@@ -1513,7 +1679,8 @@ internal fun ReverseArabicGroupsCard(
             SectionHeaderWithArabic(
                 englishTitle = "English Matches",
                 count = flatTotal,
-                titleColor = colors.onSurface
+                titleColor = sectionStyle.accent,
+                sectionKind = SectionKind.MEANINGS
             )
 
             var remainingBudget = if (showAllMatches) Int.MAX_VALUE else WORD_DETAIL_INITIAL_VISIBLE
@@ -1531,7 +1698,7 @@ internal fun ReverseArabicGroupsCard(
                     Surface(
                         color = semantic.elevatedSurface,
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, semantic.arabicText.copy(alpha = 0.55f))
+                        border = BorderStroke(semantic.borderWidth, semantic.arabicText)
                     ) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Text(
@@ -1593,24 +1760,24 @@ private fun ReverseArabicMatchRow(
             .clip(RoundedCornerShape(10.dp))
             .clickableOrDoubleTap(onClick = onOpenEnglishWord, onDoubleClick = onDoubleCollapse)
             .testTag("reverse_match_${match.englishWord}"),
-        color = colors.surfaceVariant.copy(alpha = 0.55f),
+        color = colors.surfaceVariant,
         shape = RoundedCornerShape(10.dp)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
                             text = match.englishWord,
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -1619,33 +1786,33 @@ private fun ReverseArabicMatchRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (match.partOfSpeech.isNotBlank()) {
+                            PosBadgeWithArabic(partOfSpeech = match.partOfSpeech)
+                        }
                     }
-                    if (match.partOfSpeech.isNotBlank()) {
-                        PosBadgeWithArabic(partOfSpeech = match.partOfSpeech)
-                    }
-                }
 
-                CompactWordAudioButtons(
-                    hasUsAudio = true,
-                    hasUkAudio = true,
-                    onPlayUs = {
-                        audioManager.playHumanPronunciation(
-                            word = match.englishWord,
-                            accent = Accent.US,
-                            audioUrl = match.usAudioUrl,
-                            key = "rev_us_${match.englishWord}"
-                        )
-                    },
-                    onPlayUk = {
-                        audioManager.playHumanPronunciation(
-                            word = match.englishWord,
-                            accent = Accent.UK,
-                            audioUrl = match.ukAudioUrl,
-                            key = "rev_uk_${match.englishWord}"
-                        )
-                    },
-                    onDoubleClick = onDoubleCollapse
-                )
+                    CompactWordAudioButtons(
+                        hasUsAudio = true,
+                        hasUkAudio = true,
+                        onPlayUs = {
+                            audioManager.playHumanPronunciation(
+                                word = match.englishWord,
+                                accent = Accent.US,
+                                audioUrl = match.usAudioUrl,
+                                key = "rev_us_${match.englishWord}"
+                            )
+                        },
+                        onPlayUk = {
+                            audioManager.playHumanPronunciation(
+                                word = match.englishWord,
+                                accent = Accent.UK,
+                                audioUrl = match.ukAudioUrl,
+                                key = "rev_uk_${match.englishWord}"
+                            )
+                        },
+                        onDoubleClick = onDoubleCollapse
+                    )
+                }
             }
 
             if (match.englishDefinition.isNotBlank()) {
@@ -1677,12 +1844,15 @@ internal fun VerbFormsSection(
     if (verbForms.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val sectionStyle = semantic.sections.styleFor(SectionKind.VERB_FORMS)
     CollapsibleSectionCard(
         title = "Verb forms",
         count = verbForms.size,
         expanded = expanded,
         onToggle = onToggle,
-        onDoubleCollapse = onDoubleCollapse
+        onDoubleCollapse = onDoubleCollapse,
+        sectionKind = SectionKind.VERB_FORMS
     ) {
         Column(
             modifier = Modifier
@@ -1692,53 +1862,67 @@ internal fun VerbFormsSection(
         ) {
             verbForms.forEach { form ->
                 val formKey = "vf_${form.formName}_${form.wordForm}"
+                val cardInteraction = remember(formKey) { MutableInteractionSource() }
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .pressableScale(cardInteraction, animationsEnabled)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onOpenWord(form.wordForm) }
+                        .clickable(
+                            interactionSource = cardInteraction,
+                            indication = null,
+                            onClick = { onOpenWord(form.wordForm) }
+                        )
                         .testTag("verb_form_${form.wordForm}"),
-                    color = colors.surfaceVariant.copy(alpha = 0.55f),
+                    color = colors.surfaceVariant,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, semantic.divider)
+                    border = BorderStroke(
+                        semantic.borderWidth,
+                        if (semantic.isHighContrast) semantic.divider else sectionStyle.accent
+                    )
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
                                     text = "${form.formName}: ${form.wordForm}",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.secondary
+                                    color = sectionStyle.accent,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    Text(
-                                        text = "${form.formNameArabic} — ${form.arabicMeaning}",
-                                        style = ArabicBodyStyle,
-                                        color = semantic.arabicText
-                                    )
-                                }
+                                SentenceSpeakerButton(
+                                    isPlaying = playingKey == formKey,
+                                    onClick = {
+                                        if (playingKey == formKey) onStopAudio()
+                                        else onSpeak(form.exampleSentence, form.audioUrl, formKey, Accent.US)
+                                    },
+                                    modifier = Modifier.testTag("speak_vf_${form.wordForm}")
+                                )
                             }
-                            SentenceSpeakerButton(
-                                isPlaying = playingKey == formKey,
-                                onClick = {
-                                    if (playingKey == formKey) onStopAudio()
-                                    else onSpeak(form.exampleSentence, form.audioUrl, formKey, Accent.US)
-                                },
-                                modifier = Modifier.testTag("speak_vf_${form.wordForm}")
+                        }
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = "${form.formNameArabic} — ${form.arabicMeaning}",
+                                style = ArabicBodyStyle,
+                                color = semantic.arabicText,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        Text(
-                            text = "${form.tenseName}: ${form.exampleSentence}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurface
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = "${form.tenseName}: ${form.exampleSentence}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         if (showArabicTranslations && form.sentenceTranslation.isNotBlank()) {
                             ArabicTranslatedText(
                                 text = form.sentenceTranslation,

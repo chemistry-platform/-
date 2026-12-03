@@ -9,8 +9,10 @@ import com.example.core.ArabicDiacritizer
 import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
 import com.example.core.ContextualTranslationAnalyzer
+import com.example.core.InflectionFormHelper
 import com.example.core.LinguisticRanker
 import com.example.core.NetworkMonitor
+import com.example.core.SentenceVerificationGate
 import com.example.core.TranslationManager
 import com.example.core.VerbFormsGenerator
 import com.example.data.local.ApiCacheEntity
@@ -103,6 +105,11 @@ private val EXACT_PARTICLES = setOf(
     "into", "with", "about", "through", "back", "away", "around", "by", "to",
     "from", "of", "against", "along", "across", "behind", "between", "beyond",
     "under", "onto", "towards", "within", "without"
+)
+
+private val PHRASAL_DATAMUSE_PARTICLES = setOf(
+    "up", "out", "off", "away", "down", "over", "in", "into", "on", "back",
+    "around", "through", "after", "about", "across", "along"
 )
 
 private val COMMON_STOPWORDS = setOf(
@@ -616,7 +623,9 @@ class LexiconRepository(
             } else {
                 emptyList()
             }
-            (idiomPrefixRows + idiomContainsRows).forEach { idiom ->
+            (idiomPrefixRows + idiomContainsRows)
+                .filter { !InflectionFormHelper.isInflectedPhrasalNoise(it.phrase, trimmed) }
+                .forEach { idiom ->
                 val preview = buildString {
                     append("idiom ")
                     append(idiom.arabicMeaning.ifBlank { idiom.englishDefinition })
@@ -1616,25 +1625,13 @@ class LexiconRepository(
 
         coroutineScope {
             val mtDeferred = async(Dispatchers.IO) {
-                if (!literalMode) {
-                    ContextualTranslationAnalyzer.findDirectContextualOverride(cleaned, srcLang, tgtLang)?.let { direct ->
-                        return@async direct to false
-                    }
-                }
-                val (tr, _) = translateOnlineOrLocal(
+                translateVerifiedSentence(
                     text = cleaned,
                     sourceCode = srcLang,
                     targetCode = tgtLang,
                     cacheScope = cacheScope,
                     allowContextualRewrite = !literalMode
                 )
-                if (!tr.isNullOrBlank()) {
-                    tr to false
-                } else {
-                    val missing = !networkMonitor.isOnline() &&
-                        !translationManager.isPairDownloaded(srcLang, tgtLang)
-                    null to missing
-                }
             }
 
             val phraseCheckDeferred = async(Dispatchers.IO) {
@@ -2298,7 +2295,7 @@ class LexiconRepository(
             }
         }
 
-        val mergedFinal = withContext(Dispatchers.Default) {
+        val mergedRaw = withContext(Dispatchers.Default) {
             mergeWordEntry(
                 word = normalized,
                 offlinePack = offlinePackEntry,
@@ -2313,6 +2310,42 @@ class LexiconRepository(
                 exactPackIdiom = exactPackIdiom,
                 containingPackIdioms = containingPackIdioms
             )
+        }
+
+        val allRawSenses = (
+            freeDictPayload?.takeIf { !it.notFound }?.senses.orEmpty() +
+                wiktionaryPayload?.takeIf { !it.notFound }?.senses.orEmpty() +
+                offlinePackEntry?.posGroups?.flatMap { it.senses }.orEmpty()
+            )
+        val parsedFromSenses = allRawSenses.firstNotNullOfOrNull {
+            InflectionFormHelper.parseFormOfGloss(it.definition)
+        }
+        val nonFormOfSensesCount = allRawSenses.count { !InflectionFormHelper.isFormOfGloss(it.definition) }
+        val knownInflection = if (!isMultiWord && exactPackIdiom == null && curatedIdiom == null) {
+            InflectionFormHelper.detectKnownInflection(normalized)
+        } else null
+        val detectedInflection = when {
+            knownInflection != null && knownInflection.baseWord != normalized -> knownInflection
+            !isMultiWord && exactPackIdiom == null && curatedIdiom == null &&
+                nonFormOfSensesCount == 0 && parsedFromSenses != null &&
+                parsedFromSenses.baseWord != normalized -> parsedFromSenses
+            else -> null
+        }
+
+        val mergedFinal = if (detectedInflection != null) {
+            resolveInflectedEnglishEntry(
+                searchedWord = normalized,
+                displayWord = trimmed,
+                parsedFormOf = detectedInflection,
+                searchedFreeDict = freeDictPayload,
+                searchedWikimedia = wikimediaAudioPayload,
+                isOnline = online,
+                isPackReadyNow = isPackReadyNow,
+                forceRefresh = forceRefresh,
+                fallbackEntry = mergedRaw
+            ) ?: mergedRaw
+        } else {
+            mergedRaw
         }
 
         if (mergedFinal == null ||
@@ -2344,7 +2377,19 @@ class LexiconRepository(
         } else {
             withCachedTranslations
         }.let { entry ->
-            if (online) entry.copy(missingTranslationPack = false) else entry
+            val adjusted = if (detectedInflection != null) {
+                entry.copy(
+                    inflectedFormHeader = InflectionFormHelper.buildInflectedHeader(
+                        inflectedWord = trimmed,
+                        parsed = detectedInflection,
+                        baseEntry = entry
+                    ),
+                    derivativeOfBaseWord = detectedInflection.baseWord
+                )
+            } else {
+                entry
+            }
+            if (online) adjusted.copy(missingTranslationPack = false) else adjusted
         }
 
         synchronized(readyEntryCache) {
@@ -2422,12 +2467,14 @@ class LexiconRepository(
         if (entry.posGroups.isEmpty()) return entry
         val defKeys = HashMap<String, String>() // cacheKey -> def
         val exKeys = HashMap<String, String>()  // cacheKey -> ex
+        val lookupHeadword = entry.derivativeOfBaseWord ?: entry.word
         entry.posGroups.forEach { group ->
             group.senses.forEach { sense ->
                 val def = sense.definition.trim()
+                if (InflectionFormHelper.isFormOfGloss(def)) return@forEach
                 val defIsAr = ArabicTextUtils.containsArabicLetters(def)
                 if (sense.definitionArabic.isNullOrBlank() && def.isNotBlank()) {
-                    defKeys[contextualDefCacheKey(entry.word, def, isArabicTarget = !defIsAr)] = def
+                    defKeys[contextualDefCacheKey(lookupHeadword, def, isArabicTarget = !defIsAr)] = def
                 }
                 sense.examples.forEach { ex ->
                     if (!sense.exampleTranslations.containsKey(ex)) {
@@ -2469,6 +2516,7 @@ class LexiconRepository(
     private fun needsBatchTranslation(entry: WordEntry): Boolean {
         return entry.posGroups.any { group ->
             group.senses.any { sense ->
+                if (InflectionFormHelper.isFormOfGloss(sense.definition)) return@any false
                 val defIsAr = ArabicTextUtils.containsArabicLetters(sense.definition)
                 val needsDef = sense.definitionArabic.isNullOrBlank() &&
                     sense.definition.isNotBlank() &&
@@ -2487,10 +2535,12 @@ class LexiconRepository(
         val arDefs = LinkedHashSet<String>()
         val enExamples = LinkedHashSet<String>()
         val arExamples = LinkedHashSet<String>()
+        val lookupHeadword = entry.derivativeOfBaseWord ?: entry.word
 
         entry.posGroups.forEach { group ->
             group.senses.forEach { sense ->
                 val def = sense.definition.trim()
+                if (InflectionFormHelper.isFormOfGloss(def)) return@forEach
                 val defIsAr = ArabicTextUtils.containsArabicLetters(def)
                 if (sense.definitionArabic.isNullOrBlank() && def.isNotBlank()) {
                     if (defIsAr) arDefs.add(def) else if (!entry.isArabicWord) enDefs.add(def)
@@ -2512,10 +2562,17 @@ class LexiconRepository(
         val exMap = HashMap<String, String>()
         val cacheEntities = ArrayList<TranslationCacheEntity>()
         val now = System.currentTimeMillis()
+        val online = networkMonitor.isOnline()
+        val arToEnPackReady = withContext(Dispatchers.IO) {
+            translationManager.isPairDownloaded(TranslateLanguage.ARABIC, TranslateLanguage.ENGLISH)
+        }
+        val enToArPackReady = withContext(Dispatchers.IO) {
+            translationManager.isPairDownloaded(TranslateLanguage.ENGLISH, TranslateLanguage.ARABIC)
+        }
 
-        // EN -> AR defs & examples
+        // EN -> AR defs & verified examples
         if (enDefs.isNotEmpty() || enExamples.isNotEmpty()) {
-            val promptToDef = enDefs.associateBy { contextualDefPrompt(entry.word, it) }
+            val promptToDef = enDefs.associateBy { contextualDefPrompt(lookupHeadword, it) }
             val batchInputs = (promptToDef.keys.toList().take(24) + enExamples.toList().take(12))
             val rawBatchResults = translateBatchOnlineOrLocal(
                 texts = batchInputs,
@@ -2526,11 +2583,11 @@ class LexiconRepository(
             promptToDef.forEach { (prompt, rawDef) ->
                 val rawAr = rawBatchResults[prompt]?.trim()
                 if (!rawAr.isNullOrBlank()) {
-                    val cleanedAr = extractContextualSenseArabic(rawAr, entry.word)
+                    val cleanedAr = extractContextualSenseArabic(rawAr, lookupHeadword)
                     defMap[rawDef] = cleanedAr
                     cacheEntities.add(
                         TranslationCacheEntity(
-                            cacheKey = contextualDefCacheKey(entry.word, rawDef, isArabicTarget = true),
+                            cacheKey = contextualDefCacheKey(lookupHeadword, rawDef, isArabicTarget = true),
                             translatedText = cleanedAr,
                             timestampMs = now
                         )
@@ -2538,13 +2595,19 @@ class LexiconRepository(
                 }
             }
             enExamples.forEach { rawEx ->
-                val rawAr = rawBatchResults[rawEx]?.trim()
-                if (!rawAr.isNullOrBlank() && ArabicTextUtils.containsArabicLetters(rawAr)) {
-                    exMap[rawEx] = rawAr
+                val verified = verifyOrRetryExampleTranslation(
+                    sourceExample = rawEx,
+                    initialTarget = rawBatchResults[rawEx]?.trim(),
+                    sourceIsArabic = false,
+                    reversePackReady = arToEnPackReady,
+                    isOnline = online
+                )
+                if (!verified.isNullOrBlank()) {
+                    exMap[rawEx] = verified
                     cacheEntities.add(
                         TranslationCacheEntity(
                             cacheKey = translationCacheKey(TranslateLanguage.ENGLISH, TranslateLanguage.ARABIC, rawEx),
-                            translatedText = rawAr,
+                            translatedText = verified,
                             timestampMs = now
                         )
                     )
@@ -2552,9 +2615,9 @@ class LexiconRepository(
             }
         }
 
-        // AR -> EN defs & examples (Symmetry Rule)
+        // AR -> EN defs & verified examples (Symmetry Rule)
         if (arDefs.isNotEmpty() || arExamples.isNotEmpty()) {
-            val arPromptToDef = arDefs.associateBy { contextualDefPrompt(entry.word, it) }
+            val arPromptToDef = arDefs.associateBy { contextualDefPrompt(lookupHeadword, it) }
             val arInputs = (arPromptToDef.keys.toList().take(20) + arExamples.toList().take(12))
             val arBatchResults = translateBatchOnlineOrLocal(
                 texts = arInputs,
@@ -2565,11 +2628,11 @@ class LexiconRepository(
             arPromptToDef.forEach { (prompt, rawDef) ->
                 val rawEn = arBatchResults[prompt]?.trim()
                 if (!rawEn.isNullOrBlank()) {
-                    val cleanedEn = extractContextualSenseArabic(rawEn, entry.word)
+                    val cleanedEn = extractContextualSenseArabic(rawEn, lookupHeadword)
                     defMap[rawDef] = cleanedEn
                     cacheEntities.add(
                         TranslationCacheEntity(
-                            cacheKey = contextualDefCacheKey(entry.word, rawDef, isArabicTarget = false),
+                            cacheKey = contextualDefCacheKey(lookupHeadword, rawDef, isArabicTarget = false),
                             translatedText = cleanedEn,
                             timestampMs = now
                         )
@@ -2577,13 +2640,19 @@ class LexiconRepository(
                 }
             }
             arExamples.forEach { rawEx ->
-                val rawEn = arBatchResults[rawEx]?.trim()
-                if (!rawEn.isNullOrBlank() && rawEn.any { it in 'a'..'z' || it in 'A'..'Z' }) {
-                    exMap[rawEx] = rawEn
+                val verified = verifyOrRetryExampleTranslation(
+                    sourceExample = rawEx,
+                    initialTarget = arBatchResults[rawEx]?.trim(),
+                    sourceIsArabic = true,
+                    reversePackReady = enToArPackReady,
+                    isOnline = online
+                )
+                if (!verified.isNullOrBlank()) {
+                    exMap[rawEx] = verified
                     cacheEntities.add(
                         TranslationCacheEntity(
                             cacheKey = translationCacheKey(TranslateLanguage.ARABIC, TranslateLanguage.ENGLISH, rawEx),
-                            translatedText = rawEn,
+                            translatedText = verified,
                             timestampMs = now
                         )
                     )
@@ -2642,6 +2711,296 @@ class LexiconRepository(
             group.copy(senses = updatedSenses)
         }
         return entry.copy(posGroups = updatedGroups)
+    }
+
+    private suspend fun resolveInflectedEnglishEntry(
+        searchedWord: String,
+        displayWord: String,
+        parsedFormOf: com.example.core.ParsedFormOf,
+        searchedFreeDict: FreeDictCachedPayload?,
+        searchedWikimedia: WikimediaAudioCachedPayload?,
+        isOnline: Boolean,
+        isPackReadyNow: Boolean,
+        forceRefresh: Boolean,
+        fallbackEntry: WordEntry?
+    ): WordEntry? {
+        val baseKey = parsedFormOf.baseWord.trim().lowercase(Locale.US)
+        if (baseKey.isBlank() || baseKey == searchedWord) return null
+
+        val now = System.currentTimeMillis()
+        var basePackEntry: WordEntry? = null
+        var containingBaseIdioms: List<PackIdiomEntity> = emptyList()
+        var baseFd: FreeDictCachedPayload? = null
+        var baseWk: WiktionaryCachedPayload? = null
+        var baseDm: DatamuseCachedPayload? = null
+        var baseTat: TatoebaCachedPayload? = null
+        var baseWikiAudio: WikimediaAudioCachedPayload? = null
+
+        var needFd = true
+        var needWk = true
+        var needDm = true
+        var needTat = true
+
+        withContext(Dispatchers.IO) {
+            val packRow = dao.getOfflinePackWordByLang(baseKey, "en") ?: dao.getOfflinePackWord(baseKey)
+            packRow?.let { basePackEntry = parseOfflinePackEntity(it) }
+            containingBaseIdioms = dao.findIdiomsContainingWord(baseKey, limit = 30)
+
+            val cachedRows = dao.getAllSourcesForWord(baseKey).associateBy { it.source }
+            cachedRows[SRC_FREEDICT]?.let { row ->
+                baseFd = decodeOrNull<FreeDictCachedPayload>(row.payloadJson)
+                if (!forceRefresh && baseFd != null && (now - row.timestampMs) <= CACHE_STALE_MS) needFd = false
+            }
+            cachedRows[SRC_WIKTIONARY]?.let { row ->
+                baseWk = decodeOrNull<WiktionaryCachedPayload>(row.payloadJson)
+                if (!forceRefresh && baseWk != null && (now - row.timestampMs) <= CACHE_STALE_MS) needWk = false
+            }
+            cachedRows[SRC_DATAMUSE]?.let { row ->
+                baseDm = decodeOrNull<DatamuseCachedPayload>(row.payloadJson)
+                if (!forceRefresh && baseDm != null && (now - row.timestampMs) <= CACHE_STALE_MS) needDm = false
+            }
+            cachedRows[SRC_TATOEBA]?.let { row ->
+                baseTat = decodeOrNull<TatoebaCachedPayload>(row.payloadJson)
+                if (!forceRefresh && baseTat != null && (now - row.timestampMs) <= CACHE_STALE_MS) needTat = false
+            }
+            cachedRows[SRC_WIKIMEDIA_AUDIO]?.let { row ->
+                baseWikiAudio = decodeOrNull<WikimediaAudioCachedPayload>(row.payloadJson)
+            }
+        }
+
+        if (isOnline && (needFd || needWk || needDm || needTat)) {
+            val mergeMutex = Mutex()
+            coroutineScope {
+                if (needFd) {
+                    launch(Dispatchers.IO) {
+                        val fetched = withTimeoutOrNull(SOURCE_TIMEOUT_MS) { fetchFreeDictionarySource(baseKey) }
+                        if (fetched != null) {
+                            mergeMutex.withLock { baseFd = fetched }
+                            saveSourceCache(baseKey, SRC_FREEDICT, json.encodeToString(fetched))
+                        }
+                    }
+                }
+                if (needWk) {
+                    launch(Dispatchers.IO) {
+                        val fetched = withTimeoutOrNull(SOURCE_TIMEOUT_MS) { fetchWiktionarySource(baseKey) }
+                        if (fetched != null) {
+                            mergeMutex.withLock { baseWk = fetched }
+                            saveSourceCache(baseKey, SRC_WIKTIONARY, json.encodeToString(fetched))
+                        }
+                    }
+                }
+                if (needDm) {
+                    launch(Dispatchers.IO) {
+                        val fetched = withTimeoutOrNull(SOURCE_TIMEOUT_MS) { fetchDatamuseSource(baseKey) }
+                        if (fetched != null) {
+                            mergeMutex.withLock { baseDm = fetched }
+                            saveSourceCache(baseKey, SRC_DATAMUSE, json.encodeToString(fetched))
+                        }
+                    }
+                }
+                if (needTat) {
+                    launch(Dispatchers.IO) {
+                        val fetched = withTimeoutOrNull(SOURCE_TIMEOUT_MS) { fetchTatoebaSource(baseKey) }
+                        if (fetched != null) {
+                            mergeMutex.withLock { baseTat = fetched }
+                            saveSourceCache(baseKey, SRC_TATOEBA, json.encodeToString(fetched))
+                        }
+                    }
+                }
+            }
+        }
+
+        val (baseMt, baseMissing) = translateOnlineOrLocal(
+            text = baseKey,
+            sourceCode = TranslateLanguage.ENGLISH,
+            targetCode = TranslateLanguage.ARABIC,
+            cacheScope = "whole|${TranslateLanguage.ENGLISH}",
+            packReadyHint = isPackReadyNow
+        ).let { (ar, missing) ->
+            val chips = if (!ar.isNullOrBlank()) listOf(ar) else emptyList()
+            chips to missing
+        }
+
+        val baseEntry = withContext(Dispatchers.Default) {
+            mergeWordEntry(
+                word = baseKey,
+                offlinePack = basePackEntry,
+                freeDict = baseFd,
+                wiktionary = baseWk,
+                datamuse = baseDm,
+                tatoeba = baseTat,
+                wikimediaAudio = baseWikiAudio,
+                machineTranslations = baseMt,
+                missingTranslationPack = baseMissing,
+                isFromCache = !isOnline || (!needFd && !needWk),
+                containingPackIdioms = containingBaseIdioms
+            )
+        } ?: return fallbackEntry
+
+        val resolvedUsAudio = normalizeAudioUrl(searchedFreeDict?.usAudioUrl)
+            ?: normalizeAudioUrl(searchedWikimedia?.usAudioUrl)
+            ?: baseEntry.usAudioUrl
+        val resolvedUkAudio = normalizeAudioUrl(searchedFreeDict?.ukAudioUrl)
+            ?: normalizeAudioUrl(searchedWikimedia?.ukAudioUrl)
+            ?: baseEntry.ukAudioUrl
+
+        val header = InflectionFormHelper.buildInflectedHeader(
+            inflectedWord = displayWord,
+            parsed = parsedFormOf,
+            baseEntry = baseEntry
+        )
+
+        return baseEntry.copy(
+            word = searchedWord,
+            displayWord = displayWord,
+            usIpa = searchedFreeDict?.usIpa?.takeIf { it.isNotBlank() } ?: baseEntry.usIpa,
+            ukIpa = searchedFreeDict?.ukIpa?.takeIf { it.isNotBlank() } ?: baseEntry.ukIpa,
+            usAudioUrl = resolvedUsAudio,
+            ukAudioUrl = resolvedUkAudio,
+            derivativeOfBaseWord = baseKey,
+            inflectedFormHeader = header
+        )
+    }
+
+    private suspend fun verifyOrRetryExampleTranslation(
+        sourceExample: String,
+        initialTarget: String?,
+        sourceIsArabic: Boolean,
+        reversePackReady: Boolean,
+        isOnline: Boolean
+    ): String? {
+        val cleanSource = sourceExample.trim()
+        val candidate = initialTarget?.trim().orEmpty()
+        if (cleanSource.isEmpty() || candidate.isEmpty()) return null
+        if (!SentenceVerificationGate.hasValidTargetScript(candidate, sourceIsArabic)) return null
+
+        val forwardSrc = if (sourceIsArabic) TranslateLanguage.ARABIC else TranslateLanguage.ENGLISH
+        val forwardTgt = if (sourceIsArabic) TranslateLanguage.ENGLISH else TranslateLanguage.ARABIC
+
+        suspend fun backTranslate(tgtText: String): String? {
+            if (reversePackReady) {
+                translationManager.translateShortIfReady(
+                    text = tgtText,
+                    sourceCode = forwardTgt,
+                    targetCode = forwardSrc
+                ).getOrNull()?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+            }
+            return null
+        }
+
+        val backLocal = backTranslate(candidate)
+        val firstGate = SentenceVerificationGate.verifyRoundTrip(
+            sourceText = cleanSource,
+            candidateTarget = candidate,
+            backTranslatedSource = backLocal,
+            sourceIsArabic = sourceIsArabic
+        )
+        if (firstGate.passed) return candidate
+
+        if (isOnline && myMemoryApi != null) {
+            val onlineRetry = translateViaOnlineMyMemory(
+                text = cleanSource,
+                sourceCode = forwardSrc,
+                targetCode = forwardTgt,
+                allowContextualRewrite = false
+            )?.trim()
+            if (!onlineRetry.isNullOrBlank() &&
+                SentenceVerificationGate.hasValidTargetScript(onlineRetry, sourceIsArabic)
+            ) {
+                val backOnline = backTranslate(onlineRetry)
+                val secondGate = SentenceVerificationGate.verifyRoundTrip(
+                    sourceText = cleanSource,
+                    candidateTarget = onlineRetry,
+                    backTranslatedSource = backOnline,
+                    sourceIsArabic = sourceIsArabic
+                )
+                if (secondGate.passed || secondGate.score >= firstGate.score) {
+                    return onlineRetry
+                }
+            }
+        }
+        // Reject unverified broken translation rather than surfacing nonsense
+        return null
+    }
+
+    private suspend fun translateVerifiedSentence(
+        text: String,
+        sourceCode: String,
+        targetCode: String,
+        cacheScope: String,
+        allowContextualRewrite: Boolean
+    ): Pair<String?, Boolean> {
+        val cleaned = text.trim()
+        if (cleaned.isBlank()) return null to false
+        if (allowContextualRewrite) {
+            ContextualTranslationAnalyzer.findDirectContextualOverride(cleaned, sourceCode, targetCode)?.let { direct ->
+                return direct to false
+            }
+        }
+        val sourceIsArabic = sourceCode == TranslateLanguage.ARABIC
+        val (tr, missing) = translateOnlineOrLocal(
+            text = cleaned,
+            sourceCode = sourceCode,
+            targetCode = targetCode,
+            cacheScope = cacheScope,
+            allowContextualRewrite = allowContextualRewrite
+        )
+        if (tr.isNullOrBlank()) return null to missing
+
+        val reversePackReady = withContext(Dispatchers.IO) {
+            translationManager.isPairDownloaded(targetCode, sourceCode)
+        }
+        val backText = if (reversePackReady) {
+            withContext(Dispatchers.Default) {
+                translationManager.translateShortIfReady(
+                    text = tr,
+                    sourceCode = targetCode,
+                    targetCode = sourceCode
+                ).getOrNull()?.trim()
+            }
+        } else null
+
+        val gate = SentenceVerificationGate.verifyRoundTrip(
+            sourceText = cleaned,
+            candidateTarget = tr,
+            backTranslatedSource = backText,
+            sourceIsArabic = sourceIsArabic
+        )
+        if (gate.passed) return tr to false
+
+        if (networkMonitor.isOnline() && myMemoryApi != null) {
+            val retry = translateViaOnlineMyMemory(
+                text = cleaned,
+                sourceCode = sourceCode,
+                targetCode = targetCode,
+                allowContextualRewrite = allowContextualRewrite
+            )?.trim()
+            if (!retry.isNullOrBlank() && SentenceVerificationGate.hasValidTargetScript(retry, sourceIsArabic)) {
+                val retryBack = if (reversePackReady) {
+                    translationManager.translateShortIfReady(
+                        text = retry,
+                        sourceCode = targetCode,
+                        targetCode = sourceCode
+                    ).getOrNull()?.trim()
+                } else null
+                val retryGate = SentenceVerificationGate.verifyRoundTrip(
+                    sourceText = cleaned,
+                    candidateTarget = retry,
+                    backTranslatedSource = retryBack,
+                    sourceIsArabic = sourceIsArabic
+                )
+                if (retryGate.passed || retryGate.score >= gate.score) {
+                    val roomKey = translationCacheKey(cacheScope, targetCode, cleaned)
+                    withContext(Dispatchers.IO) {
+                        dao.upsertTranslationCacheBatch(
+                            listOf(TranslationCacheEntity(roomKey, retry, System.currentTimeMillis()))
+                        )
+                    }
+                    return retry to false
+                }
+            }
+        }
+        return if (SentenceVerificationGate.hasValidTargetScript(tr, sourceIsArabic)) tr to false else null to false
     }
 
     // --- Section 4.10 & 18.3: Lazy/Background Confusable Words (max 4 concurrent, cached in Room) ---
@@ -3362,7 +3721,11 @@ class LexiconRepository(
         maxCount: Int = 18
     ): List<PhraseDetailItem> = withContext(Dispatchers.IO) {
         val candidates = phrases.map { it.trim() }
-            .filter { it.isNotBlank() && it.contains(" ") }
+            .filter {
+                it.isNotBlank() &&
+                    it.contains(" ") &&
+                    !InflectionFormHelper.isInflectedPhrasalNoise(it, baseWord)
+            }
             .distinctBy { it.lowercase(Locale.US) }
             .take(maxCount)
         if (candidates.isEmpty()) return@withContext emptyList()
@@ -4050,10 +4413,14 @@ class LexiconRepository(
                     .distinct()
                     .take(50)
 
-                val prepositions = bgaD.await().mapNotNull { it.word?.trim()?.lowercase(Locale.US) }
-                    .filter { it in EXACT_PARTICLES }
-                    .distinct()
-                    .map { "$word $it" }
+                val prepositions = if (InflectionFormHelper.isInflectedVerbToken(word)) {
+                    emptyList()
+                } else {
+                    bgaD.await().mapNotNull { it.word?.trim()?.lowercase(Locale.US) }
+                        .filter { it in PHRASAL_DATAMUSE_PARTICLES }
+                        .distinct()
+                        .map { "$word $it" }
+                }
 
                 val generalTerms = spcD.await().mapNotNull { it.word?.trim() }
                     .filter { it.isNotBlank() && !it.equals(word, ignoreCase = true) }
@@ -4795,14 +5162,24 @@ class LexiconRepository(
 
         val allIdioms = (wiktionary?.idioms.orEmpty() + curatedIdioms + packIdiomPhrases)
             .map { it.trim() }
-            .filter { it.isNotBlank() && it.contains(" ") && !it.equals(word, ignoreCase = true) }
+            .filter {
+                it.isNotBlank() &&
+                    it.contains(" ") &&
+                    !it.equals(word, ignoreCase = true) &&
+                    !InflectionFormHelper.isInflectedPhrasalNoise(it, word)
+            }
             .distinctBy { it.lowercase(Locale.US) }
             .take(60)
 
         val compoundExpressions = (wiktionary?.compounds.orEmpty() +
             wiktionary?.collocations.orEmpty())
             .map { it.trim() }
-            .filter { it.isNotBlank() && it.contains(" ") && !it.equals(word, ignoreCase = true) }
+            .filter {
+                it.isNotBlank() &&
+                    it.contains(" ") &&
+                    !it.equals(word, ignoreCase = true) &&
+                    !InflectionFormHelper.isInflectedPhrasalNoise(it, word)
+            }
             .distinctBy { it.lowercase(Locale.US) }
             .take(50)
 
@@ -4817,11 +5194,17 @@ class LexiconRepository(
             wiktionary?.phrases.orEmpty() +
             offlinePack?.prepositionsAndPhrases.orEmpty())
             .map { it.trim() }
-            .filter { it.isNotBlank() && !it.equals(word, ignoreCase = true) }
+            .filter {
+                it.isNotBlank() &&
+                    !it.equals(word, ignoreCase = true) &&
+                    !InflectionFormHelper.isInflectedPhrasalNoise(it, word)
+            }
             .distinctBy { it.lowercase(Locale.US) }
             .take(80)
 
-        val curatedItems = curatedForWord.map { k ->
+        val curatedItems = curatedForWord
+            .filter { !InflectionFormHelper.isInflectedPhrasalNoise(it.phrase, word) }
+            .map { k ->
             val cat = if (k.isPhrasalVerb) "PHRASAL_VERB" else "IDIOM"
             PhraseDetailItem(
                 phrase = k.phrase,
@@ -4836,7 +5219,10 @@ class LexiconRepository(
             )
         }
         val packItems = (listOfNotNull(exactPackIdiom) + containingPackIdioms)
-            .filter { it.englishDefinition.isNotBlank() || it.arabicMeaning.isNotBlank() }
+            .filter {
+                (it.englishDefinition.isNotBlank() || it.arabicMeaning.isNotBlank()) &&
+                    !InflectionFormHelper.isInflectedPhrasalNoise(it.phrase, word)
+            }
             .map { p ->
                 val cat = p.category.ifBlank { "IDIOM" }
                 PhraseDetailItem(
@@ -5160,10 +5546,13 @@ class LexiconRepository(
     }
 
     private fun extractPhrasalMentions(defText: String, baseWord: String, out: MutableList<String>) {
-        val regex = Regex("\\b${Regex.escape(baseWord)}\\s+(${EXACT_PARTICLES.joinToString("|")})\\b", RegexOption.IGNORE_CASE)
+        if (InflectionFormHelper.isInflectedVerbToken(baseWord)) return
+        val regex = Regex("\\b${Regex.escape(baseWord)}\\s+(${PHRASAL_DATAMUSE_PARTICLES.joinToString("|")})\\b", RegexOption.IGNORE_CASE)
         regex.findAll(defText).forEach { m ->
             val phrase = m.value.lowercase(Locale.US).trim()
-            if (phrase.isNotEmpty()) out.add(phrase)
+            if (phrase.isNotEmpty() && !InflectionFormHelper.isInflectedPhrasalNoise(phrase, baseWord)) {
+                out.add(phrase)
+            }
         }
     }
 
