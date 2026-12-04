@@ -89,12 +89,14 @@ import com.example.ui.components.ArabicTranslatedText
 import com.example.ui.components.ChipWrapRow
 import com.example.ui.components.CollapsibleChipsSection
 import com.example.ui.components.CollapsibleSectionCard
+import com.example.ui.components.ColloquialArabicSectionCard
 import com.example.ui.components.ConfusableCategorySection
 import com.example.ui.components.DirectionToggleChip
 import com.example.ui.components.FullWidthSeeMoreFooter
 import com.example.ui.components.HeadwordCard
 import com.example.ui.components.HighlightedEnglishText
 import com.example.ui.components.InflectedFormHeaderCard
+import com.example.ui.components.InformalSlangSectionCard
 import com.example.ui.components.LiveSearchSuggestionRow
 import com.example.ui.components.MissingArabicPackTopBanner
 import com.example.ui.components.MissingEnglishTtsVoiceBanner
@@ -517,6 +519,8 @@ fun WordDetailScreen(
 
                         // Section card expand/collapse
                         var verbFormsExpanded by remember(entry.word) { mutableStateOf(true) }
+                        var colloquialExpanded by remember(entry.word) { mutableStateOf(true) }
+                        var slangExpanded by remember(entry.word) { mutableStateOf(true) }
                         var synonymsExpanded by remember(entry.word) { mutableStateOf(true) }
                         var antonymsExpanded by remember(entry.word) { mutableStateOf(false) }
                         var collocationsExpanded by remember(entry.word) { mutableStateOf(false) }
@@ -535,6 +539,8 @@ fun WordDetailScreen(
                         var tatoebaExpanded by remember(entry.word) { mutableStateOf(true) }
 
                         // Per-section >10 "See more / See less" state
+                        var colloquialShowAll by remember(entry.word) { mutableStateOf(false) }
+                        var slangShowAll by remember(entry.word) { mutableStateOf(false) }
                         var synonymsShowAll by remember(entry.word) { mutableStateOf(false) }
                         var antonymsShowAll by remember(entry.word) { mutableStateOf(false) }
                         var collocationsShowAll by remember(entry.word) { mutableStateOf(false) }
@@ -639,6 +645,8 @@ fun WordDetailScreen(
                         val verbFormsIdx = if (showVerbForms) curIdx++ else -1
                         val posStartIdx = curIdx
                         curIdx += filteredPosGroups.size
+                        val colloquialIdx = if (entry.colloquialArabic.isNotEmpty()) curIdx++ else -1
+                        val slangIdx = if (entry.informalSlang.isNotEmpty()) curIdx++ else -1
                         val synonymsIdx = if (entry.synonyms.isNotEmpty()) curIdx++ else -1
                         val antonymsIdx = if (entry.antonyms.isNotEmpty()) curIdx++ else -1
                         val phrasalsIdx = if (phrasalVerbItems.isNotEmpty()) curIdx++ else -1
@@ -833,6 +841,72 @@ fun WordDetailScreen(
                                         onChipClick = { viewModel.onChipTapped(it) },
                                         onOpenWord = { viewModel.openWordReady(it) },
                                         onSpeakChip = speakChip
+                                    )
+                                }
+                            }
+
+                            // 0a. Colloquial Egyptian & Arabic Dialects
+                            if (colloquialIdx >= 0) {
+                                item(key = "sec_colloquial_arabic", contentType = "colloquial_section") {
+                                    val onCollapse = if (colloquialShowAll && entry.colloquialArabic.size > WORD_DETAIL_INITIAL_VISIBLE) {
+                                        {
+                                            colloquialShowAll = false
+                                            coroutineScope.launch { resultListState.animateScrollToItem(colloquialIdx) }
+                                            Unit
+                                        }
+                                    } else null
+                                    ColloquialArabicSectionCard(
+                                        variants = entry.colloquialArabic,
+                                        expanded = colloquialExpanded,
+                                        onToggle = { colloquialExpanded = !colloquialExpanded },
+                                        showAll = colloquialShowAll,
+                                        onToggleShowAll = {
+                                            val next = !colloquialShowAll
+                                            colloquialShowAll = next
+                                            if (!next) coroutineScope.launch { resultListState.animateScrollToItem(colloquialIdx) }
+                                        },
+                                        showArabicTranslations = showArabicTranslations,
+                                        playingKey = playingKey,
+                                        onSpeak = { text, url, key, accentOverride ->
+                                            if (playingKey == key) audioManager.stopPlayback()
+                                            else audioManager.playSentenceAudio(text, url, key, accentOverride)
+                                        },
+                                        onStopAudio = { audioManager.stopPlayback() },
+                                        onOpenWord = { w -> viewModel.openWordReady(w) },
+                                        onDoubleCollapse = onCollapse
+                                    )
+                                }
+                            }
+
+                            // 0b. Informal / Slang
+                            if (slangIdx >= 0) {
+                                item(key = "sec_informal_slang", contentType = "slang_section") {
+                                    val onCollapse = if (slangShowAll && entry.informalSlang.size > WORD_DETAIL_INITIAL_VISIBLE) {
+                                        {
+                                            slangShowAll = false
+                                            coroutineScope.launch { resultListState.animateScrollToItem(slangIdx) }
+                                            Unit
+                                        }
+                                    } else null
+                                    InformalSlangSectionCard(
+                                        items = entry.informalSlang,
+                                        expanded = slangExpanded,
+                                        onToggle = { slangExpanded = !slangExpanded },
+                                        showAll = slangShowAll,
+                                        onToggleShowAll = {
+                                            val next = !slangShowAll
+                                            slangShowAll = next
+                                            if (!next) coroutineScope.launch { resultListState.animateScrollToItem(slangIdx) }
+                                        },
+                                        showArabicTranslations = showArabicTranslations,
+                                        playingKey = playingKey,
+                                        onSpeak = { text, url, key, accentOverride ->
+                                            if (playingKey == key) audioManager.stopPlayback()
+                                            else audioManager.playSentenceAudio(text, url, key, accentOverride)
+                                        },
+                                        onStopAudio = { audioManager.stopPlayback() },
+                                        onOpenWord = { w -> viewModel.openWordReady(w) },
+                                        onDoubleCollapse = onCollapse
                                     )
                                 }
                             }
@@ -1573,7 +1647,6 @@ fun WordDetailScreen(
                                                         ArabicTranslatedText(
                                                             text = pair.arabic,
                                                             isMachineTranslated = false,
-                                                            showMachineLabel = false,
                                                             style = ArabicBodyStyle,
                                                             color = semantic.arabicText,
                                                             modifier = Modifier.fillMaxWidth()
@@ -1612,7 +1685,6 @@ fun WordDetailScreen(
     phraseSheet?.let { sheetData ->
         PhraseFallbackBottomSheet(
             sheetData = sheetData,
-            showMachineLabel = false,
             audioManager = audioManager,
             playingKey = playingKey,
             onOpenSentenceLookup = { phrase -> onOpenSentence(phrase) },
@@ -1668,7 +1740,8 @@ private fun matchesUsageFilter(sense: SenseItem, filter: UsageFilterOption): Boo
     return when (filter) {
         UsageFilterOption.ALL -> true
         UsageFilterOption.FORMAL -> "رسمي" in sense.usageLabels
-        UsageFilterOption.INFORMAL -> "غير رسمي" in sense.usageLabels
+        UsageFilterOption.INFORMAL -> "غير رسمي" in sense.usageLabels || "مصري / عامي" in sense.usageLabels || "عامي" in sense.usageLabels
+        UsageFilterOption.SLANG -> "عامية" in sense.usageLabels || "مصري / عامي" in sense.usageLabels || "عامي" in sense.usageLabels
         UsageFilterOption.US -> "أمريكي" in sense.usageLabels || sense.spellingVariantLabel == "إملاء أمريكي"
         UsageFilterOption.UK -> "بريطاني" in sense.usageLabels || sense.spellingVariantLabel == "إملاء بريطاني"
     }

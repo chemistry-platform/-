@@ -47,11 +47,6 @@ class UserSettingsPreferences(context: Context) {
     )
     val showArabicTranslations: StateFlow<Boolean> = _showArabicTranslations.asStateFlow()
 
-    private val _showMachineTranslationLabel = MutableStateFlow(
-        false
-    )
-    val showMachineTranslationLabel: StateFlow<Boolean> = _showMachineTranslationLabel.asStateFlow()
-
     private val _literalTranslation = MutableStateFlow(
         prefs.getBoolean(KEY_LITERAL_TRANSLATION, false)
     )
@@ -66,6 +61,11 @@ class UserSettingsPreferences(context: Context) {
         prefs.getBoolean(KEY_HIGH_CONTRAST, false)
     )
     val highContrast: StateFlow<Boolean> = _highContrast.asStateFlow()
+
+    private val _autoDownloadPacksOnWifi = MutableStateFlow(
+        prefs.getBoolean(KEY_AUTO_DOWNLOAD_PACKS_WIFI, true)
+    )
+    val autoDownloadPacksOnWifi: StateFlow<Boolean> = _autoDownloadPacksOnWifi.asStateFlow()
 
     fun setAudioSpeed(speed: Float) {
         val valid = AudioSpeedOptions.sanitize(speed)
@@ -83,11 +83,6 @@ class UserSettingsPreferences(context: Context) {
         _showArabicTranslations.value = show
     }
 
-    fun setShowMachineTranslationLabel(show: Boolean) {
-        prefs.edit().putBoolean(KEY_SHOW_MACHINE_LABEL, show).apply()
-        _showMachineTranslationLabel.value = show
-    }
-
     fun setLiteralTranslation(literal: Boolean) {
         prefs.edit().putBoolean(KEY_LITERAL_TRANSLATION, literal).apply()
         _literalTranslation.value = literal
@@ -103,13 +98,18 @@ class UserSettingsPreferences(context: Context) {
         _highContrast.value = enabled
     }
 
+    fun setAutoDownloadPacksOnWifi(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_DOWNLOAD_PACKS_WIFI, enabled).apply()
+        _autoDownloadPacksOnWifi.value = enabled
+    }
+
     private companion object {
         const val KEY_AUDIO_SPEED = "audio_speed"
         const val KEY_SENTENCE_ACCENT = "sentence_accent"
         const val KEY_SHOW_ARABIC_TRANSLATIONS = "show_arabic_translations"
-        const val KEY_SHOW_MACHINE_LABEL = "show_machine_translation_label"
         const val KEY_LITERAL_TRANSLATION = "literal_translation"
         const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
+        const val KEY_AUTO_DOWNLOAD_PACKS_WIFI = "auto_download_packs_wifi"
     }
 }

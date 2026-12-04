@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +49,7 @@ import com.example.ui.components.AppIcons
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicSublineStyle
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSemanticColors
 
 @Composable
@@ -105,7 +105,7 @@ fun CrashReportScreen(
                         Text(
                             text = crashTrace,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 11.sp,
                                 lineHeight = 16.sp
                             ),

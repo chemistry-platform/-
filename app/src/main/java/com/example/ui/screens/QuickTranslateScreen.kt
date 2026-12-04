@@ -326,7 +326,6 @@ fun QuickTranslateScreen(
                             item(key = "instant_translation", contentType = "instant_translation") {
                                 InstantTranslationCard(
                                     result = instant,
-                                    showMachineLabel = false,
                                     audioManager = audioManager,
                                     playingKey = playingKey,
                                     onOpenFull = {

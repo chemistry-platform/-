@@ -199,6 +199,31 @@ data class InflectedFormHeader(
 
 @Immutable
 @Serializable
+data class ColloquialArabicVariant(
+    val dialect: String,
+    val arabic: String,
+    val arabicNormalized: String = "",
+    val glossEn: String = "",
+    val msaEquivalent: String = "",
+    val exampleAr: String = "",
+    val exampleEn: String = "",
+    val partOfSpeech: String = "",
+    val source: String = "curated_egyptian_seed"
+)
+
+@Immutable
+@Serializable
+data class InformalSlangItem(
+    val term: String,
+    val arabicMeaning: String = "",
+    val registerLabel: String = "informal",
+    val exampleEn: String = "",
+    val exampleAr: String = "",
+    val partOfSpeech: String = ""
+)
+
+@Immutable
+@Serializable
 data class WordEntry(
     val word: String,
     val displayWord: String = word,
@@ -238,6 +263,8 @@ data class WordEntry(
     val compoundAdjectives: List<String> = emptyList(),
     val compoundNouns: List<String> = emptyList(),
     val compoundVerbs: List<String> = emptyList(),
+    val colloquialArabic: List<ColloquialArabicVariant> = emptyList(),
+    val informalSlang: List<InformalSlangItem> = emptyList(),
     val hasWiktionaryAttribution: Boolean = false,
     val hasTatoebaAttribution: Boolean = false,
     val isFromOfflinePack: Boolean = false,

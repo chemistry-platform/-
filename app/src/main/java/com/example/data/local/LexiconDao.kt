@@ -47,7 +47,7 @@ interface LexiconDao {
         "SELECT * FROM word_index " +
             "WHERE normalizedWord LIKE '%' || :query || '%' " +
             "AND NOT (normalizedWord >= :prefix AND normalizedWord < :prefixEnd) " +
-            "ORDER BY frequencyRank ASC, LENGTH(word) ASC " +
+            "ORDER BY CASE WHEN normalizedWord LIKE '%' || :query THEN 0 ELSE 1 END, frequencyRank ASC, LENGTH(word) ASC " +
             "LIMIT :limit OFFSET :offset"
     )
     suspend fun searchIndexContains(
@@ -107,7 +107,7 @@ interface LexiconDao {
         "SELECT * FROM offline_pack_words " +
             "WHERE normalizedWord LIKE '%' || :query || '%' " +
             "AND NOT (normalizedWord >= :prefix AND normalizedWord < :prefixEnd) " +
-            "ORDER BY frequencyRank ASC, LENGTH(word) ASC " +
+            "ORDER BY CASE WHEN normalizedWord LIKE '%' || :query THEN 0 ELSE 1 END, frequencyRank ASC, LENGTH(word) ASC " +
             "LIMIT :limit OFFSET :offset"
     )
     suspend fun searchOfflinePackContains(
@@ -179,7 +179,7 @@ interface LexiconDao {
         "SELECT * FROM reverse_arabic_index " +
             "WHERE normalizedArabic LIKE '%' || :query || '%' " +
             "AND NOT (normalizedArabic >= :prefix AND normalizedArabic < :prefixEnd) " +
-            "ORDER BY frequencyRank ASC, LENGTH(normalizedArabic) ASC " +
+            "ORDER BY CASE WHEN normalizedArabic LIKE '%' || :query THEN 0 ELSE 1 END, frequencyRank ASC, LENGTH(normalizedArabic) ASC " +
             "LIMIT :limit OFFSET :offset"
     )
     suspend fun searchReverseArabicContains(
@@ -227,7 +227,7 @@ interface LexiconDao {
         "SELECT * FROM pack_idioms " +
             "WHERE normalizedPhrase LIKE '%' || :query || '%' " +
             "AND NOT (normalizedPhrase >= :prefix AND normalizedPhrase < :prefixEnd) " +
-            "ORDER BY frequencyRank ASC, LENGTH(phrase) ASC " +
+            "ORDER BY CASE WHEN normalizedPhrase LIKE '%' || :query THEN 0 ELSE 1 END, frequencyRank ASC, LENGTH(phrase) ASC " +
             "LIMIT :limit OFFSET :offset"
     )
     suspend fun searchPackIdiomsByContains(

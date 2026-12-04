@@ -35,6 +35,7 @@ MIN_IDIOMS_TARGET = 30_000
 
 KAIKKI_EN_URL = "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz"
 KAIKKI_AR_URL = "https://kaikki.org/dictionary/Arabic/kaikki.org-dictionary-Arabic.jsonl.gz"
+KAIKKI_ARZ_URL = "https://kaikki.org/dictionary/Egyptian%20Arabic/kaikki.org-dictionary-EgyptianArabic.jsonl.gz"
 FREQ_EN_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt"
 OMWN_ARB_URL = "https://raw.githubusercontent.com/omwn/omw-data/main/wns/arb/wn-data-arb.tab"
 TATOEBA_ENG_URL = "https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2"
@@ -76,6 +77,11 @@ GOLDEN_VERBS_30 = [
 ]
 
 ARCHAIC_RARE_TAGS = {"archaic", "obsolete", "dated", "rare", "dialectal", "slang", "vulgar", "historical"}
+KEPT_REGISTER_TAGS = {
+    "formal", "informal", "colloquial", "slang", "dialectal", "egyptian",
+    "levantine", "gulf", "us", "uk", "american", "british",
+    "literary", "archaic", "rare", "figurative", "idiomatic", "technical"
+}
 
 
 def extract_form_of_info(gloss: str, sense_obj: dict = None) -> tuple:
@@ -953,6 +959,68 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
                             existing["senses"].append(ps)
 
 
+def process_kaikki_egyptian_arabic(gz_path: str, freq_ranks: dict, words_map: dict, reverse_ar: dict):
+    """Ingest Wiktionary Egyptian Arabic (arz) entries without dropping colloquial/dialectal tags."""
+    if not os.path.exists(gz_path):
+        return
+    print("[kaikki-arz] Streaming Egyptian Arabic Wiktionary dump...")
+    added = 0
+    with gzip.open(gz_path, "rt", encoding="utf-8", errors="ignore") as f:
+        for raw_line in f:
+            try:
+                obj = json.loads(raw_line)
+            except Exception:
+                continue
+            voc_word = (obj.get("word") or "").strip()
+            if not voc_word or not has_arabic(voc_word) or len(voc_word) > 64:
+                continue
+            norm_ar = normalize_arabic_key(voc_word)
+            if not norm_ar:
+                continue
+            pos = (obj.get("pos") or "word").strip().lower()
+            entry_key = f"ar:{voc_word}"
+            for s in (obj.get("senses") or [])[:50]:
+                glosses = s.get("glosses") or s.get("raw_glosses") or []
+                if not glosses:
+                    continue
+                eng_gloss = clean_text(glosses[0], 180)
+                if not eng_gloss:
+                    continue
+                tags = ["colloquial", "egyptian"]
+                w_entry = words_map.setdefault(
+                    entry_key,
+                    {"word": voc_word, "lang": "ar", "rank": 220, "senses": []},
+                )
+                if len(w_entry["senses"]) < 500:
+                    w_entry["senses"].append({"pos": pos, "def": eng_gloss, "ar": voc_word, "tags": tags})
+                col_list = w_entry.setdefault("colloquialArabic", [])
+                if not any(c.get("arabic") == voc_word and c.get("glossEn") == eng_gloss for c in col_list):
+                    col_list.append({
+                        "dialect": "egyptian",
+                        "arabic": voc_word,
+                        "arabicNormalized": norm_ar,
+                        "glossEn": eng_gloss,
+                        "msaEquivalent": "",
+                        "exampleAr": "",
+                        "exampleEn": "",
+                        "partOfSpeech": pos,
+                        "source": "wiktionary_arz",
+                    })
+                bucket = reverse_ar.setdefault((norm_ar, voc_word), {})
+                for seg in re.split(r"[,;]", eng_gloss):
+                    cand = seg.strip().lower()
+                    if 2 <= len(cand) <= 36 and ASCII_WORD_RE.match(cand) and cand not in bucket and len(bucket) < 100:
+                        bucket[cand] = {
+                            "en": cand,
+                            "pos": pos,
+                            "def": f"[egyptian] {eng_gloss[:125]}",
+                            "rank": freq_ranks.get(cand.removeprefix("to "), 300),
+                            "src": "colloquial_egyptian",
+                        }
+                added += 1
+    print(f"[kaikki-arz] Finished: {added:,} Egyptian Arabic senses indexed")
+
+
 def enrich_with_wordnet_and_omwn(
     cache_dir: str,
     freq_ranks: dict,
@@ -1219,7 +1287,7 @@ def serialize_pack(words_list: list, idioms_list: list, reverse_list: list, out_
 
 
 def finalize_word_senses(words_map: dict):
-    """Enforce verb-first, everyday-first ordering and strip internal _tags keys before serialization."""
+    """Enforce verb-first, everyday-first ordering and preserve kept register/dialect tags cleanly."""
     for entry in words_map.values():
         senses = entry.get("senses") or []
         if not senses:
@@ -1227,7 +1295,14 @@ def finalize_word_senses(words_map: dict):
         has_verb = any((s.get("pos") or "").lower() == "verb" for s in senses)
         senses.sort(key=lambda s: sense_everyday_priority(s, has_verb))
         for s in senses:
-            s.pop("_tags", None)
+            raw_tags = s.pop("_tags", None) or s.get("tags") or []
+            kept = []
+            for t in raw_tags:
+                tl = str(t).strip().lower()
+                if tl in KEPT_REGISTER_TAGS and tl not in kept:
+                    kept.append(tl)
+            if kept:
+                s["tags"] = kept
 
 
 def evaluate_pack_quality_gates(words_map: dict, idioms_map: dict, reverse_list: list) -> dict:
@@ -1384,8 +1459,10 @@ def run_fixture_verification(out_report_path: str = None) -> dict:
         if os.path.exists(tmp_gz):
             os.remove(tmp_gz)
 
+    from colloquial_seed_data import apply_colloquial_seed_to_pack
     apply_curated_idioms(idioms_map)
     apply_curated_ambiguous_arabic(reverse_ar)
+    apply_colloquial_seed_to_pack(words_map, reverse_ar)
     finalize_word_senses(words_map)
 
     reverse_list = []
@@ -1403,6 +1480,8 @@ def run_fixture_verification(out_report_path: str = None) -> dict:
     assert idioms_map.get("eat away", {}).get("cat") == "PHRASAL_VERB"
     assert idioms_map.get("eat one's words", {}).get("cat") == "IDIOM"
     assert "eats away" not in idioms_map and "eats with" not in idioms_map
+    assert any(c.get("arabic") == "عَلَشَان" for c in words_map.get("because", {}).get("colloquialArabic", []))
+    assert any(s.get("term") == "wanna" for s in words_map.get("want", {}).get("informalSlang", []))
 
     if out_report_path:
         with open(out_report_path, "w", encoding="utf-8") as rf:
@@ -1439,6 +1518,10 @@ def main():
     if not os.path.exists(kaikki_ar_path):
         download_file(KAIKKI_AR_URL, kaikki_ar_path, "Kaikki Arabic Wiktionary")
 
+    kaikki_arz_path = os.path.join(args.cache_dir, "kaikki-arz.jsonl.gz")
+    if not os.path.exists(kaikki_arz_path):
+        download_file(KAIKKI_ARZ_URL, kaikki_arz_path, "Kaikki Egyptian Arabic Wiktionary")
+
     words_map = {}
     idioms_map = {}
     reverse_ar = defaultdict(dict)
@@ -1457,6 +1540,12 @@ def main():
         words_map=words_map,
         reverse_ar=reverse_ar,
     )
+    process_kaikki_egyptian_arabic(
+        gz_path=kaikki_arz_path,
+        freq_ranks=freq_ranks,
+        words_map=words_map,
+        reverse_ar=reverse_ar,
+    )
     enrich_with_wordnet_and_omwn(
         cache_dir=args.cache_dir,
         freq_ranks=freq_ranks,
@@ -1464,9 +1553,11 @@ def main():
         idioms_map=idioms_map,
         reverse_ar=reverse_ar,
     )
+    from colloquial_seed_data import apply_colloquial_seed_to_pack
     apply_curated_idioms(idioms_map)
     apply_common_names(words_map, reverse_ar)
     apply_curated_ambiguous_arabic(reverse_ar)
+    apply_colloquial_seed_to_pack(words_map, reverse_ar)
     finalize_word_senses(words_map)
 
     if len(idioms_map) < MIN_IDIOMS_TARGET:

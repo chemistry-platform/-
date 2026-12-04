@@ -132,6 +132,8 @@ fun sectionKindForTitle(title: String): SectionKind = when (title.trim().lowerca
     "collocations" -> SectionKind.COLLOCATIONS
     "homophones", "look-alike words", "sound-alike words" -> SectionKind.CONFUSABLES
     "word family", "related terms", "words in sentence" -> SectionKind.WORD_FAMILY
+    "colloquial arabic", "egyptian arabic" -> SectionKind.IDIOMS
+    "informal / slang" -> SectionKind.PHRASAL_VERBS
     else -> SectionKind.EXAMPLES
 }
 
@@ -849,7 +851,6 @@ fun ChipWrapRow(
 fun ArabicTranslatedText(
     text: String,
     isMachineTranslated: Boolean,
-    showMachineLabel: Boolean,
     style: androidx.compose.ui.text.TextStyle,
     color: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier
@@ -1307,7 +1308,6 @@ fun AudioSpeedSelector(
 @Composable
 fun InstantTranslationCard(
     result: InstantTranslationResult,
-    showMachineLabel: Boolean,
     audioManager: AudioPlayerManager,
     playingKey: String?,
     onOpenFull: () -> Unit,
@@ -1471,7 +1471,6 @@ fun InstantTranslationCard(
                     ArabicTranslatedText(
                         text = result.translation,
                         isMachineTranslated = result.isMachine,
-                        showMachineLabel = false,
                         style = ArabicHeadingStyle,
                         color = semantic.arabicText,
                         modifier = Modifier
@@ -1505,7 +1504,6 @@ fun InstantTranslationCard(
 @Composable
 fun PhraseFallbackBottomSheet(
     sheetData: PhraseSheetData,
-    showMachineLabel: Boolean,
     audioManager: AudioPlayerManager,
     playingKey: String?,
     onOpenSentenceLookup: (String) -> Unit,
@@ -1633,7 +1631,6 @@ fun PhraseFallbackBottomSheet(
                         ArabicTranslatedText(
                             text = meaning,
                             isMachineTranslated = sheetData.isArabicMachine,
-                            showMachineLabel = false,
                             style = ArabicBodyStyle.copy(fontWeight = FontWeight.SemiBold),
                             color = LocalSemanticColors.current.arabicText,
                             modifier = Modifier.fillMaxWidth()
@@ -1718,7 +1715,6 @@ fun PhraseFallbackBottomSheet(
                                 ArabicTranslatedText(
                                     text = sheetData.exampleArabic,
                                     isMachineTranslated = sheetData.exampleIsMachine,
-                                    showMachineLabel = false,
                                     style = ArabicBodyStyle,
                                     color = LocalSemanticColors.current.arabicText,
                                     modifier = Modifier.fillMaxWidth()

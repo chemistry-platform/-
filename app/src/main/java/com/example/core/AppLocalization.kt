@@ -54,6 +54,11 @@ object LocalizedLabels {
             "مسيء" -> "Offensive"
             "بذيء" -> "Vulgar"
             "عامية" -> "Slang"
+            "مصري / عامي" -> "Egyptian"
+            "مصري" -> "Egyptian"
+            "شامي" -> "Levantine"
+            "خليجي" -> "Gulf"
+            "عامي" -> "Colloquial"
             "أدبي" -> "Literary"
             else -> rawLabel
         }

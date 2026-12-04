@@ -59,6 +59,9 @@ sealed class AdminUsersOutcome {
 }
 
 interface AccountRemoteApi {
+    val isConfigured: Boolean
+        get() = true
+
     suspend fun registerUser(
         phoneE164: String,
         fullName: String,
@@ -112,6 +115,9 @@ class SupabaseAccountClient(
         .writeTimeout(10, TimeUnit.SECONDS)
         .callTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    override val isConfigured: Boolean
+        get() = supabaseUrlProvider().trim().isNotBlank() && supabaseAnonKeyProvider().trim().isNotBlank()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 

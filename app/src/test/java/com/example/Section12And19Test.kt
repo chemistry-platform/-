@@ -70,21 +70,21 @@ class Section12And19Test {
         assertEquals(1.0f, prefs.audioSpeed.value, 0.001f)
         assertEquals(Accent.US, prefs.sentenceAccent.value)
         assertTrue(prefs.showArabicTranslations.value)
-        assertFalse(prefs.showMachineTranslationLabel.value)
         assertFalse(prefs.literalTranslation.value)
+        assertTrue(prefs.autoDownloadPacksOnWifi.value)
 
         prefs.setAudioSpeed(1.75f)
         prefs.setSentenceAccent(Accent.UK)
         prefs.setShowArabicTranslations(false)
-        prefs.setShowMachineTranslationLabel(false)
         prefs.setLiteralTranslation(true)
+        prefs.setAutoDownloadPacksOnWifi(false)
 
         val reloaded = UserSettingsPreferences(context)
         assertEquals(1.75f, reloaded.audioSpeed.value, 0.001f)
         assertEquals(Accent.UK, reloaded.sentenceAccent.value)
         assertFalse(reloaded.showArabicTranslations.value)
-        assertFalse(reloaded.showMachineTranslationLabel.value)
         assertTrue(reloaded.literalTranslation.value)
+        assertFalse(reloaded.autoDownloadPacksOnWifi.value)
     }
 
     @Test

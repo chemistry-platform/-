@@ -43,6 +43,9 @@ class AccountViewModel(
 
     val forcedSignOutMessage: StateFlow<BilingualMessage?> = accountRepository.forcedSignOutMessage
 
+    val isServiceConfigured: Boolean
+        get() = accountRepository.isServiceConfigured
+
     private var appliedInitialPrefill = false
 
     init {

@@ -21,7 +21,7 @@ android {
     versionName = System.getenv("VERSION_NAME") ?: "$appMajorVersion.0.0"
     buildConfigField("int", "APP_MAJOR_VERSION", appMajorVersion.toString())
 
-    val githubRepo = System.getenv("GITHUB_REPO") ?: "unknown/unknown"
+    val githubRepo = System.getenv("GITHUB_REPO")?.takeIf { it.isNotBlank() } ?: "chemistry-platform/-"
     buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
 
     fun readConfigValue(key: String): String {
@@ -144,6 +144,7 @@ dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
+  implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.converter.moshi)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)

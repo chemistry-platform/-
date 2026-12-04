@@ -199,6 +199,36 @@ fun AccountScreen(
                 }
             }
 
+            if (!viewModel.isServiceConfigured) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("account_unconfigured_banner"),
+                    color = colors.errorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.error)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "The account service is not configured in this build",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.onErrorContainer
+                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = "خدمة الحسابات غير مُعدّة في هذا الإصدار",
+                                style = ArabicBodyStyle,
+                                color = semantic.arabicText,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
             if (forcedSignOutMessage != null) {
                 Surface(
                     modifier = Modifier

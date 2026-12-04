@@ -721,7 +721,6 @@ fun SentenceLookupScreen(
                                                     ArabicTranslatedText(
                                                         text = vocalizedMt,
                                                         isMachineTranslated = true,
-                                                        showMachineLabel = false,
                                                         style = ArabicHeadingStyle,
                                                         color = semantic.arabicText,
                                                         modifier = Modifier
@@ -933,7 +932,6 @@ fun SentenceLookupScreen(
                                                     ArabicTranslatedText(
                                                         text = idiom.arabicMeaning,
                                                         isMachineTranslated = idiom.isArabicMachine,
-                                                        showMachineLabel = false,
                                                         style = ArabicBodyStyle.copy(fontWeight = FontWeight.SemiBold),
                                                         color = semantic.arabicText,
                                                         modifier = Modifier.fillMaxWidth()
@@ -962,7 +960,6 @@ fun SentenceLookupScreen(
                                                     ArabicTranslatedText(
                                                         text = idiom.arabicMeaning,
                                                         isMachineTranslated = idiom.isArabicMachine,
-                                                        showMachineLabel = false,
                                                         style = ArabicBodyStyle,
                                                         color = semantic.arabicText,
                                                         modifier = Modifier.fillMaxWidth()
@@ -1262,7 +1259,6 @@ fun SentenceLookupScreen(
                                                 ArabicTranslatedText(
                                                     text = pair.arabic,
                                                     isMachineTranslated = false,
-                                                    showMachineLabel = false,
                                                     style = ArabicBodyStyle,
                                                     color = semantic.arabicText,
                                                     modifier = Modifier.fillMaxWidth()
@@ -1302,7 +1298,6 @@ fun SentenceLookupScreen(
     phraseSheet?.let { sheetData ->
         PhraseFallbackBottomSheet(
             sheetData = sheetData,
-            showMachineLabel = false,
             audioManager = audioManager,
             playingKey = playingKey,
             onOpenSentenceLookup = { phrase -> viewModel.lookupSentence(phrase) },

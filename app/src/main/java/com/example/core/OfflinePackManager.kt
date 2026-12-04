@@ -654,6 +654,9 @@ class OfflinePackManager(
                 "collocations", "phrases", "idioms", "family", "confusables", "synonyms", "antonyms" -> {
                     root.put(name, readStringArray(reader))
                 }
+                "colloquialArabic", "informalSlang" -> {
+                    root.put(name, readObjectArray(reader))
+                }
                 "forms" -> {
                     root.put("forms", readFormsArray(reader))
                 }
@@ -946,11 +949,42 @@ class OfflinePackManager(
                     "examples" -> obj.put("examples", readStringArray(reader))
                     "synonyms" -> obj.put("synonyms", readStringArray(reader))
                     "antonyms" -> obj.put("antonyms", readStringArray(reader))
+                    "tags" -> obj.put("tags", readStringArray(reader))
                     else -> reader.skipValue()
                 }
             }
             reader.endObject()
             array.put(obj)
+        }
+        reader.endArray()
+        return array
+    }
+
+    private fun readObjectArray(reader: JsonReader): JSONArray {
+        val array = JSONArray()
+        if (reader.peek() == JsonToken.NULL) {
+            reader.nextNull()
+            return array
+        }
+        reader.beginArray()
+        while (reader.hasNext()) {
+            if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                reader.beginObject()
+                val obj = JSONObject()
+                while (reader.hasNext()) {
+                    val key = reader.nextName()
+                    when (reader.peek()) {
+                        JsonToken.STRING, JsonToken.NUMBER, JsonToken.BOOLEAN -> {
+                            readStringOrNull(reader)?.let { obj.put(key, it) }
+                        }
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endObject()
+                array.put(obj)
+            } else {
+                reader.skipValue()
+            }
         }
         reader.endArray()
         return array

@@ -117,7 +117,6 @@ class SentenceLookupViewModel(
         )
 
     val showArabicTranslations: StateFlow<Boolean> = settingsPreferences.showArabicTranslations
-    val showMachineTranslationLabel: StateFlow<Boolean> = settingsPreferences.showMachineTranslationLabel
     val audioSpeed: StateFlow<Float> = settingsPreferences.audioSpeed
     val literalTranslation: StateFlow<Boolean> = settingsPreferences.literalTranslation
 

@@ -47,6 +47,7 @@ enum class UsageFilterOption(val labelAr: String, val labelEn: String) {
     ALL("الكل", "All"),
     FORMAL("رسمي", "Formal"),
     INFORMAL("غير رسمي", "Informal"),
+    SLANG("عامية", "Slang"),
     US("أمريكي", "US"),
     UK("بريطاني", "UK");
 
@@ -160,7 +161,6 @@ class WordDetailViewModel(
         )
 
     val showArabicTranslations: StateFlow<Boolean> = settingsPreferences.showArabicTranslations
-    val showMachineTranslationLabel: StateFlow<Boolean> = settingsPreferences.showMachineTranslationLabel
     val audioSpeed: StateFlow<Float> = settingsPreferences.audioSpeed
 
     private val _isDownloadingPack = MutableStateFlow(false)

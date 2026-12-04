@@ -169,6 +169,10 @@ class AppContainer(context: Context) {
         )
     }
 
+    val colloquialStore: com.example.core.EgyptianColloquialStore by lazy {
+        com.example.core.EgyptianColloquialStore(appContext)
+    }
+
     val repository: LexiconRepository by lazy {
         LexiconRepository(
             dao = database.lexiconDao(),
@@ -180,7 +184,8 @@ class AppContainer(context: Context) {
             translationManager = translationManager,
             audioPlayerManager = audioPlayerManager,
             networkMonitor = networkMonitor,
-            myMemoryApi = myMemoryApi
+            myMemoryApi = myMemoryApi,
+            colloquialStore = colloquialStore
         )
     }
 

@@ -75,7 +75,6 @@ class MoreViewModel(
     val audioSpeed: StateFlow<Float> = settingsPreferences.audioSpeed
     val sentenceAccent: StateFlow<Accent> = settingsPreferences.sentenceAccent
     val showArabicTranslations: StateFlow<Boolean> = settingsPreferences.showArabicTranslations
-    val showMachineTranslationLabel: StateFlow<Boolean> = settingsPreferences.showMachineTranslationLabel
     val literalTranslation: StateFlow<Boolean> = settingsPreferences.literalTranslation
 
     val accountSession: StateFlow<AccountSession?> = accountRepository.session
@@ -111,10 +110,6 @@ class MoreViewModel(
 
     fun setShowArabicTranslations(show: Boolean) {
         settingsPreferences.setShowArabicTranslations(show)
-    }
-
-    fun setShowMachineTranslationLabel(show: Boolean) {
-        settingsPreferences.setShowMachineTranslationLabel(show)
     }
 
     fun setLiteralTranslation(literal: Boolean) {

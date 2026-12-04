@@ -244,11 +244,14 @@ object ArabicTextUtils {
         }
     }
 
-    private fun mapTokenToArabicLabel(token: String): String? {
+    internal fun mapTokenToArabicLabel(token: String): String? {
         return when (token.lowercase(Locale.US).trim()) {
             "formal" -> "رسمي"
             "informal", "colloquial" -> "غير رسمي"
             "slang" -> "عامية"
+            "dialectal", "egyptian" -> "مصري / عامي"
+            "levantine" -> "شامي"
+            "gulf" -> "خليجي"
             "literary", "poetic" -> "أدبي"
             "archaic", "dated", "obsolete" -> "قديم"
             "rare" -> "نادر"

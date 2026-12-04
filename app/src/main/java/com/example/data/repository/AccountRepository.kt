@@ -75,6 +75,9 @@ class AccountRepository(
     private val runningMajorVersion: Int =
         SemVer.majorOf(appVersion, BuildConfig.APP_MAJOR_VERSION)
 
+    val isServiceConfigured: Boolean
+        get() = remoteApi.isConfigured
+
     private val _session = MutableStateFlow<AccountSession?>(null)
     val session: StateFlow<AccountSession?> = _session.asStateFlow()
 
