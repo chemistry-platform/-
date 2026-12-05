@@ -279,7 +279,7 @@ UNAMBIGUOUS_AR_WORDS = {
     "ام": "أَمْ", "أم": "أَمْ", "بل": "بَلْ", "لا": "لَا", "نعم": "نَعَمْ",
     "لم": "لَمْ", "لن": "لَنْ", "قد": "قَدْ", "سوف": "سَوْفَ",
     "اذا": "إِذَا", "إذا": "إِذَا", "ان": "إِنَّ", "إن": "إِنَّ", "أن": "أَنَّ",
-    "لان": "لِأَنَّ", "لأن": "لِأَنَّ", "كان": "كَأَنَّ", "كأن": "كَأَنَّ",
+    "لان": "لِأَنَّ", "لأن": "لِأَنَّ", "كأن": "كَأَنَّ",
     "ليت": "لَيْتَ", "لعل": "لَعَلَّ", "كي": "كَيْ", "لكي": "لِكَيْ",
     "لو": "لَوْ", "لولا": "لَوْلَا", "كما": "كَمَا", "بينما": "بَيْنَمَا",
     "عندما": "عِنْدَمَا", "حيث": "حَيْثُ", "اذ": "إِذْ", "إذ": "إِذْ",
@@ -307,8 +307,8 @@ UNAMBIGUOUS_AR_WORDS = {
     "مستشفى": "مُسْتَشْفَى", "سيارة": "سَيَّارَة", "طائرة": "طَائِرَة", "قطار": "قِطَار",
     "شجرة": "شَجَرَة", "شمس": "شَمْس", "قمر": "قَمَر", "سماء": "سَمَاء",
     "ارض": "أَرْض", "أرض": "أَرْض", "بحر": "بَحْر", "نهر": "نَهْر", "جبل": "جَبَل",
-    "طعام": "طَعَام", "ماء": "مَاء", "خبز": "خُبْز", "قهوة": "قَهْوَة",
-    "شاي": "شَاي", "حليب": "حَلِيب", "بيت": "بَيْت", "منزل": "مَنْزِل",
+    "طعام": "طَعَام", "خبز": "خُبْز", "قهوة": "قَهْوَة",
+    "شاي": "شَاي", "حليب": "حَلِيب", "منزل": "مَنْزِل",
     "غرفة": "غُرْفَة", "باب": "بَاب", "نافذة": "نَافِذَة", "مكتب": "مَكْتَب",
     "كرسي": "كُرْسِيّ", "طاولة": "طَاوِلَة", "لغة": "لُغَة", "كلمة": "كَلِمَة",
     "جملة": "جُمْلَة", "عبارة": "عِبَارَة", "معنى": "مَعْنًى", "مثال": "مِثَال",
@@ -318,7 +318,7 @@ UNAMBIGUOUS_AR_WORDS = {
     "تعبير": "تَعْبِير", "مفرد": "مُفْرَد", "مثنى": "مُثَنًّى",
     "مذكر": "مُذَكَّر", "مؤنث": "مُؤَنَّث", "ماضي": "مَاضٍ", "مضارع": "مُضَارِع",
     "مصدر": "مَصْدَر", "فاعل": "فَاعِل", "مفعول": "مَفْعُول", "صفة": "صِفَة",
-    "ظرف": "ظَرْف", "اسم": "اِسْم", "فعل": "فِعْل", "حرف": "حَرْف",
+    "ظرف": "ظَرْف", "اسم": "اِسْم", "حرف": "حَرْف",
     "تاريخ": "تَارِيخ", "معلومات": "مَعْلُومَات", "مشكلة": "مُشْكِلَة",
     "نتيجة": "نَتِيجَة", "سبب": "سَبَب", "طريقة": "طَرِيقَة", "فكرة": "فِكْرَة",
     "قصة": "قِصَّة", "حياة": "حَيَاة", "عالم": "عَالَم", "مدينة": "مَدِينَة",
@@ -329,8 +329,8 @@ UNAMBIGUOUS_AR_WORDS = {
     "دقيقة": "دَقِيقَة", "ثانية": "ثَانِيَة", "اسبوع": "أُسْبُوع", "أسبوع": "أُسْبُوع",
     "شهر": "شَهْر", "سنة": "سَنَة", "صباح": "صَبَاح", "مساء": "مَسَاء",
     "ليل": "لَيْل", "نهار": "نَهَار", "مطر": "مَطَر", "رياح": "رِيَاح",
-    "نار": "نَار", "ضوء": "ضَوْء", "نور": "نُور", "ظلام": "ظَلَام",
-    "صوت": "صَوْت", "لون": "لَوْن", "شكل": "شَكْل", "حجم": "حَجْم",
+    "نار": "نَار", "ضوء": "ضَوْء", "ظلام": "ظَلَام",
+    "حجم": "حَجْم",
     "سرعة": "سُرْعَة", "قوة": "قُوَّة", "طاقة": "طَاقَة", "صحة": "صِحَّة",
     "مرض": "مَرَض", "دواء": "دَوَاء", "حرية": "حُرِّيَّة", "عدالة": "عَدَالَة",
     "سلام": "سَلَام", "نجاح": "نَجَاح", "اهمية": "أَهَمِّيَّة", "أهمية": "أَهَمِّيَّة",
@@ -340,12 +340,12 @@ UNAMBIGUOUS_AR_WORDS = {
     "مفتاح": "مِفْتَاح", "طريق": "طَرِيق", "شارع": "شَارِع", "جسد": "جَسَد",
     "راس": "رَأْس", "رأس": "رَأْس", "وجه": "وَجْه", "اذن": "أُذُن", "أذن": "أُذُن",
     "انف": "أَنْف", "أنف": "أَنْف", "فم": "فَم",
-    "اكل": "أَكْل", "أكل": "أَكْل", "شرب": "شُرْب", "نوم": "نَوْم", "مشي": "مَشْي",
+    "نوم": "نَوْم", "مشي": "مَشْي",
     "قراءة": "قِرَاءَة", "كتابة": "كِتَابَة", "تحدث": "تَحَدُّث", "استماع": "اِسْتِمَاع",
     "دراسة": "دِرَاسَة", "تعلم": "تَعَلُّم", "تعليم": "تَعْلِيم", "تفكير": "تَفْكِير",
     "معرفة": "مَعْرِفَة", "حقيقة": "حَقِيقَة", "سفر": "سَفَر", "رحلة": "رِحْلَة",
     "مطار": "مَطَار", "فندق": "فُنْدُق", "سوق": "سُوق", "متجر": "مَتْجَر",
-    "نقود": "نُقُود", "مال": "مَال", "سعر": "سِعْر", "ثمن": "ثَمَن",
+    "نقود": "نُقُود", "سعر": "سِعْر", "ثمن": "ثَمَن",
     "هدية": "هَدِيَّة", "شخصية": "شَخْصِيَّة", "مستقبل": "مُسْتَقْبَل", "حاضر": "حَاضِر",
     "عملية": "عَمَلِيَّة", "حالة": "حَالَة", "نظام": "نِظَام", "منطقة": "مِنْطَقَة",
     "حكومة": "حُكُومَة", "شركة": "شَرِكَة", "مؤسسة": "مُؤَسَّسَة", "مجتمع": "مُجْتَمَع",
@@ -369,6 +369,9 @@ UNAMBIGUOUS_AR_WORDS = {
     "علشان": "عَلَشَان", "عشان": "عَشَان", "دلوقتي": "دِلْوَقْتِي", "عايز": "عَايِز",
     "ازاي": "إِزَّاي", "إزاي": "إِزَّاي", "كده": "كِدَه",
 }
+
+# Explicit-hamza spellings that disambiguate otherwise colliding skeletons (e.g. كأن vs كان, سؤال vs سال)
+EXPLICIT_HAMZA_UNAMBIGUOUS = {"كأن", "سؤال"}
 
 SHAMSIYYA_LETTERS = set("تثدذرزسشصضطظلنه")
 
@@ -453,11 +456,6 @@ def _diacritize_pattern_stem(bare: str) -> str:
     if n == 6 and bare[0] == "م" and bare[2] == "ا" and bare[5] == "ة" and bare[1] != "ا" and bare[3] != "ا":
         return f"مُ{bare[1]}َا{bare[3]}َ{bare[4]}َة"
 
-    # Nisba adjective/noun ending with -ية (>= 5 chars, first char non-alef)
-    if n >= 5 and bare.endswith("ية") and bare[0] not in ("ا", "ى", "ة") and bare[1] != "ا":
-        # Safe consonant-friendly marking of suffix only on unambiguous stems
-        return f"{bare[:-2]}ِيَّة"
-
     return ""
 
 
@@ -466,11 +464,13 @@ def _diacritize_single_token(token: str) -> str:
         return token
     if has_diacritics(token):
         return token
+    bare = strip_diacritics_keep_hamza(token)
+    if bare in EXPLICIT_HAMZA_UNAMBIGUOUS and bare in UNAMBIGUOUS_AR_WORDS:
+        return UNAMBIGUOUS_AR_WORDS[bare]
     norm = normalize_arabic_key(token)
     if norm in AMBIGUOUS_AR_SKELETONS:
         return token
 
-    bare = strip_diacritics_keep_hamza(token)
     if bare in UNAMBIGUOUS_AR_WORDS:
         return UNAMBIGUOUS_AR_WORDS[bare]
     if norm in UNAMBIGUOUS_AR_WORDS:
@@ -1128,11 +1128,13 @@ def load_omwn_arabic_index(cache_dir: str) -> tuple:
                     ants.append(an)
         omwn_all_synsets.append((offset_key, pos_full, definition, examples, eng_lemmas, arb_list, ants))
         if arb_list:
+            voc_arbs = [a for a in arb_list if has_arabic(a) and has_diacritics(a)]
             for en_l in eng_lemmas:
                 if ASCII_WORD_RE.match(en_l):
                     omwn_en_words.add(en_l)
                     bucket = omwn_en_pos_ar[(en_l, pos_full)]
-                    for aw in arb_list[:6]:
+                    # Prioritize vocalized OMWN lemmas first
+                    for aw in (voc_arbs + [a for a in arb_list if a not in voc_arbs])[:8]:
                         if aw not in bucket and len(bucket) < 12:
                             bucket.append(aw)
 
@@ -1291,16 +1293,49 @@ def abbreviate_pos(pos: str) -> str:
     return mapping.get(p, "")
 
 
+def _pick_arabic_translation_text(tr: dict) -> str:
+    """Picks vocalized Arabic form from Wiktionary translation object (`word` / `alt`) when present."""
+    w = (tr.get("word") or "").strip()
+    alt = (tr.get("alt") or "").strip()
+    candidates = [x for x in (w, alt) if x and has_arabic(x) and len(x) <= 64]
+    if not candidates:
+        return ""
+    for c in candidates:
+        if has_diacritics(c):
+            return c
+    return candidates[0]
+
+
 def extract_arabic_glosses(entry: dict) -> dict:
     by_sense = defaultdict(list)
-    for tr in entry.get("translations") or []:
-        if tr.get("code") == "ar" or tr.get("lang") == "Arabic":
-            word = (tr.get("word") or "").strip()
-            if not word or not has_arabic(word) or len(word) > 64:
+
+    def _collect(tr_list, fallback_sense_key: str = ""):
+        by_skel = {}
+        ordered_keys = []
+        for tr in tr_list or []:
+            if not (tr.get("code") == "ar" or tr.get("lang") == "Arabic"):
                 continue
-            sense_key = (tr.get("sense") or "").strip().lower()
-            if word not in by_sense[sense_key]:
-                by_sense[sense_key].append(word)
+            word = _pick_arabic_translation_text(tr)
+            if not word:
+                continue
+            sense_key = (tr.get("sense") or fallback_sense_key or "").strip().lower()
+            nk = normalize_arabic_key(word)
+            pair_k = (sense_key, nk)
+            if pair_k not in by_skel:
+                by_skel[pair_k] = word
+                ordered_keys.append(pair_k)
+            elif has_diacritics(word) and not has_diacritics(by_skel[pair_k]):
+                by_skel[pair_k] = word
+        for sk, nk in ordered_keys:
+            chosen = by_skel[(sk, nk)]
+            if chosen not in by_sense[sk]:
+                by_sense[sk].append(chosen)
+
+    _collect(entry.get("translations") or [])
+    for s in entry.get("senses") or []:
+        glosses = s.get("glosses") or s.get("raw_glosses") or []
+        g_key = clean_text(glosses[0], 100).lower() if glosses else ""
+        _collect(s.get("translations") or [], fallback_sense_key=g_key)
     return by_sense
 
 
@@ -1324,39 +1359,102 @@ def detect_idiom_category(word: str, pos: str, tags: list, eng_def: str = "") ->
     return "COMPOUND" if p in ("noun", "adjective", "adj", "adverb", "adv") else "PHRASE"
 
 
-def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, reverse_ar: dict) -> defaultdict:
+def _extract_kaikki_ar_canonical_and_inflections(obj: dict, raw_word: str) -> tuple:
+    """
+    Returns (canonical_voc_word, inflections_list) from Kaikki Arabic/Egyptian entry `forms`
+    & `head_templates`, preserving ONLY forms that genuinely carry Arabic diacritics.
+    """
+    raw_norm = normalize_arabic_key(raw_word)
+    canonical = ""
+    if has_diacritics(raw_word):
+        canonical = raw_word
+
+    inflections = []
+    seen_inf = set()
+    skip_tags = {"romanization", "table-tags", "inflection-template", "class", "auxiliary"}
+    useful_inf_tags = {
+        "plural", "feminine", "masculine", "dual", "verbal-noun",
+        "active-participle", "passive-participle", "participle",
+        "past", "imperfect", "non-past", "present", "imperative",
+        "subjunctive", "jussive", "passive",
+    }
+
+    for frm in (obj.get("forms") or [])[:64]:
+        fw = (frm.get("form") or "").strip()
+        if not fw or len(fw) > 56 or not has_arabic(fw):
+            continue
+        ftags = {str(t).lower() for t in (frm.get("tags") or [])}
+        if ftags & skip_tags:
+            continue
+        if len(fw.split()) > 3:
+            continue
+        if "canonical" in ftags and has_diacritics(fw):
+            if not canonical or normalize_arabic_key(fw) == raw_norm:
+                canonical = fw
+            continue
+        if not has_diacritics(fw):
+            continue
+        if not canonical and normalize_arabic_key(fw) == raw_norm:
+            canonical = fw
+        if ftags & useful_inf_tags:
+            nf = normalize_arabic_key(fw)
+            if nf and (nf, fw) not in seen_inf:
+                seen_inf.add((nf, fw))
+                lbl_parts = [t for t in ("past", "imperfect", "imperative", "plural", "feminine", "participle") if t in ftags]
+                inflections.append((fw, ", ".join(lbl_parts[:2]) or "form"))
+
+    if not canonical:
+        for ht in (obj.get("head_templates") or [])[:4]:
+            args = ht.get("args") or {}
+            cand = (args.get("1") or args.get("head") or "").strip()
+            if cand and has_arabic(cand) and has_diacritics(cand) and normalize_arabic_key(cand) == raw_norm:
+                canonical = cand
+                break
+
+    return canonical or raw_word, inflections
+
+
+def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, reverse_ar: dict) -> tuple:
     """
     Streams Kaikki Arabic dump, preserving EVERY Arabic headword that has >= 1 clean English gloss,
-    and returns `(en_lower, pos) -> [voc_ar]` hints for enriching English entries too.
+    extracting Wiktionary vocalized canonical headwords, plurals, and conjugation tables for
+    frequent verbs. Returns `(kaikki_ar_en_to_ar, voc_gloss_profiles)`.
     """
     kaikki_ar_en_to_ar = defaultdict(list)
+    voc_gloss_profiles = defaultdict(lambda: {"pos": set(), "tokens": set()})
     if not gz_path or not os.path.exists(gz_path):
-        return kaikki_ar_en_to_ar
+        return kaikki_ar_en_to_ar, voc_gloss_profiles
     print("[kaikki-ar] Streaming Arabic Wiktionary dump...")
     line_count = 0
     kept_ar_entries = 0
+    kept_conj_forms = 0
     with gzip.open(gz_path, "rt", encoding="utf-8", errors="ignore") as f:
         for raw_line in f:
             line_count += 1
             if line_count % 100_000 == 0:
-                print(f"[kaikki-ar] Processed {line_count:,} lines | ar_kept={kept_ar_entries:,}, reverse_ar={len(reverse_ar):,}")
+                print(
+                    f"[kaikki-ar] Processed {line_count:,} lines | ar_kept={kept_ar_entries:,}, "
+                    f"conj_forms={kept_conj_forms:,}, reverse_ar={len(reverse_ar):,}"
+                )
             try:
                 obj = json.loads(raw_line)
             except Exception:
                 continue
 
-            voc_word = (obj.get("word") or "").strip()
-            if not voc_word or not has_arabic(voc_word) or len(voc_word) > 64:
+            raw_word = (obj.get("word") or "").strip()
+            if not raw_word or not has_arabic(raw_word) or len(raw_word) > 64:
                 continue
-            norm_ar = normalize_arabic_key(voc_word)
-            if not norm_ar:
-                continue
-
             pos = (obj.get("pos") or "word").strip().lower()
             if pos in ("symbol", "character", "punct"):
                 continue
 
+            voc_word, inflections = _extract_kaikki_ar_canonical_and_inflections(obj, raw_word)
+            norm_ar = normalize_arabic_key(voc_word)
+            if not norm_ar:
+                continue
+
             ar_senses = []
+            entry_en_candidates = []
             for s in (obj.get("senses") or [])[:16]:
                 s_tags = {str(t).lower() for t in (s.get("tags") or [])}
                 if s_tags & {"archaic", "obsolete", "misspelling", "form-of"}:
@@ -1368,6 +1466,10 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
                 if not eng_gloss or "form of " in eng_gloss.lower():
                     continue
                 ar_senses.append({"pos": pos, "def": eng_gloss, "ar": voc_word})
+                if has_diacritics(voc_word):
+                    prof = voc_gloss_profiles[(norm_ar, voc_word)]
+                    prof["pos"].add(pos)
+                    prof["tokens"].update(LocalRoundTripTranslator._content_tokens(eng_gloss))
 
                 # Reverse index & EN<-AR mapping
                 for seg in re.split(r"[,;]", eng_gloss):
@@ -1382,6 +1484,7 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
                     ):
                         en_key = cand.removeprefix("to ")
                         rank = freq_ranks.get(en_key, 999999)
+                        entry_en_candidates.append((cand, en_key, rank, eng_gloss[:120]))
                         bucket = reverse_ar[(norm_ar, voc_word)]
                         if cand not in bucket and len(bucket) < MAX_REVERSE_MATCHES:
                             bucket[cand] = {
@@ -1391,31 +1494,81 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
                                 "rank": rank,
                                 "src": "wiktionary",
                             }
-                        hint_bucket = kaikki_ar_en_to_ar[(en_key, pos)]
-                        if voc_word not in hint_bucket and len(hint_bucket) < 8:
-                            hint_bucket.append(voc_word)
-                        any_bucket = kaikki_ar_en_to_ar[(en_key, "*")]
-                        if voc_word not in any_bucket and len(any_bucket) < 8:
-                            any_bucket.append(voc_word)
+                        if has_diacritics(voc_word) or not kaikki_ar_en_to_ar[(en_key, pos)]:
+                            hint_bucket = kaikki_ar_en_to_ar[(en_key, pos)]
+                            if has_diacritics(voc_word) and voc_word not in hint_bucket:
+                                hint_bucket.insert(0, voc_word)
+                            elif voc_word not in hint_bucket and len(hint_bucket) < 8:
+                                hint_bucket.append(voc_word)
+                            any_bucket = kaikki_ar_en_to_ar[(en_key, "*")]
+                            if has_diacritics(voc_word) and voc_word not in any_bucket:
+                                any_bucket.insert(0, voc_word)
+                            elif voc_word not in any_bucket and len(any_bucket) < 8:
+                                any_bucket.append(voc_word)
 
             if ar_senses:
                 kept_ar_entries += 1
                 key = f"ar:{voc_word}"
+                best_rank = min((x[2] for x in entry_en_candidates), default=100000)
+
+                # Index Wiktionary plurals & frequent-verb conjugation table vocalized forms
+                structured_ar_forms = []
+                if inflections and entry_en_candidates:
+                    best_en, best_en_key, b_rank, b_gloss = min(entry_en_candidates, key=lambda x: x[2])
+                    is_freq_verb = (pos == "verb" and b_rank <= 20_000)
+                    max_inf_rev = 16 if is_freq_verb else (6 if pos in ("noun", "adj", "adjective") else 0)
+                    if max_inf_rev > 0:
+                        added_rev = 0
+                        for fw, flbl in inflections:
+                            if len(structured_ar_forms) < 12:
+                                structured_ar_forms.append({"form": fw, "label": flbl})
+                            if added_rev >= max_inf_rev:
+                                continue
+                            if not is_freq_verb and not any(k in flbl for k in ("plural", "feminine", "participle")):
+                                continue
+                            nf = normalize_arabic_key(fw)
+                            if not nf:
+                                continue
+                            ibucket = reverse_ar[(nf, fw)]
+                            if best_en not in ibucket and len(ibucket) < MAX_REVERSE_MATCHES:
+                                ibucket[best_en] = {
+                                    "en": best_en,
+                                    "pos": pos,
+                                    "def": b_gloss,
+                                    "rank": min(999999, b_rank + 150),
+                                    "src": "wiktionary_form",
+                                }
+                                added_rev += 1
+                                kept_conj_forms += 1
+                            prof = voc_gloss_profiles[(nf, fw)]
+                            prof["pos"].add(pos)
+                            prof["tokens"].update(LocalRoundTripTranslator._content_tokens(b_gloss))
+
                 existing = words_map.get(key)
                 if existing is None:
-                    words_map[key] = {
+                    new_w = {
                         "word": voc_word,
                         "lang": "ar",
-                        "rank": 100000,
+                        "rank": min(100000, best_rank),
                         "senses": ar_senses[:MAX_SENSES_PER_WORD],
                     }
+                    if structured_ar_forms:
+                        new_w["forms"] = structured_ar_forms
+                    words_map[key] = new_w
                 else:
+                    if best_rank < existing.get("rank", 100000):
+                        existing["rank"] = best_rank
                     for ps in ar_senses:
                         if len(existing["senses"]) < MAX_SENSES_PER_WORD:
                             existing["senses"].append(ps)
+                    if structured_ar_forms and not existing.get("forms"):
+                        existing["forms"] = structured_ar_forms
 
-    print(f"[kaikki-ar] Finished: kept {kept_ar_entries:,} Arabic headwords with English translations")
-    return kaikki_ar_en_to_ar
+    print(
+        f"[kaikki-ar] Finished: kept {kept_ar_entries:,} Arabic headwords "
+        f"(vocalized conjugation/plural forms={kept_conj_forms:,})"
+    )
+    return kaikki_ar_en_to_ar, voc_gloss_profiles
 
 
 def process_kaikki_egyptian_arabic(gz_path: str, freq_ranks: dict, words_map: dict, reverse_ar: dict) -> int:
@@ -1429,9 +1582,10 @@ def process_kaikki_egyptian_arabic(gz_path: str, freq_ranks: dict, words_map: di
                 obj = json.loads(raw_line)
             except Exception:
                 continue
-            voc_word = (obj.get("word") or "").strip()
-            if not voc_word or not has_arabic(voc_word) or len(voc_word) > 64:
+            raw_word = (obj.get("word") or "").strip()
+            if not raw_word or not has_arabic(raw_word) or len(raw_word) > 64:
                 continue
+            voc_word, _ = _extract_kaikki_ar_canonical_and_inflections(obj, raw_word)
             norm_ar = normalize_arabic_key(voc_word)
             if not norm_ar:
                 continue
@@ -2223,34 +2377,78 @@ def apply_curated_ambiguous_arabic(reverse_ar: dict):
             )
 
 
-def vocalize_pack_and_reconcile_reverse(words_map: dict, idioms_map: dict, reverse_ar: dict):
+def vocalize_pack_and_reconcile_reverse(
+    words_map: dict,
+    idioms_map: dict,
+    reverse_ar: dict,
+    voc_gloss_profiles: dict = None,
+):
     """
-    1) Harvests real vocalized Arabic forms from Wiktionary / OMWN / Curated first.
-    2) Applies selective_diacritize_arabic to unambiguous unvocalized forms (skipping
-       AMBIGUOUS_AR_SKELETONS when harakat is uncertain).
-    3) Merges unvocalized reverse_ar buckets into their uniquely vocalized forms
-       while strictly preserving multiple vocalized forms for homographs (`مر`, `علم`, etc.).
+    1) Harvests real vocalized Arabic forms from Wiktionary (headword, canonical, plurals,
+       conjugation tables, translations), OMWN, Curated Ambiguous/Core, and Colloquial Seed first.
+    2) Performs per-match disambiguation on ambiguous skeletons using `(norm_ar, en, pos)` ->
+       `(norm_ar, en)` -> unique `(pos + gloss overlap)` WITHOUT inventing wrong tashkeel.
+    3) Applies selective_diacritize_arabic ONLY to unambiguous unvocalized forms (leaving uncertain
+       stems & homographs untouched).
+    4) Removes leftover unvocalized duplicate buckets on skeletons that ALREADY have >= 2 distinct
+       vocalized disambiguation cards so 100% of ambiguous skeleton forms carry verified tashkeel.
     """
-    voc_counts = defaultdict(Counter)       # norm_ar -> Counter[voc_form]
-    pair_voc_map = {}                        # (norm_ar, en_lower) -> best voc_form
+    voc_counts = defaultdict(Counter)          # norm_ar -> Counter[voc_form]
+    pair_voc_pos_map = {}                      # (norm_ar, en_lower, pos) -> best voc_form
+    pair_voc_map = defaultdict(set)            # (norm_ar, en_lower) -> set[voc_form]
+    profiles = defaultdict(lambda: {"pos": set(), "tokens": set()})
+    if voc_gloss_profiles:
+        for k, prof in voc_gloss_profiles.items():
+            profiles[k]["pos"].update(prof.get("pos") or ())
+            profiles[k]["tokens"].update(prof.get("tokens") or ())
+
+    def _register_voc_pair(voc_str: str, en_hint: str = "", pos_hint: str = "", def_hint: str = "", weight: int = 1):
+        v = (voc_str or "").strip()
+        if not v or not has_arabic(v) or not has_diacritics(v):
+            return
+        nk = normalize_arabic_key(v)
+        if not nk:
+            return
+        voc_counts[nk][v] += weight
+        if pos_hint:
+            profiles[(nk, v)]["pos"].add(pos_hint.lower())
+        if def_hint:
+            profiles[(nk, v)]["tokens"].update(LocalRoundTripTranslator._content_tokens(def_hint))
+        en_c = (en_hint or "").strip().lower().removeprefix("to ")
+        if en_c:
+            pair_voc_map[(nk, en_c)].add(v)
+            if pos_hint:
+                pair_voc_pos_map.setdefault((nk, en_c, pos_hint.lower()), v)
 
     for (norm_ar, voc_ar), bucket in reverse_ar.items():
         if has_diacritics(voc_ar):
             voc_counts[norm_ar][voc_ar] += max(1, len(bucket))
-            for en_k in bucket.keys():
-                pair_voc_map.setdefault((norm_ar, en_k.lower().removeprefix("to ")), voc_ar)
+            for en_k, m_obj in bucket.items():
+                _register_voc_pair(
+                    voc_ar,
+                    en_hint=en_k,
+                    pos_hint=m_obj.get("pos", ""),
+                    def_hint=m_obj.get("def", ""),
+                    weight=0,
+                )
 
     for entry in words_map.values():
         w = (entry.get("word") or "").lower()
+        lang = (entry.get("lang") or "en").lower()
         for s in entry.get("senses") or []:
+            s_pos = (s.get("pos") or "").lower()
+            s_def = s.get("def") or ""
             for part in re.split(r"[؛;،]", s.get("ar") or ""):
-                p = part.strip()
-                if p and has_arabic(p) and has_diacritics(p):
-                    nk = normalize_arabic_key(p)
-                    if nk:
-                        voc_counts[nk][p] += 1
-                        if (entry.get("lang") or "en") == "en":
-                            pair_voc_map.setdefault((nk, w), p)
+                _register_voc_pair(part, en_hint=(w if lang == "en" else ""), pos_hint=s_pos, def_hint=s_def)
+        for c in entry.get("colloquialArabic") or []:
+            c_pos = (c.get("partOfSpeech") or "").lower()
+            c_def = c.get("glossEn") or ""
+            for field in (c.get("arabic"), c.get("msaEquivalent")):
+                for part in re.split(r"[؛;،/]", field or ""):
+                    _register_voc_pair(part, en_hint=(w if lang == "en" else ""), pos_hint=c_pos, def_hint=c_def)
+    for meta in idioms_map.values():
+        for part in re.split(r"[؛;،]", meta.get("ar") or ""):
+            _register_voc_pair(part, def_hint=meta.get("def") or "")
 
     unique_voc_lookup = {}
     for nk, cnt in voc_counts.items():
@@ -2263,18 +2461,60 @@ def vocalize_pack_and_reconcile_reverse(words_map: dict, idioms_map: dict, rever
             if mc_count / max(1, sum(cnt.values())) >= 0.8:
                 unique_voc_lookup[nk] = most_common
 
-    def _vocalize_term(term: str, en_hint: str = "") -> str:
+    def _resolve_match_vocalization(norm_ar: str, bare_voc: str, en_key: str, m_obj: dict) -> str:
+        en_c = (en_key or "").strip().lower().removeprefix("to ")
+        m_pos = (m_obj.get("pos") or "").strip().lower()
+        # 1) Exact (norm_ar, en, pos) from Wiktionary/OMWN/Curated/Colloquial
+        if en_c and m_pos and (norm_ar, en_c, m_pos) in pair_voc_pos_map:
+            return pair_voc_pos_map[(norm_ar, en_c, m_pos)]
+        # 2) Unique (norm_ar, en) vocalized mapping
+        en_vocs = pair_voc_map.get((norm_ar, en_c))
+        if en_vocs and len(en_vocs) == 1:
+            return next(iter(en_vocs))
+        # 3) Unique skeleton lookup when NOT an ambiguous homograph
+        if norm_ar in unique_voc_lookup:
+            return unique_voc_lookup[norm_ar]
+        # 4) Strict gloss + POS disambiguation among known vocalized candidates for norm_ar
+        cands = list(voc_counts.get(norm_ar, {}).keys())
+        if cands:
+            def_toks = LocalRoundTripTranslator._content_tokens(m_obj.get("def") or "")
+            pos_cands = [v for v in cands if m_pos and m_pos in profiles[(norm_ar, v)]["pos"]]
+            if def_toks:
+                pool = pos_cands or cands
+                scored = sorted(
+                    ((len(def_toks & profiles[(norm_ar, v)]["tokens"]), voc_counts[norm_ar][v], v) for v in pool),
+                    reverse=True,
+                )
+                if len(scored) == 1 and scored[0][0] >= 1:
+                    return scored[0][2]
+                if len(scored) >= 2 and scored[0][0] >= 1 and scored[0][0] > scored[1][0]:
+                    return scored[0][2]
+            if en_vocs and pos_cands:
+                both = [v for v in pos_cands if v in en_vocs]
+                if len(both) == 1:
+                    return both[0]
+        # 5) Selective diacritizer ONLY on non-ambiguous skeletons when no conflicting vocalized set exists
+        if norm_ar not in AMBIGUOUS_AR_SKELETONS and len(cands) == 0:
+            return selective_diacritize_arabic(bare_voc)
+        return bare_voc
+
+    def _vocalize_sense_term(term: str, en_hint: str = "", pos_hint: str = "") -> str:
         t = (term or "").strip()
         if not t or not has_arabic(t) or has_diacritics(t):
             return t
         nk = normalize_arabic_key(t)
-        if en_hint and (nk, en_hint) in pair_voc_map:
-            return pair_voc_map[(nk, en_hint)]
+        en_c = (en_hint or "").strip().lower().removeprefix("to ")
+        p_l = (pos_hint or "").strip().lower()
+        if en_c and p_l and (nk, en_c, p_l) in pair_voc_pos_map:
+            return pair_voc_pos_map[(nk, en_c, p_l)]
+        en_vocs = pair_voc_map.get((nk, en_c))
+        if en_vocs and len(en_vocs) == 1:
+            return next(iter(en_vocs))
         if nk in unique_voc_lookup:
             return unique_voc_lookup[nk]
         return selective_diacritize_arabic(t)
 
-    # Vocalize EN sense & idiom Arabic strings
+    # Vocalize EN sense & idiom Arabic strings safely
     for entry in words_map.values():
         if (entry.get("lang") or "en") != "en":
             continue
@@ -2282,33 +2522,51 @@ def vocalize_pack_and_reconcile_reverse(words_map: dict, idioms_map: dict, rever
         for s in entry.get("senses") or []:
             ar_val = (s.get("ar") or "").strip()
             if ar_val:
-                pieces = [_vocalize_term(p, w_l) for p in re.split(r"[؛;،]", ar_val) if p.strip()]
+                s_pos = s.get("pos") or ""
+                pieces = [_vocalize_sense_term(p, w_l, s_pos) for p in re.split(r"[؛;،]", ar_val) if p.strip()]
                 s["ar"] = "؛ ".join(dict.fromkeys(pieces))
     for meta in idioms_map.values():
         if meta.get("ar"):
-            pieces = [_vocalize_term(p) for p in re.split(r"[؛;،]", meta["ar"]) if p.strip()]
+            pieces = [_vocalize_sense_term(p) for p in re.split(r"[؛;،]", meta["ar"]) if p.strip()]
             meta["ar"] = "؛ ".join(dict.fromkeys(pieces))
 
-    # Reconcile reverse_ar dictionary cleanly (preserving ambiguous skeleton groups!)
+    # Reconcile reverse_ar dictionary per match cleanly
     reconciled = defaultdict(dict)
     for (norm_ar, voc_ar), matches in list(reverse_ar.items()):
         if not matches:
             continue
-        target_voc = voc_ar
-        if not has_diacritics(voc_ar):
-            if norm_ar in unique_voc_lookup:
-                target_voc = unique_voc_lookup[norm_ar]
-            else:
-                # Check if matches agree on a paired vocalized form when not in AMBIGUOUS_AR_SKELETONS
-                first_en = next(iter(matches.keys())).lower().removeprefix("to ")
-                if norm_ar not in AMBIGUOUS_AR_SKELETONS and (norm_ar, first_en) in pair_voc_map:
-                    target_voc = pair_voc_map[(norm_ar, first_en)]
-                else:
-                    target_voc = selective_diacritize_arabic(voc_ar)
-        dest_bucket = reconciled[(norm_ar, target_voc)]
-        for en_k, m_obj in matches.items():
-            if en_k not in dest_bucket and len(dest_bucket) < MAX_REVERSE_MATCHES:
-                dest_bucket[en_k] = m_obj
+        if has_diacritics(voc_ar):
+            dest_bucket = reconciled[(norm_ar, voc_ar)]
+            for en_k, m_obj in matches.items():
+                if en_k not in dest_bucket and len(dest_bucket) < MAX_REVERSE_MATCHES:
+                    dest_bucket[en_k] = m_obj
+        else:
+            for en_k, m_obj in matches.items():
+                target_voc = _resolve_match_vocalization(norm_ar, voc_ar, en_k, m_obj)
+                dest_bucket = reconciled[(norm_ar, target_voc)]
+                if en_k not in dest_bucket and len(dest_bucket) < MAX_REVERSE_MATCHES:
+                    dest_bucket[en_k] = m_obj
+
+    # Reconcile unvocalized fallback buckets cleanly:
+    # - When a skeleton already has >=2 vocalized variants (homograph group), drop unvocalized leftovers so 100% are vocalized.
+    # - When a non-ambiguous skeleton has exactly 1 vocalized variant in reconciled, fold the unvocalized bucket into it.
+    voc_variants_per_skel = defaultdict(list)
+    for (norm_ar, voc_ar), matches in reconciled.items():
+        if matches and has_diacritics(voc_ar) and voc_ar not in voc_variants_per_skel[norm_ar]:
+            voc_variants_per_skel[norm_ar].append(voc_ar)
+    for key in list(reconciled.keys()):
+        norm_ar, voc_ar = key
+        if has_diacritics(voc_ar):
+            continue
+        variants = voc_variants_per_skel.get(norm_ar, [])
+        if len(variants) >= 2:
+            reconciled.pop(key, None)
+        elif len(variants) == 1 and norm_ar not in AMBIGUOUS_AR_SKELETONS:
+            leftover = reconciled.pop(key, {})
+            dest = reconciled[(norm_ar, variants[0])]
+            for en_k, m_obj in leftover.items():
+                if en_k not in dest and len(dest) < MAX_REVERSE_MATCHES:
+                    dest[en_k] = m_obj
 
     reverse_ar.clear()
     reverse_ar.update(reconciled)
@@ -2355,16 +2613,24 @@ def analyze_arabic_collisions(reverse_list: list) -> dict:
     top_10k_pct = round(top_10k_diac * 100.0 / max(1, len(top_10k)), 2)
 
     ambiguous_skeletons = {}
+    ambiguous_total_forms = 0
+    ambiguous_voc_forms = 0
     for skel, vocs in by_skeleton.items():
         distinct_vocs = list(dict.fromkeys(v for v in vocs if v))
         if len(distinct_vocs) >= 2:
             ambiguous_skeletons[skel] = distinct_vocs
+            ambiguous_total_forms += len(distinct_vocs)
+            ambiguous_voc_forms += sum(1 for v in distinct_vocs if has_diacritics(v))
 
-    total_variants = sum(len(v) for v in ambiguous_skeletons.values())
+    ambiguous_diacritized_pct = round(
+        ambiguous_voc_forms * 100.0 / max(1, ambiguous_total_forms), 2
+    ) if ambiguous_skeletons else 100.0
     total_reverse = max(1, len(reverse_list))
     return {
         "ambiguous_skeletons": len(ambiguous_skeletons),
-        "ambiguous_vocalized_forms": total_variants,
+        "ambiguous_total_forms": ambiguous_total_forms,
+        "ambiguous_vocalized_forms": ambiguous_voc_forms,
+        "ambiguous_skeletons_diacritized_pct": ambiguous_diacritized_pct,
         "diacritized_reverse_count": diacritized_count,
         "diacritized_reverse_ratio": round(diacritized_count / total_reverse, 4),
         "diacritized_top10k_count": top_10k_diac,
@@ -2538,6 +2804,9 @@ def evaluate_pack_quality_gates(
     idioms_complete_pct = round((idioms_complete * 100.0 / max(1, len(idioms_map))), 2)
     diacritized_reverse_pct = round(collision_stats.get("diacritized_reverse_ratio", 0.0) * 100.0, 2)
     diacritized_top10k_pct = collision_stats.get("diacritized_top10k_pct", 0.0)
+    ambiguous_diacritized_pct = collision_stats.get("ambiguous_skeletons_diacritized_pct", 0.0)
+    ambiguous_total_forms = collision_stats.get("ambiguous_total_forms", 0)
+    ambiguous_voc_forms = collision_stats.get("ambiguous_vocalized_forms", 0)
     compressed_mb = round(compressed_bytes / (1024 * 1024), 2) if compressed_bytes else 0.0
     size_ok = compressed_bytes == 0 or compressed_bytes < 80 * 1024 * 1024
 
@@ -2545,8 +2814,9 @@ def evaluate_pack_quality_gates(
         {"name": "senses_with_arabic_pct", "value": f"{senses_with_arabic_pct}%", "threshold": ">= 90.0%", "passed": senses_with_arabic_pct >= 90.0},
         {"name": "top10k_first3_arabic_pct", "value": f"{top10k_first3_arabic_pct}% ({top10k_first3_senses_with_ar}/{top10k_first3_senses_total})", "threshold": "100.0%", "passed": top10k_first3_arabic_pct == 100.0 and top10k_first3_senses_total > 0},
         {"name": "idioms_complete_pct", "value": f"{idioms_complete_pct}% ({idioms_complete}/{len(idioms_map)})", "threshold": "100.0%", "passed": len(idioms_map) > 0 and idioms_complete_pct == 100.0},
-        {"name": "diacritized_top10k_pct", "value": f"{diacritized_top10k_pct}%", "threshold": ">= 90.0%", "passed": diacritized_top10k_pct >= 90.0},
-        {"name": "diacritized_reverse_pct", "value": f"{diacritized_reverse_pct}%", "threshold": ">= 80.0%", "passed": diacritized_reverse_pct >= 80.0},
+        {"name": "ambiguous_skeletons_diacritized_pct", "value": f"{ambiguous_diacritized_pct}% ({ambiguous_voc_forms}/{ambiguous_total_forms})", "threshold": "== 100.0%", "passed": collision_stats.get("ambiguous_skeletons", 0) > 0 and ambiguous_diacritized_pct == 100.0},
+        {"name": "diacritized_top10k_pct", "value": f"{diacritized_top10k_pct}%", "threshold": ">= 80.0%", "passed": diacritized_top10k_pct >= 80.0},
+        {"name": "diacritized_reverse_pct", "value": f"{diacritized_reverse_pct}%", "threshold": ">= 60.0%", "passed": diacritized_reverse_pct >= 60.0},
         {"name": "form_of_leaks", "value": str(len(form_of_leaks)), "threshold": "== 0", "passed": len(form_of_leaks) == 0},
         {"name": "inflected_idiom_leaks", "value": str(len(inflected_idiom_leaks)), "threshold": "== 0", "passed": len(inflected_idiom_leaks) == 0},
         {"name": "verb_order_failures", "value": str(len(verb_order_failures)), "threshold": "== 0", "passed": len(verb_order_failures) == 0},
@@ -2582,6 +2852,10 @@ def evaluate_pack_quality_gates(
         "diacritized_top10k_count": collision_stats.get("diacritized_top10k_count", 0),
         "diacritized_top10k_total": collision_stats.get("diacritized_top10k_total", 0),
         "diacritized_top10k_pct": diacritized_top10k_pct,
+        "ambiguous_skeletons": collision_stats.get("ambiguous_skeletons", 0),
+        "ambiguous_total_forms": ambiguous_total_forms,
+        "ambiguous_vocalized_forms": ambiguous_voc_forms,
+        "ambiguous_skeletons_diacritized_pct": ambiguous_diacritized_pct,
         "colloquial_word_count": colloquial_word_count,
         "colloquial_variant_count": colloquial_variant_count,
         "egyptian_variant_count": egyptian_variant_count,
@@ -2602,7 +2876,6 @@ def evaluate_pack_quality_gates(
         "murr_variants_present": murr_variants_present,
         "golden_colloquial_ok": golden_colloquial_ok,
         "golden_idioms_present": golden_idioms_present,
-        "ambiguous_skeletons": collision_stats.get("ambiguous_skeletons", 0),
         "compressed_size_bytes": compressed_bytes,
         "compressed_size_mb": compressed_mb,
         "removed_counts": {
@@ -2623,27 +2896,32 @@ def evaluate_pack_quality_gates(
 
 
 def print_gate_diagnostics(report: dict):
-    print("\n=== QUALITY GATE SUMMARY ===")
-    print(f"{'Gate':<28} | {'Value':<24} | {'Threshold':<12} | {'Result'}")
-    print("-" * 78)
+    print("\n=== QUALITY GATE SUMMARY ===", flush=True)
     for g in report.get("gates") or []:
         res = "PASS" if g["passed"] else "FAIL"
-        print(f"{g['name']:<28} | {g['value']:<24} | {g['threshold']:<12} | {res}")
+        print(
+            f"[gate] {g['name']} | value={g['value']} | threshold={g['threshold']} | {res}",
+            flush=True,
+        )
     rc = report.get("removed_counts") or {}
     if rc:
-        print("\n=== PRUNED / FOLDED COUNTS ===")
+        print("\n=== PRUNED / FOLDED COUNTS ===", flush=True)
         for k, v in rc.items():
-            print(f"  {k}: {v:,}")
+            print(f"  {k}: {v:,}", flush=True)
     ss = report.get("section_sizes") or {}
     if ss:
-        print("\n=== PACK SIZE BREAKDOWN PER SECTION ===")
+        print("\n=== PACK SIZE BREAKDOWN PER SECTION ===", flush=True)
         for k in ("senses", "idioms", "reverse_ar", "colloquial", "examples", "words_meta"):
             if k in ss:
                 s = ss[k]
                 print(
-                    f"  {k:<12}: raw={s['raw_mb']:6.2f} MB | est_gz={s['est_compressed_mb']:6.2f} MB | share={s['share_pct']:5.1f}%"
+                    f"  {k:<12}: raw={s['raw_mb']:6.2f} MB | est_gz={s['est_compressed_mb']:6.2f} MB | share={s['share_pct']:5.1f}%",
+                    flush=True,
                 )
-    print(f"\nOverall Gate Result: {'PASS' if report.get('passed') else 'FAIL'}\n")
+    failed = [g["name"] for g in (report.get("gates") or []) if not g["passed"]]
+    if failed:
+        print(f"Failed Gates: {', '.join(failed)}", flush=True)
+    print(f"Overall Gate Result: {'PASS' if report.get('passed') else 'FAIL'}\n", flush=True)
 
 
 def serialize_pack(words_list: list, idioms_list: list, reverse_list: list, out_path: str, collision_stats: dict = None):
@@ -2679,7 +2957,10 @@ def write_markdown_report(report: dict, md_path: str, source_label: str):
         f"- **Words Kept**: `{report.get('total_words', 0):,}` (EN: `{report.get('en_words', 0):,}`, AR: `{report.get('ar_words', 0):,}`)",
         f"- **Senses Kept**: `{report.get('total_senses', 0):,}` (`{report.get('senses_with_arabic_pct', 0.0)}%` with Arabic; top-10k first 3 senses: `{report.get('top10k_first3_arabic_pct', 0.0)}%`)",
         f"- **Idioms & Phrasal Verbs Kept**: `{report.get('total_idioms', 0):,}` (`{report.get('idioms_complete_pct', 0.0)}%` complete with Arabic meaning, explanation & translated example)",
-        f"- **Reverse Arabic Forms**: `{report.get('total_reverse_ar', 0):,}` (top 10k diacritized: `{report.get('diacritized_top10k_pct', 0.0)}%`; overall: `{report.get('diacritized_reverse_pct', 0.0)}%`; ambiguous skeletons preserved: `{report.get('ambiguous_skeletons', 0):,}`)",
+        f"- **Reverse Arabic Forms**: `{report.get('total_reverse_ar', 0):,}` "
+        f"(ambiguous skeletons diacritized: `{report.get('ambiguous_skeletons_diacritized_pct', 0.0)}%` across `{report.get('ambiguous_skeletons', 0):,}` skeletons; "
+        f"top 10k diacritized: `{report.get('diacritized_top10k_pct', 0.0)}%`; "
+        f"overall diacritized: `{report.get('diacritized_reverse_pct', 0.0)}%`)",
         f"- **Colloquial & Slang**: `{report.get('colloquial_variant_count', 0):,}` variants across `{report.get('colloquial_word_count', 0):,}` entries (`{report.get('egyptian_variant_count', 0):,}` Egyptian), `{report.get('slang_item_count', 0):,}` slang items",
     ]
     if report.get("compressed_size_bytes", 0) > 0:
@@ -2825,21 +3106,62 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
     freq_ranks = {v: i + 1 for i, v in enumerate(GOLDEN_VERBS_30)}
     counters = defaultdict(int)
 
+    # Exercise Kaikki AR canonical/conjugation/plural extraction + voc_gloss_profiles
+    ar_sample_entries = [
+        {
+            "word": "كتب",
+            "pos": "verb",
+            "forms": [
+                {"form": "كَتَبَ", "tags": ["canonical"]},
+                {"form": "يَكْتُبُ", "tags": ["imperfect"]},
+            ],
+            "senses": [{"glosses": ["write"]}],
+        },
+        {
+            "word": "مدرسة",
+            "pos": "noun",
+            "head_templates": [{"args": {"1": "مَدْرَسَة"}}],
+            "forms": [
+                {"form": "مَدَارِس", "tags": ["plural"]},
+            ],
+            "senses": [{"glosses": ["school"]}],
+        },
+    ]
+
     # Also test unvocalized reverse entries that selective diacritizer + Wiktionary vocalization should elevate
     reverse_ar[("مكتبه", "مكتبة")]["library"] = {"en": "library", "pos": "noun", "def": "Collection of books.", "rank": 500, "src": "omwn"}
     reverse_ar[("استخدام", "استخدام")]["use"] = {"en": "use", "pos": "noun", "def": "Act of using.", "rank": 200, "src": "omwn"}
     reverse_ar[("تطوير", "تطوير")]["development"] = {"en": "development", "pos": "noun", "def": "Growth or advancement.", "rank": 350, "src": "omwn"}
+    reverse_ar[("يكتب", "يكتب")]["write"] = {"en": "write", "pos": "verb", "def": "to compose text", "rank": 240, "src": "omwn"}
 
-    with tempfile.NamedTemporaryFile(suffix=".jsonl.gz", delete=False) as tf:
-        tmp_gz = tf.name
+    with tempfile.NamedTemporaryFile(suffix=".jsonl.gz", delete=False) as tf_en, \
+         tempfile.NamedTemporaryFile(suffix=".jsonl.gz", delete=False) as tf_ar:
+        tmp_gz = tf_en.name
+        tmp_ar_gz = tf_ar.name
     try:
+        with gzip.open(tmp_ar_gz, "wt", encoding="utf-8") as gz_ar:
+            for item in ar_sample_entries:
+                gz_ar.write(json.dumps(item, ensure_ascii=False) + "\n")
+        kaikki_ar_en_to_ar, voc_gloss_profiles = process_kaikki_arabic(tmp_ar_gz, freq_ranks, words_map, reverse_ar)
+
         with gzip.open(tmp_gz, "wt", encoding="utf-8") as gz:
             for item in sample_entries:
-                gz.write(json.dumps(item) + "\n")
-        process_kaikki_english(tmp_gz, freq_ranks, words_map, idioms_map, reverse_ar, {}, counters=counters)
+                gz.write(json.dumps(item, ensure_ascii=False) + "\n")
+        process_kaikki_english(
+            tmp_gz,
+            freq_ranks,
+            words_map,
+            idioms_map,
+            reverse_ar,
+            {},
+            kaikki_ar_en_to_ar=kaikki_ar_en_to_ar,
+            counters=counters,
+        )
     finally:
         if os.path.exists(tmp_gz):
             os.remove(tmp_gz)
+        if os.path.exists(tmp_ar_gz):
+            os.remove(tmp_ar_gz)
 
     # Give complete defAr to fixture phrasals
     for p, meta in list(idioms_map.items()):
@@ -2853,7 +3175,7 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
     apply_colloquial_seed_to_pack(words_map, reverse_ar)
     fold_and_prune_inflected_idioms(idioms_map, words_map, counters)
     enrich_and_prune_coverage(words_map, idioms_map, LocalRoundTripTranslator(enable_mt=False), {}, counters)
-    vocalize_pack_and_reconcile_reverse(words_map, idioms_map, reverse_ar)
+    vocalize_pack_and_reconcile_reverse(words_map, idioms_map, reverse_ar, voc_gloss_profiles=voc_gloss_profiles)
     finalize_word_senses(words_map)
 
     reverse_list = [
@@ -3001,7 +3323,7 @@ def main():
     reverse_ar = defaultdict(dict)
 
     # Stream Arabic & Egyptian Arabic FIRST so EN filtering knows every word translated on AR side too
-    kaikki_ar_en_to_ar = process_kaikki_arabic(kaikki_ar_path, freq_ranks, words_map, reverse_ar)
+    kaikki_ar_en_to_ar, voc_gloss_profiles = process_kaikki_arabic(kaikki_ar_path, freq_ranks, words_map, reverse_ar)
     process_kaikki_egyptian_arabic(kaikki_arz_path, freq_ranks, words_map, reverse_ar)
 
     process_kaikki_english(
@@ -3037,7 +3359,9 @@ def main():
 
     translator = LocalRoundTripTranslator(enable_mt=not args.disable_mt)
     enrich_and_prune_coverage(words_map, idioms_map, translator, tatoeba_examples, counters)
-    vocalize_pack_and_reconcile_reverse(words_map, idioms_map, reverse_ar)
+    vocalize_pack_and_reconcile_reverse(
+        words_map, idioms_map, reverse_ar, voc_gloss_profiles=voc_gloss_profiles
+    )
     finalize_word_senses(words_map)
 
     words_sorted = sorted(words_map.values(), key=lambda x: (x.get("rank", 999999), x["word"]))

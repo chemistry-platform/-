@@ -14,10 +14,10 @@ on:
   workflow_dispatch:
     inputs:
       rebuild_voice_pack:
-        description: "Also trigger the Kokoro offline voice pack rebuild workflow"
+        description: "Also trigger the Kokoro offline voice pack rebuild workflow after dictionary-pack publishes"
         required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
@@ -70,18 +70,24 @@ jobs:
           )
           PYEOF
 
-      - name: Verify dictionary script quality fixtures
+      - name: Verify dictionary script unit tests & quality fixtures
         run: |
+          python3 .github/scripts/test_build_dictionary_pack.py -v
           python3 .github/scripts/build_dictionary_pack.py \
             --verify-fixtures \
             --fail-on-gate \
+            --report-out fixture_quality_report.json \
             --markdown-report fixture_quality_report.md
 
       - name: Upload grammar & fixture verification report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: data-packs-fixture-report
-          path: fixture_quality_report.md
+          if-no-files-found: warn
+          path: |
+            fixture_quality_report.md
+            fixture_quality_report.json
 
   build-and-verify-dictionary-pack:
     name: Build, Gate & Publish Pro Pack (dictionary-pack.json.gz)
@@ -107,15 +113,12 @@ jobs:
           python3 .github/scripts/build_dictionary_pack.py \
             --out dictionary-pack.json.gz \
             --fail-on-gate \
+            --report-out pack_quality_report.json \
             --markdown-report pack_quality_report.md
 
       - name: Verify compressed pack size, golden gates & checksum
         if: always()
         run: |
-          if [ -f pack_quality_report.md ]; then
-            cat pack_quality_report.md
-            cat pack_quality_report.md >> "$GITHUB_STEP_SUMMARY" || true
-          fi
           if [ ! -f dictionary-pack.json.gz ]; then
             echo "::error::dictionary-pack.json.gz was not created."
             exit 1
@@ -123,14 +126,21 @@ jobs:
           SIZE=$(stat -c%s dictionary-pack.json.gz)
           echo "dictionary-pack.json.gz size: $SIZE bytes"
           sha256sum dictionary-pack.json.gz > dictionary-pack.json.gz.sha256
+          GATE_RC=0
+          python3 .github/scripts/build_dictionary_pack.py \
+            --verify-pack dictionary-pack.json.gz \
+            --fail-on-gate \
+            --report-out pack_quality_report.json \
+            --markdown-report pack_quality_report.md || GATE_RC=$?
+          if [ -f pack_quality_report.md ]; then
+            cat pack_quality_report.md
+            cat pack_quality_report.md >> "$GITHUB_STEP_SUMMARY" || true
+          fi
           if [ "$SIZE" -ge 83886080 ]; then
             echo "::error::dictionary-pack.json.gz is >= 80 MB ($SIZE bytes)."
             exit 1
           fi
-          python3 .github/scripts/build_dictionary_pack.py \
-            --verify-pack dictionary-pack.json.gz \
-            --fail-on-gate \
-            --markdown-report pack_quality_report.md
+          exit $GATE_RC
 
       - name: Upload Pro Pack verification report
         if: always()
@@ -140,6 +150,7 @@ jobs:
           if-no-files-found: warn
           path: |
             pack_quality_report.md
+            pack_quality_report.json
             dictionary-pack.json.gz.sha256
 
       - name: Publish Pre-release "dictionary-pack"
@@ -153,12 +164,13 @@ jobs:
             dictionary-pack.json.gz
             dictionary-pack.json.gz.sha256
             pack_quality_report.md
+            pack_quality_report.json
           body_path: pack_quality_report.md
 
   optional-voice-pack:
-    name: Dispatch Voice Pack Build (when requested)
+    name: Dispatch Voice Pack Build
     needs: [verify-grammar-and-colloquial, build-and-verify-dictionary-pack]
-    if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.rebuild_voice_pack == true }}
+    if: ${{ success() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.rebuild_voice_pack == true)) }}
     runs-on: ubuntu-latest
     steps:
       - name: Trigger voice-clips.yml workflow

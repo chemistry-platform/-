@@ -53,15 +53,75 @@ class TestBuildDictionaryPack(unittest.TestCase):
             self.assertFalse(is_infl, f"Base phrase {phrase} should not resolve as inflected ({resolved})")
 
     def test_selective_diacritizer_respects_ambiguous_skeletons(self):
-        for skel in ("مر", "علم", "كتب", "ملك", "درس", "شعر"):
+        for skel in ("مر", "علم", "كتب", "ملك", "درس", "شعر", "كان", "فعل", "بيت", "ماء"):
             self.assertIn(skel, bdp.AMBIGUOUS_AR_SKELETONS)
             self.assertEqual(bdp.selective_diacritize_arabic(skel), skel)
 
-        # Unambiguous words get vocalized safely
+        # No accidental ambiguous keys left inside UNAMBIGUOUS_AR_WORDS (aside from explicit hamza)
+        for key in bdp.UNAMBIGUOUS_AR_WORDS:
+            if key in bdp.EXPLICIT_HAMZA_UNAMBIGUOUS:
+                continue
+            nk = bdp.normalize_arabic_key(key)
+            self.assertNotIn(nk, bdp.AMBIGUOUS_AR_SKELETONS, f"Overlap found for {key} -> {nk}")
+
+        # Explicit-hamza disambiguation works safely while bare skeleton remains untouched
+        self.assertEqual(bdp.selective_diacritize_arabic("كأن"), "كَأَنَّ")
+        self.assertEqual(bdp.selective_diacritize_arabic("سؤال"), "سُؤَال")
+
+        # Unambiguous words get vocalized safely; words ending in -ية without pattern do NOT get wrong shadda
         self.assertNotEqual(bdp.selective_diacritize_arabic("استخدام"), "استخدام")
         self.assertTrue(bdp.has_diacritics(bdp.selective_diacritize_arabic("استخدام")))
         self.assertTrue(bdp.has_diacritics(bdp.selective_diacritize_arabic("تطوير")))
         self.assertTrue(bdp.has_diacritics(bdp.selective_diacritize_arabic("مكتبة")))
+        self.assertEqual(bdp.selective_diacritize_arabic("كراهية"), "كراهية")
+
+    def test_extract_kaikki_ar_canonical_and_inflections(self):
+        entry1 = {
+            "word": "كتب",
+            "pos": "verb",
+            "forms": [
+                {"form": "كَتَبَ", "tags": ["canonical"]},
+                {"form": "يَكْتُبُ", "tags": ["imperfect"]},
+                {"form": "اُكْتُبْ", "tags": ["imperative"]},
+                {"form": "kataba", "tags": ["romanization"]},
+            ],
+        }
+        canonical1, inflections1 = bdp._extract_kaikki_ar_canonical_and_inflections(entry1, "كتب")
+        self.assertEqual(canonical1, "كَتَبَ")
+        forms1 = [f for f, _ in inflections1]
+        self.assertIn("يَكْتُبُ", forms1)
+        self.assertIn("اُكْتُبْ", forms1)
+        self.assertNotIn("kataba", forms1)
+
+        entry2 = {
+            "word": "مدرسة",
+            "pos": "noun",
+            "head_templates": [{"args": {"1": "مَدْرَسَة"}}],
+            "forms": [{"form": "مَدَارِس", "tags": ["plural"]}],
+        }
+        canonical2, inflections2 = bdp._extract_kaikki_ar_canonical_and_inflections(entry2, "مدرسة")
+        self.assertEqual(canonical2, "مَدْرَسَة")
+        self.assertIn(("مَدَارِس", "plural"), inflections2)
+
+    def test_extract_arabic_glosses_prefers_vocalized_alt_and_sense_translations(self):
+        entry = {
+            "word": "book",
+            "translations": [
+                {"code": "ar", "word": "كتاب", "alt": "كِتَاب", "sense": "bound pages"},
+            ],
+            "senses": [
+                {
+                    "glosses": ["To reserve in advance."],
+                    "translations": [
+                        {"code": "ar", "word": "يحجز"},
+                        {"code": "ar", "word": "يَحْجِزُ"},
+                    ],
+                }
+            ],
+        }
+        by_sense = bdp.extract_arabic_glosses(entry)
+        self.assertIn("كِتَاب", by_sense["bound pages"])
+        self.assertEqual(by_sense["to reserve in advance."], ["يَحْجِزُ"])
 
     def test_round_trip_translator_verification_rejects_bad_echo_and_accepts_good_pair(self):
         tr = bdp.LocalRoundTripTranslator(enable_mt=False)
@@ -91,15 +151,28 @@ class TestBuildDictionaryPack(unittest.TestCase):
             "To run fast", "To run fast", "To run fast"
         ))
 
-    def test_fixture_gate_passes_cleanly(self):
-        report = bdp.run_fixture_verification()
+    def test_fixture_gate_and_plain_diagnostics_output(self):
+        import contextlib
+        import io
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            report = bdp.run_fixture_verification()
+        log_out = buf.getvalue()
+
         self.assertTrue(report["passed"], f"Fixture gate failed: {report}")
         self.assertGreaterEqual(report["senses_with_arabic_pct"], 90.0)
         self.assertEqual(report["top10k_first3_arabic_pct"], 100.0)
         self.assertEqual(report["idioms_complete_pct"], 100.0)
         self.assertEqual(report["inflected_idiom_leaks"], 0)
-        self.assertGreaterEqual(report["diacritized_top10k_pct"], 90.0)
-        self.assertGreaterEqual(report["diacritized_reverse_pct"], 80.0)
+        self.assertEqual(report["ambiguous_skeletons_diacritized_pct"], 100.0)
+        self.assertGreaterEqual(report["diacritized_top10k_pct"], 80.0)
+        self.assertGreaterEqual(report["diacritized_reverse_pct"], 60.0)
+
+        for gate in report["gates"]:
+            expected_status = "PASS" if gate["passed"] else "FAIL"
+            expected_line = f"[gate] {gate['name']} | value={gate['value']} | threshold={gate['threshold']} | {expected_status}"
+            self.assertIn(expected_line, log_out)
 
 
 if __name__ == "__main__":

@@ -31,30 +31,34 @@ jobs:
           python3 .github/scripts/build_dictionary_pack.py \
             --out dictionary-pack.json.gz \
             --fail-on-gate \
+            --report-out pack_quality_report.json \
             --markdown-report pack_quality_report.md
 
       - name: Verify pack size, golden gates, and Arabic collision stats
         if: always()
         run: |
-          if [ -f pack_quality_report.md ]; then
-            cat pack_quality_report.md
-            cat pack_quality_report.md >> "$GITHUB_STEP_SUMMARY" || true
-          fi
           if [ ! -f dictionary-pack.json.gz ]; then
             echo "::error::dictionary-pack.json.gz was not created."
             exit 1
           fi
           SIZE=$(stat -c%s dictionary-pack.json.gz)
           echo "dictionary-pack.json.gz size: $SIZE bytes"
+          GATE_RC=0
+          python3 .github/scripts/build_dictionary_pack.py \
+            --verify-pack dictionary-pack.json.gz \
+            --fail-on-gate \
+            --report-out pack_quality_report.json \
+            --markdown-report pack_quality_report.md || GATE_RC=$?
+          if [ -f pack_quality_report.md ]; then
+            cat pack_quality_report.md
+            cat pack_quality_report.md >> "$GITHUB_STEP_SUMMARY" || true
+          fi
           if [ "$SIZE" -ge 83886080 ]; then
             echo "::error::dictionary-pack.json.gz is >= 80 MB ($SIZE bytes)."
             exit 1
           fi
-          python3 .github/scripts/build_dictionary_pack.py \
-            --verify-pack dictionary-pack.json.gz \
-            --fail-on-gate \
-            --markdown-report pack_quality_report.md
           python -c "import gzip,json; s=json.load(gzip.open('dictionary-pack.json.gz','rt',encoding='utf-8'))['stats']; print('Pack stats:', s); assert s.get('ambiguous_skeletons',0)>0"
+          exit $GATE_RC
 
       - name: Upload pack verification report
         if: always()
@@ -62,7 +66,9 @@ jobs:
         with:
           name: dictionary-pack-quality-report
           if-no-files-found: warn
-          path: pack_quality_report.md
+          path: |
+            pack_quality_report.md
+            pack_quality_report.json
 
       - name: Publish Pre-release "dictionary-pack"
         if: success()
