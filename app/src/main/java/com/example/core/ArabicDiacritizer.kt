@@ -737,7 +737,7 @@ object ArabicDiacritizer {
 
         val out = ArrayList<SearchSuggestion>()
         for ((normKey, seeds) in BUILTIN_AMBIGUOUS_BY_NORM) {
-            if (normKey == normQuery || normKey.startsWith(normQuery) || normKey.contains(normQuery)) {
+            if (normKey == normQuery || normKey.startsWith(normQuery) || normKey.endsWith(normQuery) || normKey.contains(normQuery)) {
                 val groupedByVoc = seeds.groupBy {
                     ArabicTextUtils.canonicalizeArabicWithDiacritics(it.vocalized)
                 }
@@ -763,7 +763,17 @@ object ArabicDiacritizer {
                 }
             }
         }
-        return out.take(limit)
+        return out.sortedWith(
+            compareBy<SearchSuggestion> { sug ->
+                val norm = ArabicTextUtils.normalizeArabicForMatching(sug.word)
+                when {
+                    norm == normQuery -> 0
+                    norm.startsWith(normQuery) -> 1
+                    norm.endsWith(normQuery) -> 2
+                    else -> 3
+                }
+            }.thenBy { it.frequencyRank }.thenBy { it.word.length }
+        ).take(limit)
     }
 
     fun cacheSizeForTest(): Int = synchronized(cacheLock) { selectiveCache.size }

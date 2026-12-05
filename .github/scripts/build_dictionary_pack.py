@@ -135,8 +135,23 @@ def extract_form_of_info(gloss: str, sense_obj: dict = None) -> tuple:
     return False, "", ""
 
 
+INFLECTED_PHRASAL_HEADS = {
+    "eats", "ate", "eaten", "eating",
+    "runs", "ran", "running",
+    "goes", "went", "gone", "going",
+    "takes", "took", "taken", "taking",
+    "gives", "gave", "given", "giving",
+    "makes", "made", "making",
+    "comes", "came", "coming",
+    "gets", "got", "gotten", "getting",
+    "puts", "putting",
+    "writes", "wrote", "written", "writing",
+    "sees", "saw", "seen", "seeing",
+}
+
+
 def is_inflected_phrasal_noise(phrase: str, first_def: str = "", all_senses_form_of: bool = False) -> bool:
-    """Rejects inflected verb+particle strings ('eats with', 'eats at', 'eating away') from phrasals/idioms."""
+    """Rejects inflected verb+particle strings ('eats with', 'eats at', 'eating away', 'ate up') from phrasals/idioms."""
     parts = (phrase or "").strip().lower().split()
     if len(parts) < 2:
         return False
@@ -147,6 +162,9 @@ def is_inflected_phrasal_noise(phrase: str, first_def: str = "", all_senses_form
         return True
     head = parts[0]
     tail = parts[-1]
+    all_tail_particles = all(p in PARTICLE_WORDS for p in parts[1:])
+    if len(parts) <= 3 and head in INFLECTED_PHRASAL_HEADS and (all_tail_particles or parts[1] in PARTICLE_WORDS):
+        return True
     if tail in PARTICLE_WORDS and len(parts) <= 3:
         # Inflected forms ending in -s / -ed / -ing when preceded by gloss referencing base phrasal verb
         if head.endswith(("s", "ed", "ing")) and head not in {
@@ -1305,23 +1323,72 @@ def finalize_word_senses(words_map: dict):
                 s["tags"] = kept
 
 
-def evaluate_pack_quality_gates(words_map: dict, idioms_map: dict, reverse_list: list) -> dict:
+def evaluate_pack_quality_gates(
+    words_map: dict,
+    idioms_map: dict,
+    reverse_list: list,
+    compressed_bytes: int = 0,
+) -> dict:
     """
-    Runs automated quality gates checking:
+    Runs automated quality gates over a word/idiom/reverse pack:
     - zero untranslated/raw form-of glosses inside serialized word senses
-    - zero inflected verb+particle entries ('eats with', 'eats at', etc.) in idioms_map
+    - zero inflected verb+particle entries ('eats with', 'eats at', 'ate up', etc.) in idioms_map
     - verb-first POS ordering for multi-POS verbs
-    - golden verb coverage and Arabic vocalized homograph preservation
+    - golden verb coverage, colloquial Arabic & informal slang preservation, and Arabic homograph separation
     """
     form_of_leaks = []
     verb_order_failures = []
+    en_words = 0
+    ar_words = 0
+    total_senses = 0
+    senses_with_arabic = 0
+    colloquial_word_count = 0
+    colloquial_variant_count = 0
+    egyptian_variant_count = 0
+    dialect_order_failures = []
+    slang_word_count = 0
+    slang_item_count = 0
+    register_tagged_senses = 0
+    inflected_entries = 0
+
     for word, entry in words_map.items():
+        lang = (entry.get("lang") or "en").lower()
+        if lang == "ar":
+            ar_words += 1
+        else:
+            en_words += 1
+        if entry.get("inflectionOf"):
+            inflected_entries += 1
+
+        col_list = entry.get("colloquialArabic") or []
+        if col_list:
+            colloquial_word_count += 1
+            colloquial_variant_count += len(col_list)
+            egyptian_variant_count += sum(1 for c in col_list if (c.get("dialect") or "").lower() == "egyptian")
+            dialects_seen = [(c.get("dialect") or "").lower() for c in col_list]
+            # Egyptian must precede Levantine and Gulf if present together
+            if "egyptian" in dialects_seen and any(d in ("levantine", "gulf") for d in dialects_seen):
+                first_non_eg = min((i for i, d in enumerate(dialects_seen) if d in ("levantine", "gulf")), default=len(dialects_seen))
+                last_eg = max(i for i, d in enumerate(dialects_seen) if d == "egyptian")
+                if last_eg > first_non_eg:
+                    dialect_order_failures.append(word)
+
+        slang_list = entry.get("informalSlang") or []
+        if slang_list:
+            slang_word_count += 1
+            slang_item_count += len(slang_list)
+
         senses = entry.get("senses") or []
+        total_senses += len(senses)
         for s in senses:
             d = s.get("def", "")
             is_fo, _, _ = extract_form_of_info(d, None)
             if is_fo:
                 form_of_leaks.append(f"{word}: {d}")
+            if (s.get("ar") or "").strip():
+                senses_with_arabic += 1
+            if s.get("tags"):
+                register_tagged_senses += 1
         pos_list = [(s.get("pos") or "").lower() for s in senses]
         if "verb" in pos_list and pos_list[0] != "verb":
             verb_order_failures.append(word)
@@ -1331,33 +1398,79 @@ def evaluate_pack_quality_gates(words_map: dict, idioms_map: dict, reverse_list:
         if is_inflected_phrasal_noise(p, meta.get("def", ""), False)
         or p in {"eats with", "eats at", "eats away", "eats into", "eats in", "eats of", "eats from", "eats for"}
     ]
+    idioms_with_arabic = sum(1 for meta in idioms_map.values() if (meta.get("ar") or "").strip())
     missing_golden = [v for v in GOLDEN_VERBS_30 if v not in words_map]
     collision_stats = analyze_arabic_collisions(reverse_list)
 
+    # Golden Arabic homograph ("مر" -> مُرّ, مَرَّ, مِرّ)
+    murr_vocs = {
+        item.get("voc", "")
+        for item in reverse_list
+        if item.get("ar") == "مر"
+    }
+    murr_variants_present = len(murr_vocs)
+
+    # Golden colloquial checks ("because" -> عَلَشَان, "want" -> عَايِز & wanna)
+    because_col = [c.get("arabic", "") for c in (words_map.get("because") or {}).get("colloquialArabic", [])]
+    want_slang = [s.get("term", "") for s in (words_map.get("want") or {}).get("informalSlang", [])]
+    golden_colloquial_ok = ("عَلَشَان" in because_col) and ("wanna" in want_slang)
+    golden_idioms_present = all(k in idioms_map for k in ("hit the town", "piece of cake", "break a leg"))
+
+    size_ok = compressed_bytes == 0 or compressed_bytes < 80 * 1024 * 1024
+    passed = (
+        len(form_of_leaks) == 0
+        and len(inflected_idiom_leaks) == 0
+        and len(verb_order_failures) == 0
+        and len(dialect_order_failures) == 0
+        and len(missing_golden) == 0
+        and murr_variants_present >= 3
+        and golden_colloquial_ok
+        and golden_idioms_present
+        and size_ok
+    )
+
     report = {
         "total_words": len(words_map),
+        "en_words": en_words,
+        "ar_words": ar_words,
+        "total_senses": total_senses,
+        "senses_with_arabic": senses_with_arabic,
+        "senses_with_arabic_pct": round((senses_with_arabic * 100.0 / max(1, total_senses)), 2),
         "total_idioms": len(idioms_map),
+        "idioms_with_arabic": idioms_with_arabic,
+        "idioms_with_arabic_pct": round((idioms_with_arabic * 100.0 / max(1, len(idioms_map))), 2),
         "total_reverse_ar": len(reverse_list),
+        "diacritized_reverse_count": collision_stats.get("diacritized_reverse_count", 0),
+        "diacritized_reverse_pct": round(collision_stats.get("diacritized_reverse_ratio", 0.0) * 100.0, 2),
+        "colloquial_word_count": colloquial_word_count,
+        "colloquial_variant_count": colloquial_variant_count,
+        "egyptian_variant_count": egyptian_variant_count,
+        "slang_word_count": slang_word_count,
+        "slang_item_count": slang_item_count,
+        "register_tagged_senses": register_tagged_senses,
+        "inflected_entries": inflected_entries,
         "form_of_leaks": len(form_of_leaks),
         "form_of_leak_samples": form_of_leaks[:10],
         "inflected_idiom_leaks": len(inflected_idiom_leaks),
         "inflected_idiom_samples": inflected_idiom_leaks[:10],
         "verb_order_failures": len(verb_order_failures),
         "verb_order_failure_samples": verb_order_failures[:10],
+        "dialect_order_failures": len(dialect_order_failures),
         "golden_verbs_present": len(GOLDEN_VERBS_30) - len(missing_golden),
         "golden_verbs_total": len(GOLDEN_VERBS_30),
         "missing_golden_verbs": missing_golden,
+        "murr_variants_present": murr_variants_present,
+        "golden_colloquial_ok": golden_colloquial_ok,
+        "golden_idioms_present": golden_idioms_present,
         "ambiguous_skeletons": collision_stats.get("ambiguous_skeletons", 0),
-        "passed": (
-            len(form_of_leaks) == 0
-            and len(inflected_idiom_leaks) == 0
-            and len(verb_order_failures) == 0
-        ),
+        "compressed_size_bytes": compressed_bytes,
+        "compressed_size_mb": round(compressed_bytes / (1024 * 1024), 2) if compressed_bytes else 0.0,
+        "passed": passed,
     }
     return report
 
 
-def run_fixture_verification(out_report_path: str = None) -> dict:
+def run_fixture_verification(out_report_path: str = None, out_pack_path: str = None) -> dict:
     """
     Deterministic offline verification harness exercising process_kaikki_english +
     categorization + verb-first ranking + gate assertions over representative multi-source entries.
@@ -1461,6 +1574,7 @@ def run_fixture_verification(out_report_path: str = None) -> dict:
 
     from colloquial_seed_data import apply_colloquial_seed_to_pack
     apply_curated_idioms(idioms_map)
+    apply_common_names(words_map, reverse_ar)
     apply_curated_ambiguous_arabic(reverse_ar)
     apply_colloquial_seed_to_pack(words_map, reverse_ar)
     finalize_word_senses(words_map)
@@ -1473,7 +1587,15 @@ def run_fixture_verification(out_report_path: str = None) -> dict:
             "matches": list(matches_dict.values()),
         })
 
-    report = evaluate_pack_quality_gates(words_map, idioms_map, reverse_list)
+    compressed_bytes = 0
+    if out_pack_path:
+        words_sorted = sorted(words_map.values(), key=lambda x: (x.get("rank", 999999), x.get("word", "")))
+        idioms_sorted = sorted(idioms_map.values(), key=lambda x: (x.get("rank", 999999), x.get("phrase", "")))
+        reverse_list.sort(key=lambda g: (0 if has_diacritics(g["voc"]) else 1, g["ar"], g["voc"]))
+        collision_stats = analyze_arabic_collisions(reverse_list)
+        compressed_bytes = serialize_pack(words_sorted, idioms_sorted, reverse_list, out_pack_path, collision_stats=collision_stats)
+
+    report = evaluate_pack_quality_gates(words_map, idioms_map, reverse_list, compressed_bytes=compressed_bytes)
     assert report["passed"], f"Fixture gate failed: {report}"
     assert report["golden_verbs_present"] == len(GOLDEN_VERBS_30)
     assert words_map.get("eats", {}).get("inflectionOf", {}).get("base") == "eat"
@@ -1490,17 +1612,103 @@ def run_fixture_verification(out_report_path: str = None) -> dict:
     return report
 
 
+def verify_built_pack(pack_path: str, out_report_path: str = None) -> dict:
+    """
+    Loads a built dictionary pack (.json.gz or .json) and executes golden checks across every word,
+    idiom, colloquial/slang section, and reverse Arabic group.
+    """
+    if not os.path.exists(pack_path):
+        raise FileNotFoundError(f"Pack not found: {pack_path}")
+
+    compressed_bytes = os.path.getsize(pack_path)
+    opener = gzip.open if pack_path.endswith(".gz") else open
+    with opener(pack_path, "rt", encoding="utf-8") as fh:
+        payload = json.load(fh)
+
+    if isinstance(payload, dict):
+        words_list = payload.get("words") or []
+        idioms_list = payload.get("idioms") or []
+        reverse_list = payload.get("reverse_ar") or []
+    elif isinstance(payload, list):
+        words_list = payload
+        idioms_list = []
+        reverse_list = []
+    else:
+        raise ValueError("Unsupported dictionary pack format")
+
+    words_map = {}
+    for w in words_list:
+        word_str = (w.get("word") or "").strip()
+        lang_str = (w.get("lang") or "en").lower()
+        key = f"ar:{word_str}" if lang_str == "ar" else word_str.lower()
+        if key:
+            words_map[key] = w
+
+    idioms_map = {
+        (i.get("phrase") or "").strip().lower(): i
+        for i in idioms_list
+        if (i.get("phrase") or "").strip()
+    }
+
+    report = evaluate_pack_quality_gates(
+        words_map=words_map,
+        idioms_map=idioms_map,
+        reverse_list=reverse_list,
+        compressed_bytes=compressed_bytes,
+    )
+    if out_report_path:
+        with open(out_report_path, "w", encoding="utf-8") as rf:
+            json.dump(report, rf, indent=2, ensure_ascii=False)
+    status = "PASS" if report.get("passed") else "FAIL"
+    print(f"[verify-pack:{status}] {json.dumps(report, ensure_ascii=False)}")
+    return report
+
+
+def write_markdown_report(report: dict, md_path: str, source_label: str):
+    lines = [
+        f"## Pack Verification Summary ({source_label})",
+        f"- **Gate Status**: **{'PASS' if report.get('passed') else 'FAIL'}**",
+        f"- **Words**: `{report.get('total_words', 0):,}` (EN: `{report.get('en_words', 0):,}`, AR: `{report.get('ar_words', 0):,}`)",
+        f"- **Senses**: `{report.get('total_senses', 0):,}` (with Arabic: `{report.get('senses_with_arabic', 0):,}` / `{report.get('senses_with_arabic_pct', 0.0)}%`, register-tagged: `{report.get('register_tagged_senses', 0):,}`)",
+        f"- **Idioms & Phrasal Verbs**: `{report.get('total_idioms', 0):,}` (with Arabic: `{report.get('idioms_with_arabic', 0):,}` / `{report.get('idioms_with_arabic_pct', 0.0)}%`)",
+        f"- **Reverse Arabic Forms**: `{report.get('total_reverse_ar', 0):,}` (diacritized: `{report.get('diacritized_reverse_count', 0):,}` / `{report.get('diacritized_reverse_pct', 0.0)}%`, ambiguous skeletons: `{report.get('ambiguous_skeletons', 0):,}`)",
+        f"- **Colloquial & Slang**: `{report.get('colloquial_variant_count', 0):,}` dialect variants across `{report.get('colloquial_word_count', 0):,}` entries (`{report.get('egyptian_variant_count', 0):,}` Egyptian), `{report.get('slang_item_count', 0):,}` informal/slang items",
+        f"- **Golden Verbs Present**: `{report.get('golden_verbs_present', 0)} / {report.get('golden_verbs_total', 30)}`",
+        f"- **Leaks & Violations**: `form_of_leaks={report.get('form_of_leaks', 0)}`, `inflected_idiom_leaks={report.get('inflected_idiom_leaks', 0)}`, `verb_order_failures={report.get('verb_order_failures', 0)}`, `dialect_order_failures={report.get('dialect_order_failures', 0)}`",
+        f"- **Golden Homograph `مر`**: `{report.get('murr_variants_present', 0)}` vocalized groups",
+    ]
+    if report.get("compressed_size_bytes", 0) > 0:
+        lines.append(
+            f"- **Pack Size**: `{report['compressed_size_bytes']:,}` bytes (`{report.get('compressed_size_mb', 0.0)} MB`)"
+        )
+    with open(md_path, "w", encoding="utf-8") as mf:
+        mf.write("\n".join(lines) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build dictionary-pack.json.gz (< 80 MB)")
     parser.add_argument("--out", default="dictionary-pack.json.gz", help="Output .json.gz file path")
     parser.add_argument("--cache-dir", default="/tmp/lexicon_build_cache", help="Download cache dir")
     parser.add_argument("--fail-on-gate", action="store_true", help="Fail non-zero if quality gates detect leaks or ordering violations")
     parser.add_argument("--verify-fixtures", action="store_true", help="Run deterministic offline quality-gate verification over fixtures without downloading multi-GB dumps")
+    parser.add_argument("--fixture-pack-out", default="", help="Optional .json.gz path to serialize the fixture pack for --verify-pack testing")
+    parser.add_argument("--verify-pack", default="", help="Verify an already-built dictionary pack (.json.gz or .json) against all golden checks")
     parser.add_argument("--report-out", default="", help="Optional path to write JSON gate metrics")
+    parser.add_argument("--markdown-report", default="", help="Optional path to write Markdown pack metrics report")
     args = parser.parse_args()
 
+    if args.verify_pack:
+        report = verify_built_pack(args.verify_pack, args.report_out or None)
+        if args.markdown_report:
+            write_markdown_report(report, args.markdown_report, source_label=os.path.basename(args.verify_pack))
+        if args.fail_on_gate and not report.get("passed"):
+            sys.exit(1)
+        return
+
     if args.verify_fixtures:
-        report = run_fixture_verification(args.report_out or None)
+        report = run_fixture_verification(args.report_out or None, args.fixture_pack_out or None)
+        if args.markdown_report:
+            write_markdown_report(report, args.markdown_report, source_label="synthetic-fixtures")
         if args.fail_on_gate and not report.get("passed"):
             sys.exit(1)
         return
@@ -1591,6 +1799,8 @@ def main():
     if args.report_out:
         with open(args.report_out, "w", encoding="utf-8") as rf:
             json.dump(gate_report, rf, indent=2, ensure_ascii=False)
+    if args.markdown_report:
+        write_markdown_report(gate_report, args.markdown_report, source_label=os.path.basename(args.out))
     if args.fail_on_gate and not gate_report.get("passed"):
         sys.exit(f"FATAL: Quality gate failed: {gate_report}")
     print(

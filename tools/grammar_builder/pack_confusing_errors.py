@@ -1,7 +1,7 @@
 """Category 24: Common errors and confusing word pairs (~110 topics, including Arabic-speaker L1 traps)."""
 
 from typing import List, Dict, Any, Tuple
-from common import make_topic, wp
+from common import build_correct_err_options, build_wrong_distractor_options, make_topic, wp
 
 
 def build_confusing_errors() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -1054,30 +1054,27 @@ def build_confusing_errors() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]
             (f"Key distinction: {f_en}.", f"الفرق الجوهري: {f_ar}"),
             (f"Common trap: Avoid '{w_ex}'; write '{r_ex}'.", f"فخ شائع: تجنب '{w_ex}'، والصواب '{r_ex}'."),
         ]
-        err_opts = []
-        for c in [w_ex, e1, e2, r_ex]:
-            if c not in err_opts:
-                err_opts.append(c)
-        while len(err_opts) < 4:
-            err_opts.append(f"Valid usage: {e2}")
+        err_opts = build_correct_err_options(w_ex, e1, e2, r_ex)
+        q3_opts = build_wrong_distractor_options(e1, w_ex, blank_s, [d1, d2, d3])
+        q5_opts = build_wrong_distractor_options(r_ex, w_ex, blank_s, [d2, d3, d1])
         q_specs = [
             ("FillIn", f"Choose the accurate word/form: {blank_s}", f"اختر الكلمة أو الصيغة الصحيحة ({t_ar}):",
              [ans, d1, d2, d3], ans,
              f"'{ans}' fits this rule: {f_en}.",
              f"الإجابة الصحيحة هي '{ans}': {f_ar}"),
             ("ErrorSpotting", "Spot the sentence containing a common grammar or word-choice error:", "حدد الجملة التي تحتوي على خطأ شائع:",
-             err_opts[:4], w_ex,
+             err_opts, w_ex,
              f"Correction: '{r_ex}'. {ar_en}",
              f"التصحيح: '{r_ex}'. {ar_ar}"),
             ("MCQ", f"Which sentence is completely accurate?", f"أي جملة سليمة تماماً من الأخطاء؟",
-             [e1, w_ex, f"Incorrect: {w_ex}", f"Wrong pair: {w_ex}"], e1,
+             q3_opts, e1,
              f"'{e1}' cleanly distinguishes the forms.",
              f"الجملة '{e1}' تستخدم الكلمات بدقة."),
             ("MCQ", f"Which rule correctly explains {t_en}?", f"أي قاعدة تشرح '{t_ar}' بدقة؟",
              [f_en, "Both forms are completely interchangeable in every context", "Always add -s to pluralize adjectives and uncountables", "Keep redundant pronouns inside relative clauses"],
              f_en, ov_en, ov_ar),
             ("MCQ", f"How should you fix '{w_ex}'?", f"كيف تصحح الجملة الخاطئة '{w_ex}'؟",
-             [r_ex, w_ex, f"Keep '{w_ex}'", f"Add 'will' after 'if' in '{w_ex}'"],
+             q5_opts,
              r_ex, f"Replace with '{r_ex}'.", f"الصواب هو '{r_ex}'."),
         ]
         ls_item, qs_item = make_topic(

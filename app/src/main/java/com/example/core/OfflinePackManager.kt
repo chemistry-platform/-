@@ -5,6 +5,14 @@ import android.os.SystemClock
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.Log
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import com.example.BuildConfig
 import com.example.data.local.LexiconDao
 import com.example.data.local.OfflinePackWordEntity
@@ -32,6 +40,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import kotlin.coroutines.coroutineContext
 
@@ -96,8 +105,12 @@ class OfflinePackManager(
     @Volatile
     private var initialized = false
 
+    @androidx.annotation.VisibleForTesting
+    internal var packDownloadUrlOverride: String? = null
+
     val packDownloadUrl: String
-        get() = "https://github.com/${BuildConfig.GITHUB_REPO}/releases/download/dictionary-pack/dictionary-pack.json.gz"
+        get() = packDownloadUrlOverride
+            ?: "https://github.com/${BuildConfig.GITHUB_REPO}/releases/download/dictionary-pack/dictionary-pack.json.gz"
 
     private val partFile: File
         get() = File(appContext.cacheDir, "dictionary-pack.json.gz.part")
@@ -148,7 +161,7 @@ class OfflinePackManager(
 
     fun checkForUpdates() {
         if (downloadJob?.isActive == true) return
-        if (BuildConfig.GITHUB_REPO == "unknown/unknown" || !BuildConfig.GITHUB_REPO.contains("/") || !networkMonitor.isOnline()) {
+        if (AppUpdateManager.parseRepoOwnerAndName(BuildConfig.GITHUB_REPO) == null || !networkMonitor.isOnline()) {
             scope.launch { refreshStatus(updateAvailable = false, updateMsg = "Up to date") }
             return
         }
@@ -176,172 +189,242 @@ class OfflinePackManager(
         }
     }
 
+    fun syncAutoDownloadSchedule(wifiOnlyEnabled: Boolean) {
+        runCatching {
+            val workManager = WorkManager.getInstance(appContext)
+            if (!wifiOnlyEnabled) {
+                workManager.cancelUniqueWork(UNIQUE_AUTO_DOWNLOAD_WORK)
+                workManager.cancelUniqueWork(UNIQUE_AUTO_UPDATE_WORK)
+                return
+            }
+            val oneTimeConstraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.UNMETERED)
+                .build()
+            val oneTimeRequest = OneTimeWorkRequestBuilder<ProPackDownloadWorker>()
+                .setConstraints(oneTimeConstraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+                .build()
+            workManager.enqueueUniqueWork(
+                UNIQUE_AUTO_DOWNLOAD_WORK,
+                ExistingWorkPolicy.KEEP,
+                oneTimeRequest
+            )
+
+            val periodicConstraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.UNMETERED)
+                .setRequiresBatteryNotLow(true)
+                .build()
+            val periodicRequest = PeriodicWorkRequestBuilder<ProPackDownloadWorker>(7, TimeUnit.DAYS)
+                .setConstraints(periodicConstraints)
+                .build()
+            workManager.enqueueUniquePeriodicWork(
+                UNIQUE_AUTO_UPDATE_WORK,
+                ExistingPeriodicWorkPolicy.KEEP,
+                periodicRequest
+            )
+        }.onFailure { e ->
+            Log.w(TAG, "Unable to sync WorkManager Pro Pack schedule", e)
+        }
+    }
+
     fun startDownload() {
         if (downloadJob?.isActive == true) return
-        if (BuildConfig.GITHUB_REPO == "unknown/unknown" || !BuildConfig.GITHUB_REPO.contains("/")) {
-            scope.launch {
-                val (wordCount, idiomCount, reverseCount) = withContext(Dispatchers.IO) {
-                    Triple(dao.getOfflinePackCount(), dao.getPackIdiomCount(), dao.getReverseArabicCount())
-                }
-                val installed = wordCount > 0 || idiomCount > 0
-                val diskBytes = if (installed) prefs.getLong(KEY_PACK_DISK_BYTES, 0L) else 0L
-                _state.value = OfflinePackState.Error(
-                    message = "Pro Pack is unavailable right now",
-                    isInstalled = installed,
-                    wordCount = wordCount,
-                    diskSizeBytes = diskBytes,
-                    idiomCount = idiomCount,
-                    reverseCount = reverseCount
-                )
+        downloadJob = scope.launch {
+            downloadOrUpdateSuspend(forceDownload = true)
+        }
+    }
+
+    suspend fun downloadOrUpdateSuspend(forceDownload: Boolean = false): Result<Boolean> {
+        if (AppUpdateManager.parseRepoOwnerAndName(BuildConfig.GITHUB_REPO) == null) {
+            val (wordCount, idiomCount, reverseCount) = withContext(Dispatchers.IO) {
+                Triple(dao.getOfflinePackCount(), dao.getPackIdiomCount(), dao.getReverseArabicCount())
             }
-            return
+            val installed = wordCount > 0 || idiomCount > 0
+            val diskBytes = if (installed) prefs.getLong(KEY_PACK_DISK_BYTES, 0L) else 0L
+            _state.value = OfflinePackState.Error(
+                message = "Pro Pack is unavailable right now",
+                isInstalled = installed,
+                wordCount = wordCount,
+                diskSizeBytes = diskBytes,
+                idiomCount = idiomCount,
+                reverseCount = reverseCount
+            )
+            return Result.failure(PackUnavailableException("GitHub repo not configured"))
         }
         if (!networkMonitor.isOnline()) {
-            scope.launch {
-                val (wordCount, idiomCount, reverseCount) = withContext(Dispatchers.IO) {
-                    Triple(dao.getOfflinePackCount(), dao.getPackIdiomCount(), dao.getReverseArabicCount())
-                }
-                val installed = wordCount > 0 || idiomCount > 0
-                val diskBytes = if (installed) prefs.getLong(KEY_PACK_DISK_BYTES, 0L) else 0L
-                _state.value = OfflinePackState.Error(
-                    message = "No internet connection",
-                    isInstalled = installed,
-                    wordCount = wordCount,
-                    diskSizeBytes = diskBytes,
-                    idiomCount = idiomCount,
-                    reverseCount = reverseCount
-                )
+            val (wordCount, idiomCount, reverseCount) = withContext(Dispatchers.IO) {
+                Triple(dao.getOfflinePackCount(), dao.getPackIdiomCount(), dao.getReverseArabicCount())
             }
-            return
+            val installed = wordCount > 0 || idiomCount > 0
+            val diskBytes = if (installed) prefs.getLong(KEY_PACK_DISK_BYTES, 0L) else 0L
+            _state.value = OfflinePackState.Error(
+                message = "No internet connection",
+                isInstalled = installed,
+                wordCount = wordCount,
+                diskSizeBytes = diskBytes,
+                idiomCount = idiomCount,
+                reverseCount = reverseCount
+            )
+            return Result.failure(PackUnavailableException("No internet connection"))
         }
 
-        downloadJob = scope.launch {
-            val tempFile = partFile
-            try {
-                val existingBytes = withContext(Dispatchers.IO) {
-                    if (tempFile.exists()) tempFile.length() else 0L
+        if (!forceDownload) {
+            val alreadyInstalled = withContext(Dispatchers.IO) {
+                dao.getOfflinePackCount() > 0 || dao.getPackIdiomCount() > 0
+            }
+            if (alreadyInstalled) {
+                val hasUpdate = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val req = Request.Builder()
+                            .url(packDownloadUrl)
+                            .head()
+                            .header("User-Agent", "Al-Makhzanji-Dictionary/1.0 (Android)")
+                            .build()
+                        okHttpClient.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) return@use false
+                            val remoteEtag = resp.header("ETag").orEmpty().trim()
+                            val remoteLen = resp.header("Content-Length")?.toLongOrNull() ?: 0L
+                            val localEtag = prefs.getString(KEY_PACK_ETAG, "").orEmpty()
+                            val localLen = prefs.getLong(KEY_PACK_TOTAL_BYTES, 0L)
+                            (remoteEtag.isNotBlank() && localEtag.isNotBlank() && remoteEtag != localEtag) ||
+                                (remoteLen > 0L && localLen > 0L && remoteLen != localLen)
+                        }
+                    }.getOrDefault(false)
                 }
-                val savedTotal = prefs.getLong(KEY_PACK_TOTAL_BYTES, 0L)
-                _state.value = OfflinePackState.Downloading(
-                    progress = if (savedTotal > 0L) (existingBytes.toFloat() / savedTotal.toFloat()).coerceIn(0f, 0.7f) else 0f,
-                    indeterminate = existingBytes == 0L,
-                    statusText = "Downloading Pro Pack...",
-                    downloadedBytes = existingBytes,
-                    totalBytes = savedTotal
-                )
+                if (!hasUpdate) {
+                    refreshStatus(updateAvailable = false, updateMsg = "Up to date")
+                    return Result.success(false)
+                }
+            }
+        }
 
-                val downloadedBytes = withContext(Dispatchers.IO) {
-                    var resumeOffset = if (tempFile.exists()) tempFile.length() else 0L
-                    val reqBuilder = Request.Builder()
-                        .url(packDownloadUrl)
-                        .header("User-Agent", "Al-Makhzanji-Dictionary/1.0 (Android)")
-                    if (resumeOffset > 0L) {
-                        reqBuilder.header("Range", "bytes=$resumeOffset-")
-                    }
+        val tempFile = partFile
+        return try {
+            val existingBytes = withContext(Dispatchers.IO) {
+                if (tempFile.exists()) tempFile.length() else 0L
+            }
+            val savedTotal = prefs.getLong(KEY_PACK_TOTAL_BYTES, 0L)
+            _state.value = OfflinePackState.Downloading(
+                progress = if (savedTotal > 0L) (existingBytes.toFloat() / savedTotal.toFloat()).coerceIn(0f, 0.7f) else 0f,
+                indeterminate = existingBytes == 0L,
+                statusText = "Downloading Pro Pack...",
+                downloadedBytes = existingBytes,
+                totalBytes = savedTotal
+            )
 
-                    var etagHeader = ""
-                    okHttpClient.newCall(reqBuilder.build()).execute().use { response ->
-                        if (response.code == 416) {
-                            // Partial file already complete
-                        } else if (!response.isSuccessful && response.code != 206) {
-                            throw PackUnavailableException("HTTP ${response.code}")
-                        } else {
-                            val isPartial = response.code == 206
-                            if (!isPartial) {
-                                resumeOffset = 0L
-                            }
-                            etagHeader = response.header("ETag").orEmpty().trim()
-                            val body = response.body ?: throw PackUnavailableException("Empty body")
-                            val contentLen = body.contentLength()
-                            val total = if (contentLen > 0L) resumeOffset + contentLen else -1L
-                            if (total > 0L) {
-                                prefs.edit().putLong(KEY_PACK_TOTAL_BYTES, total).apply()
-                            }
-                            FileOutputStream(tempFile, isPartial).use { out ->
-                                val buf = ByteArray(16 * 1024)
-                                var copied = resumeOffset
-                                var lastPct = -1
-                                var lastEmitMs = 0L
-                                val input = body.byteStream()
-                                while (true) {
-                                    coroutineContext.ensureActive()
-                                    val read = input.read(buf)
-                                    if (read == -1) break
-                                    out.write(buf, 0, read)
-                                    copied += read
-                                    if (total > 0L) {
-                                        val fraction = (copied.toFloat() / total.toFloat()).coerceIn(0f, 0.7f)
-                                        val pct = (copied * 100 / total).toInt().coerceIn(0, 100)
-                                        val nowMs = SystemClock.elapsedRealtime()
-                                        if (pct != lastPct && (pct == 100 || (nowMs - lastEmitMs) >= 350L)) {
-                                            lastPct = pct
-                                            lastEmitMs = nowMs
-                                            _state.value = OfflinePackState.Downloading(
-                                                progress = fraction,
-                                                indeterminate = false,
-                                                statusText = "Downloading Pro Pack ($pct%)...",
-                                                downloadedBytes = copied,
-                                                totalBytes = total
-                                            )
-                                        }
+            val downloadedBytes = withContext(Dispatchers.IO) {
+                var resumeOffset = if (tempFile.exists()) tempFile.length() else 0L
+                val reqBuilder = Request.Builder()
+                    .url(packDownloadUrl)
+                    .header("User-Agent", "Al-Makhzanji-Dictionary/1.0 (Android)")
+                if (resumeOffset > 0L) {
+                    reqBuilder.header("Range", "bytes=$resumeOffset-")
+                }
+
+                var etagHeader = ""
+                okHttpClient.newCall(reqBuilder.build()).execute().use { response ->
+                    if (response.code == 416) {
+                        // Partial file already complete
+                    } else if (!response.isSuccessful && response.code != 206) {
+                        throw PackUnavailableException("HTTP ${response.code}")
+                    } else {
+                        val isPartial = response.code == 206
+                        if (!isPartial) {
+                            resumeOffset = 0L
+                        }
+                        etagHeader = response.header("ETag").orEmpty().trim()
+                        val body = response.body ?: throw PackUnavailableException("Empty body")
+                        val contentLen = body.contentLength()
+                        val total = if (contentLen > 0L) resumeOffset + contentLen else -1L
+                        if (total > 0L) {
+                            prefs.edit().putLong(KEY_PACK_TOTAL_BYTES, total).apply()
+                        }
+                        FileOutputStream(tempFile, isPartial).use { out ->
+                            val buf = ByteArray(16 * 1024)
+                            var copied = resumeOffset
+                            var lastPct = -1
+                            var lastEmitMs = 0L
+                            val input = body.byteStream()
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val read = input.read(buf)
+                                if (read == -1) break
+                                out.write(buf, 0, read)
+                                copied += read
+                                if (total > 0L) {
+                                    val fraction = (copied.toFloat() / total.toFloat()).coerceIn(0f, 0.7f)
+                                    val pct = (copied * 100 / total).toInt().coerceIn(0, 100)
+                                    val nowMs = SystemClock.elapsedRealtime()
+                                    if (pct != lastPct && (pct == 100 || (nowMs - lastEmitMs) >= 350L)) {
+                                        lastPct = pct
+                                        lastEmitMs = nowMs
+                                        _state.value = OfflinePackState.Downloading(
+                                            progress = fraction,
+                                            indeterminate = false,
+                                            statusText = "Downloading Pro Pack ($pct%)...",
+                                            downloadedBytes = copied,
+                                            totalBytes = total
+                                        )
                                     }
                                 }
-                                out.flush()
                             }
+                            out.flush()
                         }
                     }
-
-                    val gzSize = tempFile.length()
-                    _state.value = OfflinePackState.Downloading(
-                        progress = 0.75f,
-                        indeterminate = true,
-                        statusText = "Indexing words, idioms & Arabic index...",
-                        downloadedBytes = gzSize,
-                        totalBytes = gzSize
-                    )
-
-                    val importedJsonBytes = GZIPInputStream(BufferedInputStream(FileInputStream(tempFile), 32 * 1024)).use { gzStream ->
-                        importPackFromJsonStream(gzStream) { indexedCount ->
-                            val frac = (0.75f + (indexedCount / 200_000f).coerceAtMost(0.24f)).coerceIn(0.75f, 0.99f)
-                            _state.value = OfflinePackState.Downloading(
-                                progress = frac,
-                                indeterminate = false,
-                                statusText = "Indexing Pro Pack ($indexedCount entries)...",
-                                downloadedBytes = gzSize,
-                                totalBytes = gzSize
-                            )
-                        }
-                    }
-                    if (etagHeader.isNotBlank()) {
-                        prefs.edit().putString(KEY_PACK_ETAG, etagHeader).apply()
-                    }
-                    tempFile.delete()
-                    maxOf(importedJsonBytes, gzSize)
                 }
 
-                prefs.edit()
-                    .putLong(KEY_PACK_DISK_BYTES, downloadedBytes)
-                    .apply()
-                refreshStatus()
-            } catch (e: CancellationException) {
-                refreshStatus()
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Pro Pack download failed", e)
-                val (wordCount, idiomCount, reverseCount) = withContext(Dispatchers.IO) {
-                    Triple(dao.getOfflinePackCount(), dao.getPackIdiomCount(), dao.getReverseArabicCount())
-                }
-                val installed = wordCount > 0 || idiomCount > 0
-                val diskBytes = if (installed) prefs.getLong(KEY_PACK_DISK_BYTES, 0L) else 0L
-                _state.value = OfflinePackState.Error(
-                    message = "Pro Pack is unavailable right now",
-                    isInstalled = installed,
-                    wordCount = wordCount,
-                    diskSizeBytes = diskBytes,
-                    idiomCount = idiomCount,
-                    reverseCount = reverseCount
+                val gzSize = tempFile.length()
+                _state.value = OfflinePackState.Downloading(
+                    progress = 0.75f,
+                    indeterminate = true,
+                    statusText = "Indexing words, idioms & Arabic index...",
+                    downloadedBytes = gzSize,
+                    totalBytes = gzSize
                 )
+
+                val importedJsonBytes = GZIPInputStream(BufferedInputStream(FileInputStream(tempFile), 32 * 1024)).use { gzStream ->
+                    importPackFromJsonStream(gzStream) { indexedCount ->
+                        val frac = (0.75f + (indexedCount / 200_000f).coerceAtMost(0.24f)).coerceIn(0.75f, 0.99f)
+                        _state.value = OfflinePackState.Downloading(
+                            progress = frac,
+                            indeterminate = false,
+                            statusText = "Indexing Pro Pack ($indexedCount entries)...",
+                            downloadedBytes = gzSize,
+                            totalBytes = gzSize
+                        )
+                    }
+                }
+                if (etagHeader.isNotBlank()) {
+                    prefs.edit().putString(KEY_PACK_ETAG, etagHeader).apply()
+                }
+                tempFile.delete()
+                maxOf(importedJsonBytes, gzSize)
             }
+
+            prefs.edit()
+                .putLong(KEY_PACK_DISK_BYTES, downloadedBytes)
+                .apply()
+            refreshStatus()
+            Result.success(true)
+        } catch (e: CancellationException) {
+            refreshStatus()
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Pro Pack download failed", e)
+            val (wordCount, idiomCount, reverseCount) = withContext(Dispatchers.IO) {
+                Triple(dao.getOfflinePackCount(), dao.getPackIdiomCount(), dao.getReverseArabicCount())
+            }
+            val installed = wordCount > 0 || idiomCount > 0
+            val diskBytes = if (installed) prefs.getLong(KEY_PACK_DISK_BYTES, 0L) else 0L
+            _state.value = OfflinePackState.Error(
+                message = "Pro Pack is unavailable right now",
+                isInstalled = installed,
+                wordCount = wordCount,
+                diskSizeBytes = diskBytes,
+                idiomCount = idiomCount,
+                reverseCount = reverseCount
+            )
+            Result.failure(e)
         }
     }
 
@@ -694,7 +777,11 @@ class OfflinePackManager(
                 val engDef = sObj.optString("definition", "").trim()
                 val arDef = sObj.optString("definitionArabic", "").trim()
                 val abbr = LinguisticRanker.abbreviatePosTag(pos)
-                if (abbr.isNotBlank()) posList.add(abbr)
+                if (abbr.isNotBlank()) {
+                    posList.add(abbr)
+                } else if (pos.equals("inflection", ignoreCase = true) || InflectionFormHelper.isFormOfGloss(engDef)) {
+                    posList.add("inflection")
+                }
 
                 if (resolvedLang == "en" && arDef.isNotBlank()) {
                     val bucket = groupedGlosses.getOrPut(abbr) { LinkedHashMap() }
@@ -1076,4 +1163,9 @@ class OfflinePackManager(
     }
 
     private class PackUnavailableException(message: String) : Exception(message)
+
+    companion object {
+        const val UNIQUE_AUTO_DOWNLOAD_WORK = "pro_pack_auto_download"
+        const val UNIQUE_AUTO_UPDATE_WORK = "pro_pack_auto_update"
+    }
 }

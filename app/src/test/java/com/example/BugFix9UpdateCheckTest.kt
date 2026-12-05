@@ -259,4 +259,42 @@ class BugFix9UpdateCheckTest {
         )
         assertTrue(minorAvail is AppUpdateManager.UpdateCheckOutcome.UpdateAvailable)
     }
+
+    @Test
+    fun buildDefaults_and_nonAppReleaseTagsVerified() {
+        assertEquals(1, BuildConfig.APP_MAJOR_VERSION)
+        assertEquals("com.aistudio.almakhzanji.krmxvp", BuildConfig.APPLICATION_ID)
+        assertEquals("chemistry-platform/-", BuildConfig.GITHUB_REPO)
+        assertEquals("chemistry-platform" to "-", AppUpdateManager.parseRepoOwnerAndName(BuildConfig.GITHUB_REPO))
+
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = com.example.core.UserSettingsPreferences(context)
+        assertTrue(prefs.autoDownloadPacksOnWifi.value)
+        assertTrue(prefs.showArabicTranslations.value)
+        assertEquals(false, prefs.literalTranslation.value)
+        assertEquals(false, prefs.highContrast.value)
+        assertEquals(1.0f, prefs.audioSpeed.value)
+
+        // voice-pack-5k & data-pack tags must never trigger an APK update dialog
+        val packOnlyReleases = """
+            [
+              {
+                "tag_name": "voice-pack-5k",
+                "draft": false,
+                "prerelease": false,
+                "assets": [{"name": "app-release.apk", "browser_download_url": "https://example.com/bad.apk"}]
+              },
+              {
+                "tag_name": "data-pack-v9",
+                "draft": false,
+                "prerelease": false,
+                "assets": [{"name": "app-release.apk", "browser_download_url": "https://example.com/bad2.apk"}]
+              }
+            ]
+        """.trimIndent()
+        assertTrue(
+            AppUpdateManager.evaluateReleasesJson(packOnlyReleases, installedVersionCode = 1)
+                is AppUpdateManager.UpdateCheckOutcome.UpToDate
+        )
+    }
 }

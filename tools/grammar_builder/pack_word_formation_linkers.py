@@ -1,7 +1,7 @@
 """Categories 21 (Word formation) & 16 (Linking words and discourse markers) (~110 topics)."""
 
 from typing import List, Dict, Any, Tuple
-from common import make_topic, wp
+from common import build_correct_err_options, build_wrong_distractor_options, make_topic, wp
 
 
 def build_word_formation_and_linkers() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -839,26 +839,23 @@ def build_word_formation_and_linkers() -> Tuple[List[Dict[str, Any]], List[Dict[
             (f"Formation rule: {f_en}.", f"قاعدة الصياغة: {f_ar}"),
             (f"Avoid common error: '{w_ex}' -> '{r_ex}'.", f"تجنب الخطأ الشائع: '{w_ex}' -> '{r_ex}'."),
         ]
-        err_opts = []
-        for c in [w_ex, e2, r_ex, e1]:
-            if c not in err_opts:
-                err_opts.append(c)
-        while len(err_opts) < 4:
-            err_opts.append(f"Correct example: {e2}")
+        err_opts = build_correct_err_options(w_ex, e2, r_ex, e1)
+        q3_opts = build_wrong_distractor_options(e2, w_ex, blank_s, [d1, d2, d3])
+        q5_opts = build_wrong_distractor_options(r_ex, w_ex, blank_s, [d2, d3, d1])
         q_specs = [
             ("FillIn", f"Choose the properly formed word: {blank_s}", f"اختر الكلمة المصاغة صواباً ({t_ar}):",
              [ans, d1, d2, d3], ans,
              f"'{ans}' follows the rule: {f_en}.",
              f"الإجابة '{ans}' تطبق القاعدة: {f_ar}"),
             ("ErrorSpotting", "Which sentence contains a word-formation or spelling mistake?", "أي جملة تحتوي على خطأ في الصياغة أو الإملاء؟",
-             err_opts[:4], w_ex, f"Correct form: '{r_ex}'.", f"الصواب: '{r_ex}'."),
+             err_opts, w_ex, f"Correct form: '{r_ex}'.", f"الصواب: '{r_ex}'."),
             ("MCQ", f"Which sentence applies '{t_en}' correctly?", f"أي جملة تطبق '{t_ar}' بصورة سليمة؟",
-             [e2, w_ex, f"Incorrect: {w_ex}", f"Wrong form: {w_ex}"], e2, ov_en, ov_ar),
+             q3_opts, e2, ov_en, ov_ar),
             ("MCQ", f"Select the accurate rule for {t_en}:", f"اختر القاعدة الصحيحة لـ ({t_ar}):",
              [f_en, "Attach any prefix to any root arbitrarily", "Always keep silent -e and -y unchanged before every suffix", "Pluralize modifiers before nouns"],
              f_en, ov_en, ov_ar),
             ("MCQ", f"Fix the error in '{w_ex}':", f"صحّح الخطأ في '{w_ex}':",
-             [r_ex, w_ex, f"Unchanged: {w_ex}", f"Invalid: {w_ex}"], r_ex, ar_en, ar_ar),
+             q5_opts, r_ex, ar_en, ar_ar),
         ]
         ls_item, qs_item = make_topic(
             lid=lid, category=cat_wf, level=lvl, curriculum=curr,
@@ -877,7 +874,7 @@ def build_word_formation_and_linkers() -> Tuple[List[Dict[str, Any]], List[Dict[
     for spec in extra_wf_lk:
         if len(spec) == 19:
             (lid, lvl, curr, cat_here, t_en, t_ar, f_en, f_ar, e1, e1a, e2, e2a, ar_en, ar_ar, blank_s, ans, d1, d2, d3) = spec
-            w_ex = blank_s.replace("____", d1) if "____" in blank_s else f"Wrong: {d1}"
+            w_ex = blank_s.replace("____", d1) if "____" in blank_s else f"She chose {d1} instead of {ans}."
             r_ex = blank_s.replace("____", ans) if "____" in blank_s else e2
         else:
             (lid, lvl, curr, cat_here, t_en, t_ar, f_en, f_ar, e1, e1a, e2, e2a, w_ex, r_ex, ar_en, ar_ar, blank_s, ans, d1, d2, d3) = spec
@@ -887,24 +884,21 @@ def build_word_formation_and_linkers() -> Tuple[List[Dict[str, Any]], List[Dict[
             (f"Rule: {f_en}.", f"القاعدة: {f_ar}"),
             (f"Correction: '{w_ex}' -> '{r_ex}'.", f"التصحيح: '{w_ex}' -> '{r_ex}'."),
         ]
-        err_opts = []
-        for c in [w_ex, e2, r_ex, e1]:
-            if c not in err_opts:
-                err_opts.append(c)
-        while len(err_opts) < 4:
-            err_opts.append(f"Standard: {e2}")
+        err_opts = build_correct_err_options(w_ex, e2, r_ex, e1)
+        q3_opts = build_wrong_distractor_options(e2, w_ex, blank_s, [d1, d2, d3])
+        q5_opts = build_wrong_distractor_options(r_ex, w_ex, blank_s, [d2, d3, d1])
         q_specs = [
             ("FillIn", f"Complete the sentence: {blank_s}", f"أكمل الجملة بالخيار الصحيح ({t_ar}):",
              [ans, d1, d2, d3], ans, f"'{ans}' matches {f_en}.", f"الإجابة '{ans}' تطابق {f_ar}"),
             ("ErrorSpotting", "Spot the erroneous sentence:", "حدد الجملة الخاطئة:",
-             err_opts[:4], w_ex, f"Correct form: '{r_ex}'.", f"الصواب: '{r_ex}'."),
+             err_opts, w_ex, f"Correct form: '{r_ex}'.", f"الصواب: '{r_ex}'."),
             ("MCQ", f"Which sentence uses '{t_en}' properly?", f"أي جملة تستخدم '{t_ar}' بدقة؟",
-             [e2, w_ex, f"Wrong: {w_ex}", f"Invalid: {w_ex}"], e2, ov_en, ov_ar),
+             q3_opts, e2, ov_en, ov_ar),
             ("MCQ", f"Identify the true rule for {t_en}:", f"حدد القاعدة الصحيحة لـ ({t_ar}):",
              [f_en, "Always join two clauses with a single comma before however", "Always put 'despite of' before clauses", "Ignore subject-verb agreement with 'as well as'"],
              f_en, ov_en, ov_ar),
             ("MCQ", f"Select the corrected version of '{w_ex}':", f"اختر التصحيح المناسب للجملة '{w_ex}':",
-             [r_ex, w_ex, f"Keep error: {w_ex}", f"Repeat error: {w_ex}"], r_ex, ar_en, ar_ar),
+             q5_opts, r_ex, ar_en, ar_ar),
         ]
         ls_item, qs_item = make_topic(
             lid=lid, category=cat_here, level=lvl, curriculum=curr,

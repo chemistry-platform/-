@@ -28,6 +28,13 @@ class AlMakhzanjiApplication : Application() {
         }.onFailure {
             Log.e(TAG, "Failed installing CrashReporter in onCreate", it)
         }
+        runCatching {
+            appContainer.offlinePackManager.syncAutoDownloadSchedule(
+                appContainer.userSettingsPreferences.autoDownloadPacksOnWifi.value
+            )
+        }.onFailure {
+            Log.w(TAG, "Failed syncing Pro Pack auto-download schedule", it)
+        }
     }
 
     private companion object {

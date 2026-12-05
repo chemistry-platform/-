@@ -373,7 +373,8 @@ class EgyptianColloquialStore(private val context: Context?) {
                     when {
                         it.variant.arabicNormalized == norm -> 0
                         it.variant.arabicNormalized.startsWith(norm) -> 1
-                        else -> 2
+                        it.variant.arabicNormalized.endsWith(norm) -> 2
+                        else -> 3
                     }
                 }.thenBy { dialectOrder(it.variant.dialect) }
                     .thenBy { it.variant.arabicNormalized.length }
@@ -407,11 +408,15 @@ class EgyptianColloquialStore(private val context: Context?) {
             val lower = trimmed.lowercase(Locale.US)
             val matchedSlang = data.allSlangEntries.filter { sl ->
                 val t = sl.term.lowercase(Locale.US)
-                t.startsWith(lower) || (lower.length >= 3 && t.contains(lower))
+                t.startsWith(lower) || t.endsWith(lower) || (lower.length >= 3 && t.contains(lower))
             }.sortedBy {
-                if (it.term.lowercase(Locale.US) == lower) 0
-                else if (it.term.lowercase(Locale.US).startsWith(lower)) 1
-                else 2
+                val t = it.term.lowercase(Locale.US)
+                when {
+                    t == lower -> 0
+                    t.startsWith(lower) -> 1
+                    t.endsWith(lower) -> 2
+                    else -> 3
+                }
             }.take(limit)
 
             return matchedSlang.map { sl ->

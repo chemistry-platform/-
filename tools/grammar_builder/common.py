@@ -321,6 +321,117 @@ def make_verb_pattern_pack(
     return lesson, questions
 
 
+_CLEAN_CORRECT_SENTENCES = [
+    "She completed her assignment before the deadline.",
+    "They reviewed the grammar rules carefully together.",
+    "The students practiced accurate sentence structure in class.",
+]
+
+_SYNTACTIC_CORRUPTIONS = [
+    (" is ", " are "),
+    (" are ", " is "),
+    (" was ", " were "),
+    (" were ", " was "),
+    (" has ", " have "),
+    (" have ", " has "),
+    (" does ", " do "),
+    (" doesn't ", " don't "),
+    (" don't ", " doesn't "),
+    (" to ", " for "),
+    (" in ", " on "),
+    (" on ", " at "),
+    (" at ", " in "),
+    (" for ", " since "),
+    (" will ", " would "),
+    (" a ", " an "),
+    (" an ", " a "),
+    (" who ", " which "),
+    (" which ", " who "),
+    (" much ", " many "),
+    (" many ", " much "),
+]
+
+_FALLBACK_GRAMMAR_DISTRACTORS = [
+    "Always omit the auxiliary verb before the subject",
+    "Place plural endings on uncountable abstract nouns",
+    "Combine 'did' directly with a past tense verb form",
+    "Insert a redundant object pronoun at the end of relative clauses",
+]
+
+
+def _fill_blank_variant(blank_s: str, token: str) -> str:
+    if not blank_s or not token:
+        return ""
+    for marker in ("____", "___"):
+        if marker in blank_s:
+            return blank_s.replace(marker, token, 1).strip()
+    return ""
+
+
+def build_correct_err_options(w_ex: str, e1: str, e2: str, r_ex: str) -> List[str]:
+    err_opts: List[str] = []
+    for c in (w_ex, e1, e2, r_ex):
+        s = (c or "").strip()
+        if s and s not in err_opts:
+            err_opts.append(s)
+    for filler in _CLEAN_CORRECT_SENTENCES:
+        if len(err_opts) >= 4:
+            break
+        if filler not in err_opts:
+            err_opts.append(filler)
+    return err_opts[:4]
+
+
+def build_wrong_distractor_options(
+    correct_s: str,
+    w_ex: str,
+    blank_s: str = "",
+    wrong_choices: Optional[List[str]] = None,
+) -> List[str]:
+    out: List[str] = []
+    for base in (correct_s, w_ex):
+        s = (base or "").strip()
+        if s and s not in out:
+            out.append(s)
+
+    if blank_s and wrong_choices:
+        for ch in wrong_choices:
+            if len(out) >= 4:
+                break
+            filled = _fill_blank_variant(blank_s, (ch or "").strip())
+            if filled and filled != correct_s and filled not in out:
+                out.append(filled)
+
+    seed = (w_ex or correct_s or "").strip()
+    for src, dst in _SYNTACTIC_CORRUPTIONS:
+        if len(out) >= 4:
+            break
+        if src in seed:
+            mutated = seed.replace(src, dst, 1).strip()
+            if mutated and mutated != correct_s and mutated not in out:
+                out.append(mutated)
+
+    for seed_alt in (correct_s, w_ex):
+        if len(out) >= 4:
+            break
+        text = (seed_alt or "").strip()
+        for src, dst in _SYNTACTIC_CORRUPTIONS:
+            if len(out) >= 4:
+                break
+            if src in text:
+                mutated = text.replace(src, dst, 1).strip()
+                if mutated and mutated != correct_s and mutated not in out:
+                    out.append(mutated)
+
+    for fb in _FALLBACK_GRAMMAR_DISTRACTORS:
+        if len(out) >= 4:
+            break
+        if fb != correct_s and fb not in out:
+            out.append(fb)
+
+    return out[:4]
+
+
 def build_from_compact_specs(
     specs: List[Tuple],
     ar_note_en_default: str,
@@ -328,8 +439,8 @@ def build_from_compact_specs(
     extra_alias_ar: str,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
-    Each tuple in specs has 20 items:
-    (lid, cat, lvl, curr, t_en, t_ar, f_en, f_ar, e1, e1a, e2, e2a, w_ex, r_ex, note_en, note_ar, blank_s, ans, d1, d2, d3) -> 21 items
+    Each tuple in specs has 21 items:
+    (lid, cat, lvl, curr, t_en, t_ar, f_en, f_ar, e1, e1a, e2, e2a, w_ex, r_ex, note_en, note_ar, blank_s, ans, d1, d2, d3)
     """
     lessons: List[Dict[str, Any]] = []
     questions: List[Dict[str, Any]] = []
@@ -341,31 +452,25 @@ def build_from_compact_specs(
             (f"Structure & rule: {f_en}.", f"القاعدة والتركيب: {f_ar}"),
             (f"Key note: {n_en}", f"ملاحظة هامة: {n_ar}"),
         ]
-        err_opts: List[str] = []
-        for c in [w_ex, e1, e2, r_ex]:
-            if c not in err_opts:
-                err_opts.append(c)
-        for fallback in [f"Valid form: {e1}", f"Valid form: {e2}", f"Accepted usage: {r_ex}"]:
-            if len(err_opts) >= 4:
-                break
-            if fallback not in err_opts:
-                err_opts.append(fallback)
+        err_opts = build_correct_err_options(w_ex, e1, e2, r_ex)
+        q3_opts = build_wrong_distractor_options(e1, w_ex, blank_s, [d1, d2, d3])
+        q5_opts = build_wrong_distractor_options(r_ex, w_ex, blank_s, [d2, d3, d1])
         q_specs = [
             ("FillIn", f"Choose the correct option: {blank_s}", f"اختر الإجابة الصحيحة لإكمال الجملة ({t_ar}):",
              [ans, d1, d2, d3], ans,
              f"'{ans}' fits the rule: {f_en}.",
              f"الإجابة الصحيحة هي '{ans}': {f_ar}"),
             ("ErrorSpotting", "Which sentence contains a grammatical error?", "أي جملة تحتوي على خطأ نحوي؟",
-             err_opts[:4], w_ex,
+             err_opts, w_ex,
              f"Correction: '{r_ex}'. {n_en}",
              f"التصحيح: '{r_ex}'. {n_ar}"),
             ("MCQ", f"Which sentence correctly applies '{t_en}'?", f"أي جملة تطبق '{t_ar}' بدقة؟",
-             [e1, w_ex, f"Incorrect: {w_ex}", f"Avoid: {w_ex}"], e1, ov_en, ov_ar),
+             q3_opts, e1, ov_en, ov_ar),
             ("MCQ", f"Identify the accurate grammar formula for {t_en}:", f"اختر الصيغة النحوية الصحيحة لـ ({t_ar}):",
              [f_en, "Omit main verbs after subjects", "Always mix past and future forms randomly", "Ignore singular/plural agreement"],
              f_en, ov_en, ov_ar),
             ("MCQ", f"Select the corrected version of '{w_ex}':", f"اختر التصحيح السليم للجملة '{w_ex}':",
-             [r_ex, w_ex, f"Still wrong: {w_ex}", f"Unchanged: {w_ex}"], r_ex, n_en, n_ar),
+             q5_opts, r_ex, n_en, n_ar),
         ]
         ls_item, qs_item = make_topic(
             lid=lid, category=cat, level=lvl, curriculum=curr,

@@ -1,7 +1,7 @@
 """Category 9: Verb patterns (gerunds, infinitives, object+to, bare inf, prep+gerund, meaning shifts)."""
 
 from typing import List, Dict, Any, Tuple
-from common import make_verb_pattern_pack, make_lesson, make_q, rule, ex, wp
+from common import build_correct_err_options, build_wrong_distractor_options, make_verb_pattern_pack, make_lesson, make_q, rule, ex, wp
 
 
 def build_verb_patterns() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -951,17 +951,13 @@ def build_verb_patterns() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             aliases_ar=[t_ar, "أنماط الأفعال"],
         )
         lessons.append(lesson)
-        err_opts = []
-        for cand in [w_ex, ex_pairs[0][0], ex_pairs[1][0], ex_pairs[2][0], r_ex]:
-            if cand not in err_opts:
-                err_opts.append(cand)
-        err_opts = err_opts[:4]
+        err_opts = build_correct_err_options(w_ex, ex_pairs[0][0], ex_pairs[1][0], ex_pairs[2][0])
         q_list = [
             make_q(
                 f"q_vp_{lid}_1", lesson["id"], "MCQ",
                 f"Choose the grammatically correct sentence for '{t_en}':",
                 f"اختر الجملة الصحيحة نحوياً وفق قاعدة ({t_ar}):",
-                [r_ex, w_ex, ex_pairs[0][0] if False else f"Incorrect: {w_ex}", f"Invalid form: {r_ex.replace(' to ', ' ') if ' to ' in r_ex else w_ex + ' now'}"],
+                build_wrong_distractor_options(r_ex, w_ex),
                 r_ex, m_en, m_ar, curr,
             ),
             make_q(
@@ -982,14 +978,14 @@ def build_verb_patterns() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
                 f"q_vp_{lid}_4", lesson["id"], "MCQ",
                 f"How should you rewrite the incorrect sentence '{w_ex}'?",
                 f"ما التصحيح السليم للجملة الخاطئة: '{w_ex}'؟",
-                [r_ex, w_ex, w_ex.replace("to ", "for ") if "to " in w_ex else f"{w_ex} (unchanged)", f"{w_ex} — keep as is"],
+                build_wrong_distractor_options(r_ex, w_ex),
                 r_ex, m_en, m_ar, curr,
             ),
             make_q(
                 f"q_vp_{lid}_5", lesson["id"], "MCQ",
                 f"Which natural example correctly applies '{t_en}'?",
                 f"أي مثال طبيعي يطبق قاعدة ({t_ar}) بصورة سليمة؟",
-                [ex_pairs[2][0], w_ex, f"Wrong pattern: {w_ex}", f"Unnatural: {w_ex}"],
+                build_wrong_distractor_options(ex_pairs[2][0], w_ex),
                 ex_pairs[2][0], ov_en, ov_ar, curr,
             ),
         ]

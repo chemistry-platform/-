@@ -787,6 +787,7 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                     questions = questions,
                     lessonTitle = lesson?.titleEn ?: args.lessonId,
                     category = lesson?.category.orEmpty(),
+                    audioManager = appContainer.audioPlayerManager,
                     onBack = { navController.popBackStack() }
                 )
             }

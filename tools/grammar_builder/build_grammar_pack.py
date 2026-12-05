@@ -58,6 +58,33 @@ EXPECTED_CATEGORIES: List[str] = [
 FORBIDDEN_MARKERS = ("TODO", "TBD", "FIXME", "lorem ipsum", "placeholder", "dummy text")
 
 
+BANNED_OPTION_PREFIXES = (
+    "Valid form:",
+    "Valid usage:",
+    "Unchanged:",
+    "Incorrect:",
+    "Incorrect form:",
+    "Still wrong:",
+    "Avoid:",
+    "Wrong pair:",
+    "Wrong choice:",
+    "Wrong form:",
+    "Wrong usage:",
+    "Wrong pattern:",
+    "Non-standard:",
+    "Natural usage:",
+    "Accepted usage:",
+    "Accepted form:",
+    "Correct example:",
+    "Invalid:",
+    "Invalid form:",
+    "Unnatural:",
+    "Standard:",
+    "Keep error:",
+    "Repeat error:",
+)
+
+
 def validate_pack(lessons: List[Dict[str, Any]], questions: List[Dict[str, Any]]) -> None:
     if len(lessons) < 1000:
         raise AssertionError(f"Expected >= 1000 lessons, found {len(lessons)}")
@@ -105,6 +132,14 @@ def validate_pack(lessons: List[Dict[str, Any]], questions: List[Dict[str, Any]]
                 raise AssertionError(f"Question {q['id']} has duplicate options: {opts}")
             if corr not in opts:
                 raise AssertionError(f"Question {q['id']} answer {corr!r} missing from {opts}")
+            for opt in opts:
+                if (
+                    any(opt.startswith(prefix) for prefix in BANNED_OPTION_PREFIXES)
+                    or (opt.startswith("Wrong:") and "Right:" not in opt)
+                    or "(unchanged)" in opt
+                    or "keep as is" in opt
+                ):
+                    raise AssertionError(f"Question {q['id']} has placeholder distractor: {opt!r}")
         q_by_lesson[lid].append(q)
 
     dup_qids = [k for k, v in Counter(q_ids).items() if v > 1]

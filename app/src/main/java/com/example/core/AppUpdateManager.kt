@@ -420,9 +420,7 @@ class AppUpdateManager(
 
                 val tagName = releaseObj.optString("tag_name", "").trim()
                 if (tagName.isEmpty()) continue
-                if (tagName.equals("dictionary-pack", ignoreCase = true) ||
-                    tagName.contains("dictionary-pack", ignoreCase = true)
-                ) {
+                if (isNonAppReleaseTag(tagName)) {
                     continue
                 }
 
@@ -479,9 +477,15 @@ class AppUpdateManager(
             }
         }
 
+        internal fun isNonAppReleaseTag(tagName: String): Boolean {
+            return tagName.contains("dictionary-pack", ignoreCase = true) ||
+                tagName.contains("voice-pack", ignoreCase = true) ||
+                tagName.contains("data-pack", ignoreCase = true)
+        }
+
         internal fun parseVersionAfterLastDot(tagName: String?): Int? {
             val raw = tagName?.trim() ?: return null
-            if (raw.isEmpty() || raw.contains("dictionary-pack", ignoreCase = true)) return null
+            if (raw.isEmpty() || isNonAppReleaseTag(raw)) return null
             val lastDot = raw.lastIndexOf('.')
             if (lastDot < 0 || lastDot >= raw.length - 1) return null
             val suffix = raw.substring(lastDot + 1).trim()

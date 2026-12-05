@@ -643,4 +643,70 @@ class DictionaryPackAndSearchTest {
         assertEquals(1, cached.size)
         assertEquals("المَعْنَى العَرَبِي", cached.first().translatedText)
     }
+
+    @Test
+    fun searchRanking_nonStarvedEndsWithAndContains_baseLemmaPriority_andArabicSymmetry() = runBlocking {
+        val manyPrefixEatWords = (1..35).joinToString(",") { i ->
+            """{"word":"eatpre$i","lang":"en","rank":${1000 + i},"preview":"v. تجربة$i","senses":[{"pos":"verb","def":"Test eat prefix $i","ar":"تجربة$i"}]}"""
+        }
+        val manySuffixEatWords = (1..25).joinToString(",") { i ->
+            """{"word":"${'a' + (i % 20)}suf$i" ,"lang":"en","rank":${2000 + i},"preview":"n. لاحقة$i","senses":[{"pos":"noun","def":"Noise suffix","ar":"لاحقة$i"}]}"""
+        }
+        val rankingPack = """
+        {
+          "version": 2,
+          "words": [
+            {"word": "eat", "lang": "en", "rank": 20, "preview": "v. يَأْكُل؛ يَتَنَاوَل", "senses": [{"pos": "verb", "def": "To consume food.", "ar": "يَأْكُل"}]},
+            {"word": "eating", "lang": "en", "rank": 150, "preview": "n. أَكْل", "senses": [{"pos": "noun", "def": "The act of consuming food.", "ar": "أَكْل"}]},
+            {"word": "eats", "lang": "en", "rank": 40, "preview": "n. طَعَام", "senses": [{"pos": "inflection", "def": "third-person singular simple present indicative of eat", "ar": "يَأْكُل"}]},
+            {"word": "heat", "lang": "en", "rank": 90, "preview": "n. حَرَارَة؛ v. يُسَخِّن", "senses": [{"pos": "verb", "def": "To make warm or hot.", "ar": "يُسَخِّن"}]},
+            {"word": "seat", "lang": "en", "rank": 180, "preview": "n. مَقْعَد", "senses": [{"pos": "noun", "def": "A place to sit.", "ar": "مَقْعَد"}]},
+            {"word": "create", "lang": "en", "rank": 80, "preview": "v. يَخْلُق؛ يُنْشِئ", "senses": [{"pos": "verb", "def": "To bring into existence.", "ar": "يَخْلُق"}]},
+            {"word": "weather", "lang": "en", "rank": 110, "preview": "n. طَقْس", "senses": [{"pos": "noun", "def": "Atmospheric state.", "ar": "طَقْس"}]},
+            $manyPrefixEatWords,
+            $manySuffixEatWords
+          ],
+          "idioms": [
+            {"phrase": "eat out", "def": "To dine at a restaurant.", "ar": "يَتَنَاوَل الطَّعَام خَارِج المَنْزِل", "cat": "PHRASAL_VERB", "rank": 10}
+          ],
+          "reverse_ar": [
+            {"ar": "كتب", "voc": "كَتَبَ", "matches": [{"en": "write", "pos": "verb", "def": "To write.", "rank": 30, "src": "wiktionary"}]},
+            {"ar": "كتاب", "voc": "كِتَاب", "matches": [{"en": "book", "pos": "noun", "def": "A book.", "rank": 25, "src": "wiktionary"}]},
+            {"ar": "مكتب", "voc": "مَكْتَب", "matches": [{"en": "office", "pos": "noun", "def": "An office.", "rank": 70, "src": "wiktionary"}]},
+            {"ar": "مكتبة", "voc": "مَكْتَبَة", "matches": [{"en": "library", "pos": "noun", "def": "A library.", "rank": 90, "src": "wiktionary"}]}
+          ]
+        }
+        """.trimIndent()
+
+        packManager.importPackFromJsonStream(ByteArrayInputStream(rankingPack.toByteArray()))
+
+        // Query "eat" with fetch limit=15 (smaller than 35 startsWith rows):
+        // Exact ("eat") must be #1; base lemma ("eating") ranks before inflected ("eats") and before idiom ("eat out") in startsWith bucket
+        val first10 = repository.getLiveSuggestionsPaged("eat", offset = 0, limit = 15)
+        assertEquals("eat", first10.items.first().word)
+        val eatWords = first10.items.map { it.word }
+        assertTrue(eatWords.indexOf("eating") in 1 until eatWords.indexOf("eats").let { if (it == -1) Int.MAX_VALUE else it })
+
+        // Expanded search even with 37 startsWith matches still includes endsWith ("heat", "seat") and contains ("create", "weather"),
+        // with endsWith ordered before middle contains
+        val all = repository.getLiveSuggestionsPaged("eat", offset = 0, limit = 100).items.map { it.word }
+        assertTrue("eat out" in all)
+        assertTrue("heat" in all)
+        assertTrue("seat" in all)
+        assertTrue("create" in all)
+        assertTrue("weather" in all)
+        assertTrue(all.indexOf("eats") < all.indexOf("eat out"))
+        assertTrue(all.indexOf("eat out") < all.indexOf("heat"))
+        assertTrue(all.indexOf("heat") < all.indexOf("seat"))
+        assertTrue(all.indexOf("seat") < all.indexOf("create"))
+        assertTrue(all.indexOf("create") < all.indexOf("weather"))
+
+        // Symmetrical Arabic search for "كتب": exact ("كَتَبَ" / endsWith "مَكْتَب" / middle "مَكْتَبَة")
+        val arAll = repository.getLiveSuggestionsPaged("كتب", offset = 0, limit = 40).items.map { it.word }
+        assertTrue("كَتَبَ" in arAll)
+        assertTrue("مَكْتَب" in arAll)
+        assertTrue("مَكْتَبَة" in arAll)
+        assertTrue(arAll.indexOf("كَتَبَ") < arAll.indexOf("مَكْتَب"))
+        assertTrue(arAll.indexOf("مَكْتَب") < arAll.indexOf("مَكْتَبَة"))
+    }
 }

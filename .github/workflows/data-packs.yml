@@ -1,0 +1,153 @@
+name: Build & Verify Automatic Data Packs
+
+on:
+  schedule:
+    # Weekly Monday 03:00 UTC automatic data pack rebuild & quality gate verification
+    - cron: "0 3 * * 1"
+  push:
+    paths:
+      - ".github/scripts/**"
+      - "tools/grammar_builder/**"
+      - "app/src/main/assets/*colloquial*"
+      - "app/src/main/assets/grammar_*"
+      - ".github/workflows/data-packs.yml"
+  workflow_dispatch:
+    inputs:
+      rebuild_voice_pack:
+        description: "Also trigger the Kokoro offline voice pack rebuild workflow"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  verify-grammar-and-colloquial:
+    name: Verify Grammar (1,063 lessons) & Colloquial Assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build & verify Grammar and Colloquial bundled assets
+        run: |
+          python3 tools/grammar_builder/build_grammar_pack.py
+          python3 - << 'PYEOF'
+          import gzip, json
+
+          with gzip.open("app/src/main/assets/grammar_lessons.json.gz", "rt", encoding="utf-8") as f:
+              lessons = json.load(f)
+          with gzip.open("app/src/main/assets/grammar_questions.json.gz", "rt", encoding="utf-8") as f:
+              questions = json.load(f)
+          with gzip.open("app/src/main/assets/egyptian_colloquial.json.gz", "rt", encoding="utf-8") as f:
+              colloquial = json.load(f)
+
+          assert len(lessons) == 1063, f"Expected 1063 lessons, got {len(lessons)}"
+          assert len(questions) == 5315, f"Expected 5315 questions, got {len(questions)}"
+          banned = (
+              "Valid form:", "Valid usage:", "Unchanged:", "Incorrect:", "Incorrect form:",
+              "Still wrong:", "Avoid:", "Wrong pair:", "Wrong choice:", "Wrong form:",
+              "Wrong usage:", "Wrong pattern:", "Non-standard:", "Natural usage:",
+              "Accepted usage:", "Accepted form:", "Correct example:", "Invalid:",
+              "Invalid form:", "Unnatural:", "Standard:", "Keep error:", "Repeat error:"
+          )
+          for q in questions:
+              for opt in q.get("options", []):
+                  assert not any(opt.startswith(b) for b in banned), f"Placeholder option found: {opt}"
+                  assert not (opt.startswith("Wrong:") and "Right:" not in opt), f"Placeholder option found: {opt}"
+          assert len(colloquial.get("colloquial", [])) > 0, "Colloquial asset is empty"
+          assert colloquial.get("egyptian_count", 0) > 0, "Missing Egyptian colloquial entries"
+          print(
+              f"Verified lessons={len(lessons)}, questions={len(questions)}, "
+              f"egyptian={colloquial.get('egyptian_count', 0)}, slang={colloquial.get('slang_count', 0)}"
+          )
+          PYEOF
+
+      - name: Verify dictionary script quality fixtures
+        run: |
+          python3 .github/scripts/build_dictionary_pack.py \
+            --verify-fixtures \
+            --fail-on-gate \
+            --markdown-report fixture_quality_report.md
+
+      - name: Upload grammar & fixture verification report
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-packs-fixture-report
+          path: fixture_quality_report.md
+
+  build-and-verify-dictionary-pack:
+    name: Build, Gate & Publish Pro Pack (dictionary-pack.json.gz)
+    needs: verify-grammar-and-colloquial
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade pip nltk
+
+      - name: Build dictionary-pack.json.gz (< 80 MB)
+        run: |
+          python3 .github/scripts/build_dictionary_pack.py \
+            --out dictionary-pack.json.gz \
+            --fail-on-gate \
+            --markdown-report pack_quality_report.md
+
+      - name: Verify compressed pack size, golden gates & checksum
+        run: |
+          SIZE=$(stat -c%s dictionary-pack.json.gz)
+          echo "dictionary-pack.json.gz size: $SIZE bytes"
+          if [ "$SIZE" -ge 83886080 ]; then
+            echo "::error::dictionary-pack.json.gz is >= 80 MB ($SIZE bytes)."
+            exit 1
+          fi
+          python3 .github/scripts/build_dictionary_pack.py \
+            --verify-pack dictionary-pack.json.gz \
+            --fail-on-gate \
+            --markdown-report pack_quality_report.md
+          sha256sum dictionary-pack.json.gz > dictionary-pack.json.gz.sha256
+          cat pack_quality_report.md
+
+      - name: Upload Pro Pack verification report
+        uses: actions/upload-artifact@v4
+        with:
+          name: pro-pack-quality-report
+          path: |
+            pack_quality_report.md
+            dictionary-pack.json.gz.sha256
+
+      - name: Publish Pre-release "dictionary-pack"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dictionary-pack
+          name: "Offline Dictionary Pack (v2)"
+          prerelease: true
+          files: |
+            dictionary-pack.json.gz
+            dictionary-pack.json.gz.sha256
+            pack_quality_report.md
+          body_path: pack_quality_report.md
+
+  optional-voice-pack:
+    name: Dispatch Voice Pack Build (when requested)
+    needs: verify-grammar-and-colloquial
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild_voice_pack == true }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger voice-clips.yml workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run voice-clips.yml --repo "${{ github.repository }}"

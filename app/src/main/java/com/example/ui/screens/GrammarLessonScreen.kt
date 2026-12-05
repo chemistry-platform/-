@@ -74,6 +74,16 @@ fun GrammarLessonScreen(
     val playingKey by audioManager.playingKey.collectAsStateWithLifecycle()
     var displayMode by remember { mutableIntStateOf(2) } // 0 = English, 1 = Arabic, 2 = Both
 
+    fun speakToggle(key: String, text: String, audioUrl: String? = null) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        if (playingKey == key) {
+            audioManager.stopPlayback()
+        } else {
+            audioManager.playSentenceAudio(sentence = cleaned, audioUrl = audioUrl, key = key)
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -195,18 +205,37 @@ fun GrammarLessonScreen(
                                 }
                             }
                         }
-                        if (displayMode != 1) {
-                            Text(
-                                text = lesson.titleEn,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = colors.onBackground
-                            )
-                        }
-                        if (displayMode != 0) {
-                            Text(
-                                text = lesson.titleAr,
-                                style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
-                                color = semantic.arabicText
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (displayMode != 1) {
+                                    Text(
+                                        text = lesson.titleEn,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = colors.onBackground
+                                    )
+                                }
+                                if (displayMode != 0) {
+                                    Text(
+                                        text = lesson.titleAr,
+                                        style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
+                                        color = semantic.arabicText
+                                    )
+                                }
+                            }
+                            val titleKey = "g_title_${lesson.id}"
+                            val titleSpoken = if (displayMode == 1) lesson.titleAr else lesson.titleEn
+                            SentenceSpeakerButton(
+                                isPlaying = playingKey == titleKey,
+                                onClick = { speakToggle(titleKey, titleSpoken) },
+                                contentDescription = "Listen to lesson title",
+                                modifier = Modifier.testTag("grammar_title_speak")
                             )
                         }
                     }
@@ -214,7 +243,20 @@ fun GrammarLessonScreen(
 
                 // Overview
                 item(key = "lesson_overview") {
-                    GrammarSectionCard(titleEn = "Overview", titleAr = "نظرة عامة") {
+                    val ovKey = "g_ov_${lesson.id}"
+                    val ovSpoken = if (displayMode == 1) lesson.overviewAr else lesson.overviewEn
+                    GrammarSectionCard(
+                        titleEn = "Overview",
+                        titleAr = "نظرة عامة",
+                        headerAction = {
+                            SentenceSpeakerButton(
+                                isPlaying = playingKey == ovKey,
+                                onClick = { speakToggle(ovKey, ovSpoken) },
+                                contentDescription = "Listen to overview",
+                                modifier = Modifier.testTag("grammar_overview_speak")
+                            )
+                        }
+                    ) {
                         if (displayMode != 1) {
                             Text(text = lesson.overviewEn, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
                         }
@@ -231,11 +273,21 @@ fun GrammarLessonScreen(
 
                 // Form / Formula (Purple formula accent, Arabic text stays ARABIC_BLUE)
                 item(key = "lesson_form") {
+                    val formKey = "g_form_${lesson.id}"
+                    val formSpoken = if (displayMode == 1) lesson.formAr else lesson.formEn
                     GrammarSectionCard(
                         titleEn = "Form",
                         titleAr = "الصيغة والقاعدة",
                         accentBorderColor = semantic.formulaPurple,
-                        titleAccentColor = semantic.formulaPurple
+                        titleAccentColor = semantic.formulaPurple,
+                        headerAction = {
+                            SentenceSpeakerButton(
+                                isPlaying = playingKey == formKey,
+                                onClick = { speakToggle(formKey, formSpoken) },
+                                contentDescription = "Listen to formula",
+                                modifier = Modifier.testTag("grammar_form_speak")
+                            )
+                        }
                     ) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -268,7 +320,9 @@ fun GrammarLessonScreen(
                     item(key = "lesson_rules") {
                         GrammarSectionCard(titleEn = "Rules and Uses", titleAr = "القواعد والاستخدامات") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                lesson.rules.forEach { rule ->
+                                lesson.rules.forEachIndexed { ruleIdx, rule ->
+                                    val ruleKey = "g_rule_${lesson.id}_$ruleIdx"
+                                    val ruleSpoken = if (displayMode == 1) rule.descriptionAr else rule.descriptionEn
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                                         Text(
                                             text = "${rule.number}.",
@@ -288,6 +342,12 @@ fun GrammarLessonScreen(
                                                 )
                                             }
                                         }
+                                        SentenceSpeakerButton(
+                                            isPlaying = playingKey == ruleKey,
+                                            onClick = { speakToggle(ruleKey, ruleSpoken) },
+                                            contentDescription = "Listen to rule ${rule.number}",
+                                            modifier = Modifier.testTag("grammar_rule_speak_$ruleIdx")
+                                        )
                                     }
                                 }
                             }
@@ -372,11 +432,25 @@ fun GrammarLessonScreen(
                 // Comparison Notes (Teal accent)
                 if (lesson.comparisonNotesEn.isNotBlank() || lesson.comparisonNotesAr.isNotBlank()) {
                     item(key = "lesson_comparison") {
+                        val compKey = "g_comp_${lesson.id}"
+                        val compSpoken = if (displayMode == 1 || lesson.comparisonNotesEn.isBlank()) {
+                            lesson.comparisonNotesAr
+                        } else {
+                            lesson.comparisonNotesEn
+                        }
                         GrammarSectionCard(
                             titleEn = "Comparison & Nuances",
                             titleAr = "فروق ومقارنات دقيقة",
                             accentBorderColor = semantic.tipTeal,
-                            titleAccentColor = semantic.tipTeal
+                            titleAccentColor = semantic.tipTeal,
+                            headerAction = {
+                                SentenceSpeakerButton(
+                                    isPlaying = playingKey == compKey,
+                                    onClick = { speakToggle(compKey, compSpoken) },
+                                    contentDescription = "Listen to comparison notes",
+                                    modifier = Modifier.testTag("grammar_comparison_speak")
+                                )
+                            }
                         ) {
                             if (displayMode != 1 && lesson.comparisonNotesEn.isNotBlank()) {
                                 Text(text = lesson.comparisonNotesEn, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
@@ -406,6 +480,8 @@ fun GrammarLessonScreen(
                                 for (i in 0 until count) {
                                     val en = lesson.commonMistakesEn.getOrNull(i).orEmpty()
                                     val ar = lesson.commonMistakesAr.getOrNull(i).orEmpty()
+                                    val mKey = "g_mistake_${lesson.id}_$i"
+                                    val mSpoken = if (displayMode == 1 || en.isBlank()) ar else en
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
@@ -427,6 +503,14 @@ fun GrammarLessonScreen(
                                                 )
                                             }
                                         }
+                                        if (mSpoken.isNotBlank()) {
+                                            SentenceSpeakerButton(
+                                                isPlaying = playingKey == mKey,
+                                                onClick = { speakToggle(mKey, mSpoken) },
+                                                contentDescription = "Listen to common mistake",
+                                                modifier = Modifier.testTag("grammar_mistake_speak_$i")
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -437,11 +521,25 @@ fun GrammarLessonScreen(
                 // Watch Out (LIGHT_YELLOW caution highlight accent, Arabic text stays ARABIC_BLUE)
                 if (lesson.watchOutEn.isNotBlank() || lesson.watchOutAr.isNotBlank()) {
                     item(key = "lesson_watch_out") {
+                        val watchKey = "g_watch_${lesson.id}"
+                        val watchSpoken = if (displayMode == 1 || lesson.watchOutEn.isBlank()) {
+                            lesson.watchOutAr
+                        } else {
+                            lesson.watchOutEn
+                        }
                         GrammarSectionCard(
                             titleEn = "Watch Out",
                             titleAr = "انتبه جيداً",
                             accentBorderColor = semantic.cautionHighlight,
-                            titleAccentColor = semantic.cautionHighlight
+                            titleAccentColor = semantic.cautionHighlight,
+                            headerAction = {
+                                SentenceSpeakerButton(
+                                    isPlaying = playingKey == watchKey,
+                                    onClick = { speakToggle(watchKey, watchSpoken) },
+                                    contentDescription = "Listen to watch out note",
+                                    modifier = Modifier.testTag("grammar_watch_speak")
+                                )
+                            }
                         ) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -482,11 +580,25 @@ fun GrammarLessonScreen(
                 // Arabic vs English (Teal accent)
                 if (lesson.arabicVsEnglishEn.isNotBlank() || lesson.arabicVsEnglishAr.isNotBlank()) {
                     item(key = "lesson_ar_vs_en") {
+                        val arEnKey = "g_ar_en_${lesson.id}"
+                        val arEnSpoken = if (displayMode == 1 || lesson.arabicVsEnglishEn.isBlank()) {
+                            lesson.arabicVsEnglishAr
+                        } else {
+                            lesson.arabicVsEnglishEn
+                        }
                         GrammarSectionCard(
                             titleEn = "Arabic vs English",
                             titleAr = "المقارنة بين العربية والإنجليزية",
                             accentBorderColor = semantic.tipTeal,
-                            titleAccentColor = semantic.tipTeal
+                            titleAccentColor = semantic.tipTeal,
+                            headerAction = {
+                                SentenceSpeakerButton(
+                                    isPlaying = playingKey == arEnKey,
+                                    onClick = { speakToggle(arEnKey, arEnSpoken) },
+                                    contentDescription = "Listen to Arabic vs English note",
+                                    modifier = Modifier.testTag("grammar_ar_vs_en_speak")
+                                )
+                            }
                         ) {
                             if (displayMode != 1 && lesson.arabicVsEnglishEn.isNotBlank()) {
                                 Text(text = lesson.arabicVsEnglishEn, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
@@ -507,7 +619,9 @@ fun GrammarLessonScreen(
                     item(key = "lesson_word_list") {
                         GrammarSectionCard(titleEn = "Common Words & Patterns", titleAr = "الكلمات والأنماط الأكثر شيوعاً") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                lesson.wordList.forEach { wp ->
+                                lesson.wordList.forEachIndexed { wpIdx, wp ->
+                                    val wpWordKey = "g_wp_w_${lesson.id}_$wpIdx"
+                                    val wpExKey = "g_wp_ex_${lesson.id}_$wpIdx"
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -521,18 +635,25 @@ fun GrammarLessonScreen(
                                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
                                                     text = wp.wordEn,
                                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = colors.secondary
+                                                    color = colors.secondary,
+                                                    modifier = Modifier.weight(1f)
                                                 )
                                                 Text(
                                                     text = wp.wordAr,
                                                     style = ArabicSublineStyle,
                                                     color = semantic.arabicText
+                                                )
+                                                SentenceSpeakerButton(
+                                                    isPlaying = playingKey == wpWordKey,
+                                                    onClick = { speakToggle(wpWordKey, wp.wordEn) },
+                                                    contentDescription = "Listen to ${wp.wordEn}",
+                                                    modifier = Modifier.testTag("grammar_word_speak_$wpIdx")
                                                 )
                                             }
                                             if (displayMode != 1 && wp.patternEn.isNotBlank()) {
@@ -546,7 +667,24 @@ fun GrammarLessonScreen(
                                                 )
                                             }
                                             if (displayMode != 1 && wp.exampleEn.isNotBlank()) {
-                                                Text(text = wp.exampleEn, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = wp.exampleEn,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = colors.onSurface,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    SentenceSpeakerButton(
+                                                        isPlaying = playingKey == wpExKey,
+                                                        onClick = { speakToggle(wpExKey, wp.exampleEn) },
+                                                        contentDescription = "Listen to example",
+                                                        modifier = Modifier.testTag("grammar_word_ex_speak_$wpIdx")
+                                                    )
+                                                }
                                             }
                                             if (displayMode != 0 && wp.exampleAr.isNotBlank()) {
                                                 Text(
@@ -573,6 +711,7 @@ internal fun GrammarSectionCard(
     titleAr: String,
     accentBorderColor: Color? = null,
     titleAccentColor: Color? = null,
+    headerAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -587,11 +726,22 @@ internal fun GrammarSectionCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SectionHeaderWithArabic(
-                englishTitle = titleEn,
-                arabicSublineOverride = titleAr,
-                titleColor = titleAccentColor ?: colors.onSurface
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    SectionHeaderWithArabic(
+                        englishTitle = titleEn,
+                        arabicSublineOverride = titleAr,
+                        titleColor = titleAccentColor ?: colors.onSurface
+                    )
+                }
+                if (headerAction != null) {
+                    headerAction()
+                }
+            }
             HorizontalDivider(color = semantic.divider, thickness = 1.dp)
             content()
         }

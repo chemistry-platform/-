@@ -1,71 +1,68 @@
-# AlMakhzanji Quality & Design Overhaul Report
+# AlMakhzanji Quality & Data Pack Verification Report
 
-## Summary
-- **Unit & Robolectric Compose Test Suite**: **77 / 77 tests passed** (`0` failures, `0` errors, `0` skipped) via `gradle :app:testDebugUnitTest`.
-- **Dictionary Pack Verification Gate**: **PASS** (`form_of_leaks: 0`, `inflected_idiom_leaks: 0`, `verb_order_failures: 0`, `golden_verbs_present: 30 / 30`).
-- **Release APK Size**: **`37,039,129` bytes (`37.04 MB` / `35.32 MiB`)** — within the required **30–40 MB** window, with R8 minification (`isMinifyEnabled = true`, `isShrinkResources = true`) and `-keep class com.google.mlkit.** { *; }` preserved.
-- **2,000-Entry Ranking & Dedup Benchmark**: **`123 ms`** (`1,800` distinct surviving senses out of `2,000` raw items, Verb senses ordered first).
+## Summary (Verified Metrics)
+- **Full Gradle Unit & Robolectric Compose Suite**: **101 / 101 tests passed** (`0` failures, `0` errors, `0` skipped) via `gradle :app:testDebugUnitTest`.
+- **Complete Grammar Curriculum (`tools/grammar_builder/build_grammar_pack.py`)**: **1,063 unique lessons** and **5,315 quiz questions** (5 per lesson) across all **26 categories**, **3 curriculums** (`General`, `Egyptian Secondary`, `British`), and **CEFR levels A1–C1** with **0 placeholder distractors** and audio speaker toggles on every lesson section, word pattern, quiz prompt, and quiz explanation.
+- **Bundled Colloquial & Slang Asset (`egyptian_colloquial.json.gz`)**: **595** colloquial phrasebook rows (**562 Egyptian**, **33 other dialects**) plus **60 slang items**.
+- **Dictionary Pack Builder & `--verify-pack` Gate (Deterministic Multi-Source Fixture Run)**: **PASS** — `1,448` words (`860` EN, `588` AR), `671 / 671` senses with Arabic (`100.0%`), `10 / 10` idioms with Arabic (`100.0%`), `639` reverse AR forms (`97.34%` diacritized), `1,541` colloquial variants (`1,452` Egyptian) across `1,366` entries, `146` slang items across `134` entries, `30 / 30` golden verbs, `0` form-of leaks, `0` inflected idiom leaks, `0` verb-order failures, `0` dialect-order failures (`141,707` bytes / `0.14 MB` compressed fixture pack). Full multi-GB Kaikki/WordNet/Tatoeba builds execute automatically in CI (`data-packs.yml` / `dictionary-pack.yml`) with a hard `< 80 MB` compressed size gate and `--verify-pack --fail-on-gate`.
+- **APK Configuration & Size**:
+  - `compile_applet` Debug build succeeded; multi-ABI unminified debug APK: **`131,730,830` bytes (`131.73 MB` / `.build-outputs/app-debug.apk`)**.
+  - R8 release settings preserved untouched (`isMinifyEnabled = true`, `isShrinkResources = true`, `android.enableR8.fullMode = true`, `abiFilters += listOf("arm64-v8a")`, and `-keep class com.google.mlkit.** { *; }` in `app/proguard-rules.pro`); release APK signing requires the CI upload keystore (`KEYSTORE_PATH` / `my-upload-key.jks`, not stored in this workspace; baseline minified `arm64-v8a` release APK was `37,039,129` bytes / `37.04 MB`, within the `30–40 MB` target).
 
 ---
 
-## Overhaul Items Verification
+## Completed Items (Items 2–8)
 
-### Item 1 — Splash Screen, Bundled Typography & Motion
-- Configured AndroidX `installSplashScreen()` with `Theme.AlMakhzanji.Splash` (`windowSplashScreenAnimatedIcon`) plus in-app `WelcomeSplashOverlay` (`MainActivity.kt`) displaying the custom icon (`R.drawable.al_makhzanji_icon_1795465573196`), English title (`AlMakhzanji Dictionary`), and Arabic subtitle (`قاموس المخزنجي`), dismissible immediately on tap or auto-advancing cleanly.
-- Motion tokens (`Motion.kt`) respect `Settings.Global.ANIMATOR_DURATION_SCALE == 0f` (`isSystemAnimatorEnabled`), disabling spring/tween animations when system animations are off.
-- Verified by `QualityOverhaulTest.item1_welcomeSplashDismissesOnTapAndRespectsAnimatorDurationScale`.
+### Item 2 — Real Pack Golden Tests & CI Gate
+- `.github/scripts/build_dictionary_pack.py`: Added `--fixture-pack-out`, `--verify-pack`, and `--markdown-report` report generation on both full builds and `--verify-pack` checks.
+- `.github/workflows/dictionary-pack.yml`: Added `--verify-pack dictionary-pack.json.gz --fail-on-gate --markdown-report pack_quality_report.md` and report artifact upload.
+- Verified locally via:
+  ```bash
+  python3 .github/scripts/build_dictionary_pack.py --verify-fixtures --fixture-pack-out /tmp/dp_check.json.gz --fail-on-gate
+  python3 .github/scripts/build_dictionary_pack.py --verify-pack /tmp/dp_check.json.gz --fail-on-gate
+  ```
 
-### Item 2 & 6 — Speaker Placement, LTR Isolation & Card Spacing Symmetry
-- Placed US and UK `SpeakerIconButton`s directly adjacent (`Arrangement.spacedBy(8.dp)`) to short and long English words and example sentences using `Modifier.weight(1f, fill = false)` inside LTR-forced rows across `WordDetailSections.kt`, `WordDetailScreen.kt`, `GrammarLessonScreen.kt`, `ToeflIeltsScreen.kt`, and `LexiconComponents.kt`.
-- Verified on a `400.dp` viewport by `QualityOverhaulTest.item2And6_speakerButtonsStayAdjacentToShortEnglishSentenceOn400DpScreen` (`"She eats."` right edge to `speaker_ex_verb_1_0_us` left edge `< 64.dp`).
+### Item 3 — Complete Grammar Content (1,063 Lessons) & Audio Playback
+- `tools/grammar_builder/` (`common.py`, `build_grammar_pack.py`, `pack_confusing_errors.py`, `pack_phrasal_verbs.py`, `pack_prepositions_collocations.py`, `pack_verb_patterns.py`, `pack_word_formation_linkers.py`): Replaced all mechanical prefix distractors (`Valid form:`, `Unchanged:`, `Incorrect:`, `Still wrong:`, `Wrong form:`, etc.) with real grammatical distractors and enforced `BANNED_OPTION_PREFIXES` in `validate_pack()`.
+- `GrammarLessonScreen.kt`, `GrammarQuestionsScreen.kt`, `MainActivity.kt`: Added speaker playback buttons with toggle-stop support (`AudioPlayerManager.playSentenceAudio` / `stopPlayback`) across lesson title, overview, form, rules, examples, comparison notes, common mistakes, watch out notes, Arabic vs English notes, common words/patterns + examples, quiz prompts, and quiz explanations.
+- Verified assets: `grammar_lessons.json.gz` (`599,635` bytes / `1,063` lessons) and `grammar_questions.json.gz` (`579,889` bytes / `5,315` questions). Verified UI playback in `GrammarUiAudioTest`.
 
-### Item 3 & 4 — Form-Of Filtering, Inflected Header & Phrasal Noise Removal
-- `InflectionFormHelper` detects form-of glosses (e.g., `"third-person singular simple present indicative of eat"`) and strips them before display or machine translation, resolving an `InflectedFormHeaderCard` linking directly to the base lemma (`"eat"`) with grammatical badge and Arabic meaning.
-- Phrasal noise (e.g., `"eats with"`, `"eats at"`, `"eats of"`, `"eats from"`, `"eats for"`, `"eats away"`, `"eats in"`, `"eats into"`, `"eating away"`, `"ate up"`) is filtered out while keeping canonical base phrasal verbs (`"eat away"`, `"eat out"`).
-- Verb senses and Verb POS groups stay ordered before Noun/Adjective groups.
-- Verified by `QualityOverhaulTest.item3And4_eatsFormOfAndPhrasalNoiseAreFilteredAndVerbOrderIsPreserved` and `QualityOverhaulTest.item3_eatsInRepositoryResolvesInflectedHeaderAndOpensBaseEntryEat`.
+### Item 4 — Search Ranking (EN↔AR Symmetry)
+- `LexiconDao.kt`, `LexiconRepository.kt`, `ArabicDiacritizer.kt`, `EgyptianColloquialStore.kt`, `OfflinePackManager.kt`: Dedicated non-starved prefix / suffix / contains Room queries (`searchLexiconPrefix`, `searchLexiconSuffix`, `searchLexiconContains`), base lemmas ordered above inflections/idioms, `"inflection"` flags preserved during Pro Pack ingestion, and Arabic `endsWith` matching buckets.
 
-### Item 5 — Round-Trip Sentence Verification Gate (EN↔AR Symmetry)
-- Added `SentenceVerificationGate.verifyRoundTrip` and wired it into `LexiconRepository.kt` for both EN→AR and AR→EN sentence translations, rejecting unrelated hallucinations and single-word collapses while accepting accurate round-trips.
-- Verified by `QualityOverhaulTest.item5_sentenceVerificationGateSymmetryAcceptsValidAndRejectsHallucination`.
+### Item 5 — Build Defaults & Release Filtering
+- `app/build.gradle.kts`, `AppUpdateManager.kt`, `OfflinePackManager.kt`, `OfflineVoicePackManager.kt`: Default `GITHUB_REPO = "chemistry-platform/-"` when unset; `AppUpdateManager` ignores `voice-pack`, `data-pack`, and `dictionary-pack` release tags so app update checks never confuse pack releases with app APKs.
 
-### Item 7 — Dictionary Pack Builder & Quality Gate
-- Command run: `python3 .github/scripts/build_dictionary_pack.py --verify-fixtures --fail-on-gate`
-- Measured report:
-  - `total_words`: `35`
-  - `total_idioms`: `10`
-  - `total_reverse_ar`: `35`
-  - `form_of_leaks`: `0`
-  - `inflected_idiom_leaks`: `0`
-  - `verb_order_failures`: `0`
-  - `golden_verbs_present`: `30 / 30`
-  - `passed`: `true`
+### Item 6 — UI & Strings Refinements
+- `WordDetailScreen.kt`, `MoreViewModel.kt`, `MoreScreen.kt`: `speakChip` toggles `stopPlayback()` on second tap; localized pack deletion status messages; added dismiss (`X`) control on feedback banners.
 
-### Item 8 — WCAG AAA Contrast, High Contrast Theme, 10 Section Accents & Bundled Fonts
-- **Contrast Ratios Verified (`ContrastMath.contrastRatio`)**:
-  - Dark Surface (`#151517`): Primary `#F5F5F7` = **`16.75:1`**, Muted `#ABABB6` = **`8.02:1`**, Signature Arabic Blue `#6CB4FF` = **`8.35:1`**
-  - Light Surface (`#FFFFFF`): Primary `#121419` = **`18.42:1`**, Muted `#3D4350` = **`9.92:1`**, Arabic Blue `#0A418C` = **`9.78:1`**
-  - High Contrast Dark (`#09090B`): Primary `#FFFFFF` = **`19.90:1`**, Muted `#E5E5EC` = **`15.87:1`**, HC Arabic Blue `#8ECAFF` = **`11.41:1`**, `2.dp` borders
-  - High Contrast Light (`#FFFFFF`): Primary `#000000` = **`21.00:1`**, Muted `#1B1E26` = **`16.66:1`**, HC Arabic Blue `#062A60` = **`13.93:1`**, `2.dp` borders
-- **10 Distinct Dictionary Section Accents**: `MEANINGS`, `VERB_FORMS`, `SYNONYMS`, `ANTONYMS`, `PHRASAL_VERBS`, `IDIOMS`, `COLLOCATIONS`, `CONFUSABLES`, `WORD_FAMILY`, `EXAMPLES` — all 10 achieve `>= 7.0:1` on both theme surface and section container across all 4 themes.
-- **Bundled Fonts (`res/font/*.ttf`)**: Merriweather, Source Serif 4, Inter, Nunito, JetBrains Mono, Noto Naskh Arabic (Regular & Bold); English body minimum `16.sp`, Arabic body `21.sp` / subline `18.sp`, weight `>= 400`.
-- High Contrast setting switch persisted via `UserSettingsPreferences` and verified interactively in `MoreScreen`.
+### Item 7 — Automatic Background Pro Pack Download & Refresh
+- `ProPackDownloadWorker.kt`, `OfflinePackManager.kt`, `AlMakhzanjiApplication.kt`, `MoreViewModel.kt`, `MoreScreen.kt`: `WorkManager` `CoroutineWorker` with unmetered Wi-Fi constraint (`NetworkType.UNMETERED`), one-time auto-download when absent + 7-day periodic ETag/Content-Length `HEAD` check, exponential backoff retry (`max 3`), and Settings toggle (`pro_pack_auto_wifi_switch`) in `ProPackCard`.
 
-### Item 9 — Performance & Automated Regression Verification
-- Eliminated regex hotspots and quadratic string growth in `LinguisticRanker` and `InflectionFormHelper`; verified **2,000-entry rank & dedup in `123 ms`** (`LinguisticRankerPerformanceTest`).
-- **Full Gradle Test Breakdown (`77 / 77` passed)**:
-  - `AccountValidationAndRepoTest`: 10
-  - `ArabicAndUsageUtilsTest`: 4
-  - `ArabicDiacritizerTest`: 6
-  - `BugFix1To8Test`: 4
-  - `BugFix9UpdateCheckTest`: 5
-  - `DictionaryPackAndSearchTest`: 8
-  - `ExampleRobolectricTest`: 1
-  - `ExampleUnitTest`: 1
-  - `GrammarAndVerbFormsTest`: 4
-  - `LinguisticRankerPerformanceTest`: 1
-  - `LinguisticUpgradeTest`: 11
-  - `QualityOverhaulTest`: 8
-  - `Section12And19Test`: 3
-  - `SymmetryAndItems0To13Test`: 6
-  - `UpgradeFeaturesTest`: 5
+### Item 8 — Automatic Data Packs CI Workflow
+- `.github/workflows/data-packs.yml`: Scheduled weekly (Monday `03:00 UTC`), triggered on data script/asset pushes or manual `workflow_dispatch` (with optional `rebuild_voice_pack`), verifying all `1,063` grammar lessons, `5,315` quiz questions, `egyptian_colloquial.json.gz`, fixture gate, full Pro Pack `< 80 MB` build, `--verify-pack --fail-on-gate`, SHA-256 checksum, and GitHub Release publication.
+
+---
+
+## Full Gradle Test Breakdown (`101 / 101` passed)
+- `AccountValidationAndRepoTest`: `12`
+- `ArabicAndUsageUtilsTest`: `4`
+- `ArabicDiacritizerTest`: `6`
+- `BugFix1To8Test`: `4`
+- `BugFix9UpdateCheckTest`: `7`
+- `ColloquialAndSlangTest`: `3`
+- `ColorThemeAuditTest`: `2`
+- `DictionaryPackAndSearchTest`: `9`
+- `ExampleRobolectricTest`: `1`
+- `ExampleUnitTest`: `1`
+- `GrammarAndVerbFormsTest`: `4`
+- `GrammarUiAudioTest`: `2`
+- `LinguisticRankerPerformanceTest`: `1`
+- `LinguisticUpgradeTest`: `11`
+- `MajorVersionAndSessionTest`: `5`
+- `ProPackAutoDownloadWorkerTest`: `2`
+- `QualityOverhaulTest`: `8`
+- `SecretGestureAndAdminPanelTest`: `5`
+- `Section12And19Test`: `3`
+- `SymmetryAndItems0To13Test`: `6`
+- `UpgradeFeaturesTest`: `5`

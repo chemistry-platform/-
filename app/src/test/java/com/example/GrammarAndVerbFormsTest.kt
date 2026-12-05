@@ -66,12 +66,12 @@ class GrammarAndVerbFormsTest {
     }
 
     @Test
-    fun grammarAssets_haveOver1000UniqueLessonsAnd26Categories() {
+    fun grammarAssets_have1063UniqueLessons26CategoriesAllCurriculumsAndLevels() {
         val lessons = loadGzipJson<GrammarLesson>("grammar_lessons.json.gz")
         val questions = loadGzipJson<GrammarQuestion>("grammar_questions.json.gz")
 
-        assertTrue("Expected >= 1000 lessons, got ${lessons.size}", lessons.size >= 1000)
-        assertTrue("Expected >= 5000 questions, got ${questions.size}", questions.size >= 5000)
+        assertEquals("Expected exact 1,063 complete grammar lessons", 1063, lessons.size)
+        assertEquals("Expected exact 5,315 grammar quiz questions (5 per lesson)", 5315, questions.size)
 
         val ids = lessons.map { it.id }
         val titlesEn = lessons.map { it.titleEn.trim() }
@@ -111,6 +111,18 @@ class GrammarAndVerbFormsTest {
         val actualCategories = lessons.map { it.category }.toSet()
         assertEquals(expectedCategories, actualCategories)
 
+        val curriculums = lessons.map { it.curriculum }.toSet()
+        assertTrue(
+            "All 3 curriculums must be represented: $curriculums",
+            curriculums.containsAll(setOf("General", "Egyptian Secondary", "British"))
+        )
+
+        val levels = lessons.map { it.level }.toSet()
+        assertTrue(
+            "All CEFR levels A1-C1 must be represented: $levels",
+            levels.containsAll(setOf("A1", "A2", "B1", "B2", "C1"))
+        )
+
         lessons.forEach { lesson ->
             assertTrue("Blank titleEn in ${lesson.id}", lesson.titleEn.isNotBlank())
             assertTrue("Blank titleAr in ${lesson.id}", lesson.titleAr.isNotBlank())
@@ -118,13 +130,25 @@ class GrammarAndVerbFormsTest {
             assertTrue("Blank overviewAr in ${lesson.id}", lesson.overviewAr.isNotBlank())
             assertTrue("Blank formEn in ${lesson.id}", lesson.formEn.isNotBlank())
             assertTrue("Blank formAr in ${lesson.id}", lesson.formAr.isNotBlank())
-            assertTrue("Missing rules in ${lesson.id}", lesson.rules.isNotEmpty())
-            assertTrue("Missing examples in ${lesson.id}", lesson.examples.isNotEmpty())
+            assertTrue("Expected >= 2 rules in ${lesson.id}", lesson.rules.size >= 2)
+            assertTrue("Expected >= 2 examples in ${lesson.id}", lesson.examples.size >= 2)
+            assertTrue(
+                "Missing bilingual common mistakes in ${lesson.id}",
+                lesson.commonMistakesEn.isNotEmpty() && lesson.commonMistakesAr.isNotEmpty()
+            )
+            lesson.rules.forEach { rule ->
+                assertTrue("Blank rule EN in ${lesson.id}", rule.descriptionEn.isNotBlank())
+                assertTrue("Blank rule AR in ${lesson.id}", rule.descriptionAr.isNotBlank())
+            }
+            lesson.examples.forEach { ex ->
+                assertTrue("Blank example EN in ${lesson.id}", ex.sentenceEn.isNotBlank())
+                assertTrue("Blank example AR in ${lesson.id}", ex.sentenceAr.isNotBlank())
+            }
         }
     }
 
     @Test
-    fun grammarQuestions_everyLessonHasValidDistinctQuestions() {
+    fun grammarQuestions_everyLessonHasValidDistinctQuestionsWithZeroPlaceholders() {
         val lessons = loadGzipJson<GrammarLesson>("grammar_lessons.json.gz")
         val questions = loadGzipJson<GrammarQuestion>("grammar_questions.json.gz")
 
@@ -141,6 +165,32 @@ class GrammarAndVerbFormsTest {
             )
         }
 
+        val bannedPrefixes = listOf(
+            "Valid form:",
+            "Valid usage:",
+            "Unchanged:",
+            "Incorrect:",
+            "Incorrect form:",
+            "Still wrong:",
+            "Avoid:",
+            "Wrong pair:",
+            "Wrong choice:",
+            "Wrong form:",
+            "Wrong usage:",
+            "Wrong pattern:",
+            "Non-standard:",
+            "Natural usage:",
+            "Accepted usage:",
+            "Accepted form:",
+            "Correct example:",
+            "Invalid:",
+            "Invalid form:",
+            "Unnatural:",
+            "Standard:",
+            "Keep error:",
+            "Repeat error:"
+        )
+
         questions.forEach { q ->
             assertTrue("Orphan question ${q.id} for ${q.lessonId}", q.lessonId in lessonIds)
             assertTrue("Blank promptEn in ${q.id}", q.promptEn.isNotBlank())
@@ -149,8 +199,18 @@ class GrammarAndVerbFormsTest {
             assertTrue("Blank explanationEn in ${q.id}", q.explanationEn.isNotBlank())
             assertTrue("Blank explanationAr in ${q.id}", q.explanationAr.isNotBlank())
             if (q.options.isNotEmpty()) {
+                assertTrue("Expected >= 3 options in ${q.id}", q.options.size >= 3)
                 assertEquals("Duplicate options in ${q.id}", q.options.size, q.options.distinct().size)
                 assertTrue("correctAnswer missing from options in ${q.id}", q.correctAnswer in q.options)
+                q.options.forEach { opt ->
+                    assertFalse(
+                        "Mechanical placeholder option in ${q.id}: $opt",
+                        bannedPrefixes.any { opt.startsWith(it) } ||
+                            (opt.startsWith("Wrong:") && !opt.contains("Right:")) ||
+                            opt.contains("(unchanged)") ||
+                            opt.contains("keep as is")
+                    )
+                }
             }
         }
     }

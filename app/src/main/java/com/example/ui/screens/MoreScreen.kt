@@ -112,6 +112,7 @@ fun MoreScreen(
     val sentenceAccent by viewModel.sentenceAccent.collectAsStateWithLifecycle()
     val showArabicTranslations by viewModel.showArabicTranslations.collectAsStateWithLifecycle()
     val literalTranslation by viewModel.literalTranslation.collectAsStateWithLifecycle()
+    val autoDownloadPacksOnWifi by viewModel.autoDownloadPacksOnWifi.collectAsStateWithLifecycle()
     val accountSession by viewModel.accountSession.collectAsStateWithLifecycle()
     val isDeletingAccount by viewModel.isDeletingAccount.collectAsStateWithLifecycle()
     val showDeleteAccountConfirm by viewModel.showDeleteAccountConfirm.collectAsStateWithLifecycle()
@@ -175,17 +176,43 @@ fun MoreScreen(
             if (!actionMessage.isNullOrBlank()) {
                 item {
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("more_action_message_banner"),
                         color = colors.secondaryContainer,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, colors.secondary)
                     ) {
-                        Text(
-                            text = actionMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSecondaryContainer,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = actionMessage.orEmpty(),
+                                color = colors.onSecondaryContainer,
+                                style = adaptiveTextStyle(
+                                    text = actionMessage.orEmpty(),
+                                    englishStyle = MaterialTheme.typography.bodySmall,
+                                    arabicStyle = ArabicBodyStyle
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { viewModel.dismissActionMessage() },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("more_action_message_dismiss")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Dismiss message",
+                                    tint = colors.onSecondaryContainer
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -828,6 +855,8 @@ fun MoreScreen(
             item {
                 ProPackCard(
                     state = offlinePackState,
+                    autoDownloadOnWifi = autoDownloadPacksOnWifi,
+                    onToggleAutoDownloadOnWifi = { viewModel.setAutoDownloadPacksOnWifi(it) },
                     onDownload = { viewModel.startOfflinePackDownload() },
                     onPause = { viewModel.pauseOfflinePackDownload() },
                     onCheckUpdates = { viewModel.checkOfflinePackForUpdates() },
@@ -1308,6 +1337,8 @@ private fun SettingsNavRow(
 @Composable
 private fun ProPackCard(
     state: OfflinePackState,
+    autoDownloadOnWifi: Boolean,
+    onToggleAutoDownloadOnWifi: (Boolean) -> Unit,
     onDownload: () -> Unit,
     onPause: () -> Unit,
     onCheckUpdates: () -> Unit,
@@ -1518,6 +1549,33 @@ private fun ProPackCard(
                         }
                     }
                 }
+            }
+
+            HorizontalDivider(color = semantic.divider)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "Auto-download Pro Pack on Wi-Fi",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurface
+                    )
+                    Text(
+                        text = "التحميل والتحديث التلقائي للحزمة الاحترافية عبر الواي فاي",
+                        style = ArabicSublineStyle,
+                        color = semantic.arabicText
+                    )
+                }
+                Switch(
+                    checked = autoDownloadOnWifi,
+                    onCheckedChange = onToggleAutoDownloadOnWifi,
+                    colors = SwitchDefaults.colors(checkedTrackColor = colors.secondary),
+                    modifier = Modifier.testTag("pro_pack_auto_wifi_switch")
+                )
             }
         }
     }

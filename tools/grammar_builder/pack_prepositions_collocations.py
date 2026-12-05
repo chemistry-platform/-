@@ -1,7 +1,7 @@
 """Category 17: Prepositions and collocations (~115 topics)."""
 
 from typing import List, Dict, Any, Tuple
-from common import make_topic, wp
+from common import build_correct_err_options, build_wrong_distractor_options, make_topic, wp
 
 
 def build_prepositions_collocations() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -874,30 +874,27 @@ def build_prepositions_collocations() -> Tuple[List[Dict[str, Any]], List[Dict[s
             (f"Core usage: {form_en}.", f"الاستخدام الأساسي: {form_ar}"),
             (f"Watch preposition/collocation choice: '{r_ex}'.", f"انتبه لاختيار حرف الجر أو الفعل الملازم الصحيح: '{r_ex}'."),
         ]
-        err_opts = []
-        for c in [w_ex, e1, e2, r_ex]:
-            if c not in err_opts:
-                err_opts.append(c)
-        while len(err_opts) < 4:
-            err_opts.append(f"Incorrect form: {w_ex}")
+        err_opts = build_correct_err_options(w_ex, e1, e2, r_ex)
+        q3_opts = build_wrong_distractor_options(e1, w_ex, blank_s, [d1, d2, d3])
+        q5_opts = build_wrong_distractor_options(r_ex, w_ex, blank_s, [d2, d3, d1])
         q_specs = [
             ("FillIn", f"Choose the right word(s): {blank_s}", f"اختر الإجابة الصحيحة لإكمال الجملة ({head_ar}):",
              [ans, d1, d2, d3], ans,
              f"Standard English uses '{ans}' here ({form_en}).",
              f"الإنجليزية الفصحى تستخدم '{ans}' هنا ({form_ar})."),
             ("ErrorSpotting", "Which sentence contains a preposition or collocation error?", "أي جملة تحتوي على خطأ في حرف الجر أو التلازم؟",
-             err_opts[:4], w_ex,
+             err_opts, w_ex,
              f"Correct version: '{r_ex}'.",
              f"التصحيح السليم هو: '{r_ex}'."),
             ("MCQ", f"Which sentence uses '{head_en}' accurately?", f"أي جملة تستخدم '{head_ar}' بدقة؟",
-             [e1, w_ex, f"Wrong choice: {w_ex}", f"Non-standard: {w_ex}"], e1,
+             q3_opts, e1,
              f"'{e1}' follows standard usage.",
              f"الجملة '{e1}' صحيحة ومطابقة للاستخدام القياسي."),
             ("MCQ", f"Identify the accurate rule for {head_en}:", f"اختر القاعدة الصحيحة لـ ({head_ar}):",
              [form_en, "Always omit all prepositions after every verb", "Use 'of' after every adjective in English", "Interchange all prepositions freely"],
              form_en, ov_en, ov_ar),
             ("MCQ", f"Fix the common mistake: '{w_ex}'", f"ما التصحيح السليم للجملة: '{w_ex}'؟",
-             [r_ex, w_ex, f"Still wrong: {w_ex}", f"Avoid: {w_ex}"], r_ex,
+             q5_opts, r_ex,
              f"Replace with '{r_ex}'.",
              f"الصحيح هو '{r_ex}'."),
         ]

@@ -76,6 +76,7 @@ class MoreViewModel(
     val sentenceAccent: StateFlow<Accent> = settingsPreferences.sentenceAccent
     val showArabicTranslations: StateFlow<Boolean> = settingsPreferences.showArabicTranslations
     val literalTranslation: StateFlow<Boolean> = settingsPreferences.literalTranslation
+    val autoDownloadPacksOnWifi: StateFlow<Boolean> = settingsPreferences.autoDownloadPacksOnWifi
 
     val accountSession: StateFlow<AccountSession?> = accountRepository.session
 
@@ -116,6 +117,11 @@ class MoreViewModel(
         settingsPreferences.setLiteralTranslation(literal)
     }
 
+    fun setAutoDownloadPacksOnWifi(enabled: Boolean) {
+        settingsPreferences.setAutoDownloadPacksOnWifi(enabled)
+        offlinePackManager.syncAutoDownloadSchedule(enabled)
+    }
+
     fun checkForUpdateNow() {
         updateManager.checkForUpdate(force = true)
     }
@@ -138,7 +144,11 @@ class MoreViewModel(
 
     fun deleteOfflinePack() {
         offlinePackManager.deletePack()
-        _actionMessage.value = "Pro Pack deleted"
+        _actionMessage.value = tr(
+            appLanguage.value,
+            "Pro Pack deleted",
+            "تم حذف حزمة القاموس الاحترافية"
+        )
     }
 
     fun startVoicePackDownload() {
@@ -151,7 +161,15 @@ class MoreViewModel(
 
     fun deleteVoicePack() {
         offlineVoicePackManager.deletePack()
-        _actionMessage.value = "Offline Voice Pack deleted"
+        _actionMessage.value = tr(
+            appLanguage.value,
+            "Offline Voice Pack deleted",
+            "تم حذف حزمة النطق بدون إنترنت"
+        )
+    }
+
+    fun dismissActionMessage() {
+        _actionMessage.value = null
     }
 
     fun clearCache() {

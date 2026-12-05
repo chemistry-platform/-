@@ -45,6 +45,37 @@ interface LexiconDao {
 
     @Query(
         "SELECT * FROM word_index " +
+            "WHERE normalizedWord LIKE '%' || :query " +
+            "AND NOT (normalizedWord >= :prefix AND normalizedWord < :prefixEnd) " +
+            "ORDER BY frequencyRank ASC, LENGTH(word) ASC " +
+            "LIMIT :limit OFFSET :offset"
+    )
+    suspend fun searchIndexSuffix(
+        query: String,
+        prefix: String,
+        prefixEnd: String,
+        limit: Int = 40,
+        offset: Int = 0
+    ): List<WordIndexEntity>
+
+    @Query(
+        "SELECT * FROM word_index " +
+            "WHERE normalizedWord LIKE '%' || :query || '%' " +
+            "AND NOT (normalizedWord >= :prefix AND normalizedWord < :prefixEnd) " +
+            "AND normalizedWord NOT LIKE '%' || :query " +
+            "ORDER BY frequencyRank ASC, LENGTH(word) ASC " +
+            "LIMIT :limit OFFSET :offset"
+    )
+    suspend fun searchIndexMiddleContains(
+        query: String,
+        prefix: String,
+        prefixEnd: String,
+        limit: Int = 40,
+        offset: Int = 0
+    ): List<WordIndexEntity>
+
+    @Query(
+        "SELECT * FROM word_index " +
             "WHERE normalizedWord LIKE '%' || :query || '%' " +
             "AND NOT (normalizedWord >= :prefix AND normalizedWord < :prefixEnd) " +
             "ORDER BY CASE WHEN normalizedWord LIKE '%' || :query THEN 0 ELSE 1 END, frequencyRank ASC, LENGTH(word) ASC " +
@@ -97,6 +128,37 @@ interface LexiconDao {
             "LIMIT :limit OFFSET :offset"
     )
     suspend fun searchOfflinePackPrefixRange(
+        prefix: String,
+        prefixEnd: String,
+        limit: Int = 40,
+        offset: Int = 0
+    ): List<OfflinePackWordEntity>
+
+    @Query(
+        "SELECT * FROM offline_pack_words " +
+            "WHERE normalizedWord LIKE '%' || :query " +
+            "AND NOT (normalizedWord >= :prefix AND normalizedWord < :prefixEnd) " +
+            "ORDER BY frequencyRank ASC, LENGTH(word) ASC " +
+            "LIMIT :limit OFFSET :offset"
+    )
+    suspend fun searchOfflinePackSuffix(
+        query: String,
+        prefix: String,
+        prefixEnd: String,
+        limit: Int = 40,
+        offset: Int = 0
+    ): List<OfflinePackWordEntity>
+
+    @Query(
+        "SELECT * FROM offline_pack_words " +
+            "WHERE normalizedWord LIKE '%' || :query || '%' " +
+            "AND NOT (normalizedWord >= :prefix AND normalizedWord < :prefixEnd) " +
+            "AND normalizedWord NOT LIKE '%' || :query " +
+            "ORDER BY frequencyRank ASC, LENGTH(word) ASC " +
+            "LIMIT :limit OFFSET :offset"
+    )
+    suspend fun searchOfflinePackMiddleContains(
+        query: String,
         prefix: String,
         prefixEnd: String,
         limit: Int = 40,
@@ -177,6 +239,37 @@ interface LexiconDao {
 
     @Query(
         "SELECT * FROM reverse_arabic_index " +
+            "WHERE normalizedArabic LIKE '%' || :query " +
+            "AND NOT (normalizedArabic >= :prefix AND normalizedArabic < :prefixEnd) " +
+            "ORDER BY frequencyRank ASC, LENGTH(normalizedArabic) ASC " +
+            "LIMIT :limit OFFSET :offset"
+    )
+    suspend fun searchReverseArabicSuffix(
+        query: String,
+        prefix: String,
+        prefixEnd: String,
+        limit: Int = 60,
+        offset: Int = 0
+    ): List<ReverseArabicEntryEntity>
+
+    @Query(
+        "SELECT * FROM reverse_arabic_index " +
+            "WHERE normalizedArabic LIKE '%' || :query || '%' " +
+            "AND NOT (normalizedArabic >= :prefix AND normalizedArabic < :prefixEnd) " +
+            "AND normalizedArabic NOT LIKE '%' || :query " +
+            "ORDER BY frequencyRank ASC, LENGTH(normalizedArabic) ASC " +
+            "LIMIT :limit OFFSET :offset"
+    )
+    suspend fun searchReverseArabicMiddleContains(
+        query: String,
+        prefix: String,
+        prefixEnd: String,
+        limit: Int = 60,
+        offset: Int = 0
+    ): List<ReverseArabicEntryEntity>
+
+    @Query(
+        "SELECT * FROM reverse_arabic_index " +
             "WHERE normalizedArabic LIKE '%' || :query || '%' " +
             "AND NOT (normalizedArabic >= :prefix AND normalizedArabic < :prefixEnd) " +
             "ORDER BY CASE WHEN normalizedArabic LIKE '%' || :query THEN 0 ELSE 1 END, frequencyRank ASC, LENGTH(normalizedArabic) ASC " +
@@ -217,6 +310,21 @@ interface LexiconDao {
             "LIMIT :limit OFFSET :offset"
     )
     suspend fun searchPackIdiomsByPrefix(
+        prefix: String,
+        prefixEnd: String,
+        limit: Int = 20,
+        offset: Int = 0
+    ): List<PackIdiomEntity>
+
+    @Query(
+        "SELECT * FROM pack_idioms " +
+            "WHERE normalizedPhrase LIKE '%' || :query " +
+            "AND NOT (normalizedPhrase >= :prefix AND normalizedPhrase < :prefixEnd) " +
+            "ORDER BY frequencyRank ASC, LENGTH(phrase) ASC " +
+            "LIMIT :limit OFFSET :offset"
+    )
+    suspend fun searchPackIdiomsBySuffix(
+        query: String,
         prefix: String,
         prefixEnd: String,
         limit: Int = 20,

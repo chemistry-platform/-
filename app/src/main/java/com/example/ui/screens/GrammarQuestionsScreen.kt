@@ -36,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -45,7 +46,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.AudioPlayerManager
 import com.example.domain.model.GrammarQuestion
+import com.example.ui.components.SentenceSpeakerButton
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.adaptiveInputTextStyle
@@ -56,6 +60,7 @@ fun GrammarQuestionsScreen(
     questions: List<GrammarQuestion>,
     lessonTitle: String,
     category: String = "",
+    audioManager: AudioPlayerManager? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -63,6 +68,18 @@ fun GrammarQuestionsScreen(
     val semantic = LocalSemanticColors.current
     val categoryAccent = remember(category, semantic) {
         if (category.isNotBlank()) semantic.categoryColorFor(category) else semantic.sections.meanings.accent
+    }
+    val playingKeyState = audioManager?.playingKey?.collectAsStateWithLifecycle()
+    val playingKey = playingKeyState?.value
+    fun speakToggle(key: String, text: String) {
+        val manager = audioManager ?: return
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        if (playingKey == key) {
+            manager.stopPlayback()
+        } else {
+            manager.playSentenceAudio(sentence = cleaned, audioUrl = null, key = key)
+        }
     }
     val selectedAnswers = remember(questions) { mutableStateMapOf<String, String>() }
     val submittedMap = remember(questions) { mutableStateMapOf<String, Boolean>() }
@@ -230,11 +247,27 @@ fun GrammarQuestionsScreen(
                                         )
                                     }
                                 }
-                                Text(
-                                    text = question.promptEn,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.onSurface
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Text(
+                                        text = question.promptEn,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (audioManager != null) {
+                                        val promptKey = "gq_prompt_${question.id}"
+                                        SentenceSpeakerButton(
+                                            isPlaying = playingKey == promptKey,
+                                            onClick = { speakToggle(promptKey, question.promptEn) },
+                                            contentDescription = "Listen to question",
+                                            modifier = Modifier.testTag("grammar_q_prompt_speak_${question.id}")
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = question.promptAr,
                                     style = ArabicBodyStyle,
@@ -338,15 +371,32 @@ fun GrammarQuestionsScreen(
 
                                 if (isSubmitted) {
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = if (isCorrect) {
-                                            "✓ Correct! ${question.explanationEn}"
-                                        } else {
-                                            "✗ Correct answer: ${question.correctAnswer}. ${question.explanationEn}"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (isCorrect) semantic.correctGreen else semantic.wrongRed
-                                    )
+                                    val expText = if (isCorrect) {
+                                        "✓ Correct! ${question.explanationEn}"
+                                    } else {
+                                        "✗ Correct answer: ${question.correctAnswer}. ${question.explanationEn}"
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Text(
+                                            text = expText,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (isCorrect) semantic.correctGreen else semantic.wrongRed,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (audioManager != null) {
+                                            val expKey = "gq_exp_${question.id}"
+                                            SentenceSpeakerButton(
+                                                isPlaying = playingKey == expKey,
+                                                onClick = { speakToggle(expKey, question.explanationEn) },
+                                                contentDescription = "Listen to explanation",
+                                                modifier = Modifier.testTag("grammar_q_exp_speak_${question.id}")
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = question.explanationAr,
                                         style = ArabicBodyStyle,

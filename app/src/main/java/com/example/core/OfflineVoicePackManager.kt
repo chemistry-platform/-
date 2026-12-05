@@ -119,7 +119,7 @@ class OfflineVoicePackManager(
 
     fun startOrResumeDownload() {
         if (downloadJob?.isActive == true) return
-        if (BuildConfig.GITHUB_REPO == "unknown/unknown" || !BuildConfig.GITHUB_REPO.contains("/")) {
+        if (AppUpdateManager.parseRepoOwnerAndName(BuildConfig.GITHUB_REPO) == null) {
             _state.value = OfflineVoicePackState.Error(
                 message = "Voice pack is not published for this local build yet",
                 isInstalled = false,

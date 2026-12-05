@@ -1,7 +1,7 @@
 """Category 10: Phrasal verbs (common per verb + grammar rules, ~110 topics)."""
 
 from typing import List, Dict, Any, Tuple
-from common import make_topic, wp
+from common import build_correct_err_options, build_wrong_distractor_options, make_topic, wp
 
 
 def build_phrasal_verbs() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -123,7 +123,7 @@ def build_phrasal_verbs() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
                 ("ErrorSpotting", "Identify the incorrect sentence:", "حدد الجملة الخاطئة:", [w_ex, r_ex, ex_l[0][0], ex_l[2][0]][:4] if w_ex != ex_l[0][0] else [w_ex, r_ex, ex_l[1][0], ex_l[2][0]], w_ex, m_en, m_ar),
                 ("MCQ", f"What is the key rule for {t_en}?", f"ما القاعدة الأساسية في {t_ar}؟", [rules_l[0][0], "Always put pronouns after the particle", "All phrasal verbs take passive voice", "Particles carry no stress or meaning"], rules_l[0][0], ov_en, ov_ar),
                 ("MCQ", f"Choose the accurate structure:", "اختر الصيغة النحوية الصحيحة:", [f_en, "Verb + pronoun + to + particle", "Particle + subject + verb", "Verb + ing + particle"], f_en, ov_en, ov_ar),
-                ("MCQ", f"Which example demonstrates '{t_en}'?", f"أي مثال يوضح '{t_ar}'؟", [ex_l[0][0], w_ex, f"Wrong: {w_ex}", f"Avoid: {w_ex}"], ex_l[0][0], ov_en, ov_ar),
+                ("MCQ", f"Which example demonstrates '{t_en}'?", f"أي مثال يوضح '{t_ar}'؟", build_wrong_distractor_options(ex_l[0][0], w_ex), ex_l[0][0], ov_en, ov_ar),
             ],
             aliases_en=[t_en.lower(), "phrasal verb rules"], aliases_ar=[t_ar, "الأفعال المركبة"],
         )
@@ -1165,15 +1165,8 @@ def build_phrasal_verbs() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
         ]
         m_en = f"Avoid confusion or wrong word order with '{verb}' ({sep_tag})."
         m_ar = f"تجنب الخطأ في ترتيب الضمير أو حرف الجر مع '{verb}'."
-        err_opts = []
-        for c in [w_ex, e1, e2, r_ex]:
-            if c not in err_opts:
-                err_opts.append(c)
-        for fallback in [f"Natural usage: {e1}", f"Natural usage: {e2}", f"Accepted form: {r_ex}"]:
-            if len(err_opts) >= 4:
-                break
-            if fallback not in err_opts:
-                err_opts.append(fallback)
+        err_opts = build_correct_err_options(w_ex, e1, e2, r_ex)
+        q5_opts = build_wrong_distractor_options(e1, w_ex, blank_s, [d1, d2, d3])
         q_specs = [
             ("FillIn", f"Complete the sentence: {blank_s}", f"أكمل الجملة بالفعل المركب الصحيح ({ar_m}):",
              [ans, d1, d2, d3], ans,
@@ -1187,16 +1180,16 @@ def build_phrasal_verbs() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
              f"'{verb}' means '{formal_eq}' ({ar_m}).",
              f"يعني '{verb}' ({ar_m})."),
             ("ErrorSpotting", "Which sentence is grammatically or idiomatically INCORRECT?", "أي جملة تحتوي على خطأ؟",
-             err_opts[:4], w_ex,
+             err_opts, w_ex,
              f"Correct form: '{r_ex}'.",
              f"الصيغة الصحيحة هي: '{r_ex}'."),
             ("MCQ", f"Which grammar property applies to '{verb}'?", f"ما الخاصية النحوية التي تنطبق على '{verb}'؟",
-             [sep_tag, "Always takes bare infinitive + object after particle", "Cannot be used in past tense", "Must take passive voice only"] if sep_tag != "Always passive" else [sep_tag, "A", "B", "C"],
+             [sep_tag, "Always takes bare infinitive + object after particle", "Cannot be used in past tense", "Must take passive voice only"] if sep_tag != "Always passive" else [sep_tag, "Separable transitive phrasal verb", "Cannot take an auxiliary verb", "Must appear only in imperatives"],
              sep_tag,
              f"'{verb}' behaves as: {sep_tag}.",
              f"تصنيف '{verb}' النحوي هو: {sep_tag}."),
             ("MCQ", f"Choose the natural sentence using '{verb}':", f"اختر الجملة الصحيحة التي تستخدم '{verb}':",
-             [e1, w_ex, f"Incorrect form: {w_ex}", f"Wrong usage: {e1.replace(ans.split()[0], 'put') if ans.split()[0] != 'put' else e1.replace('put', 'eat')}"],
+             q5_opts,
              e1,
              f"'{e1}' uses '{verb}' naturally and accurately.",
              f"الجملة '{e1}' تستخدم '{verb}' بشكل سليم."),

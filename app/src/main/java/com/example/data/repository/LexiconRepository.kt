@@ -11,6 +11,7 @@ import com.example.core.AudioPlayerManager
 import com.example.core.ContextualTranslationAnalyzer
 import com.example.core.EgyptianColloquialStore
 import com.example.core.InflectionFormHelper
+import com.example.core.InflectionKind
 import com.example.core.LinguisticRanker
 import com.example.core.NetworkMonitor
 import com.example.core.SentenceVerificationGate
@@ -518,14 +519,14 @@ class LexiconRepository(
 
         val candidates = ArrayList<SearchSuggestion>()
 
-        // 1. Offline Pack Indexed Words (Prefix B-tree range + substring contains)
+        val suffixLimit = (fetchWindow / 2).coerceIn(25, 120)
+        val middleLimit = (fetchWindow / 2).coerceIn(25, 120)
+
+        // 1. Offline Pack Indexed Words (Prefix B-tree range + dedicated endsWith + dedicated contains-middle)
         val packPrefixRows = dao.searchOfflinePackPrefixRange(normalized, prefixEnd, limit = fetchWindow, offset = 0)
-        val packContainsRows = if (packPrefixRows.size < fetchWindow) {
-            dao.searchOfflinePackContains(normalized, normalized, prefixEnd, limit = fetchWindow - packPrefixRows.size, offset = 0)
-        } else {
-            emptyList()
-        }
-        (packPrefixRows + packContainsRows).forEach { row ->
+        val packSuffixRows = dao.searchOfflinePackSuffix(normalized, normalized, prefixEnd, limit = suffixLimit, offset = 0)
+        val packMiddleRows = dao.searchOfflinePackMiddleContains(normalized, normalized, prefixEnd, limit = middleLimit, offset = 0)
+        (packPrefixRows + packSuffixRows + packMiddleRows).distinctBy { it.word }.forEach { row ->
             val itemIsAr = row.lang == "ar" || ArabicTextUtils.containsArabicLetters(row.word)
             val basePreview = row.previewSummary.ifBlank { row.summaryDefinition }
             val preview = if (basePreview.isBlank() || (basePreview.length in 130..145 && row.payloadJson.length > 250)) {
@@ -535,10 +536,19 @@ class LexiconRepository(
             } else {
                 basePreview
             }
+            val firstPosTag = row.posTagsCsv.substringBefore(',').trim()
+            val resolvedPos = if (
+                firstPosTag.equals("inflection", ignoreCase = true) ||
+                InflectionFormHelper.isFormOfGloss(row.summaryDefinition)
+            ) {
+                "inflection"
+            } else {
+                firstPosTag
+            }
             candidates.add(
                 SearchSuggestion(
                     word = row.word,
-                    partOfSpeech = row.posTagsCsv.substringBefore(',').trim(),
+                    partOfSpeech = resolvedPos,
                     summaryDefinition = preview,
                     posPreview = preview,
                     frequencyRank = row.frequencyRank,
@@ -548,14 +558,11 @@ class LexiconRepository(
             )
         }
 
-        // 2. Cached Word Index (Prefix B-tree range + contains)
+        // 2. Cached Word Index (Prefix B-tree range + dedicated endsWith + dedicated contains-middle)
         val indexPrefixRows = dao.searchIndexPrefixRange(normalized, prefixEnd, limit = fetchWindow, offset = 0)
-        val indexContainsRows = if (indexPrefixRows.size < fetchWindow) {
-            dao.searchIndexContains(normalized, normalized, prefixEnd, limit = fetchWindow - indexPrefixRows.size, offset = 0)
-        } else {
-            emptyList()
-        }
-        (indexPrefixRows + indexContainsRows).forEach { row ->
+        val indexSuffixRows = dao.searchIndexSuffix(normalized, normalized, prefixEnd, limit = suffixLimit, offset = 0)
+        val indexMiddleRows = dao.searchIndexMiddleContains(normalized, normalized, prefixEnd, limit = middleLimit, offset = 0)
+        (indexPrefixRows + indexSuffixRows + indexMiddleRows).distinctBy { it.word }.forEach { row ->
             val itemIsAr = row.lang == "ar" || ArabicTextUtils.containsArabicLetters(row.word)
             val preview = row.previewSummary.ifBlank {
                 val abbr = LinguisticRanker.abbreviatePosTag(row.partOfSpeech)
@@ -579,15 +586,14 @@ class LexiconRepository(
         // 3. Language-specific local indexes
         if (isArabic) {
             val revPrefixRows = dao.searchReverseArabicByPrefix(normalized, prefixEnd, limit = fetchWindow * 2, offset = 0)
-            val revContainsRows = if (revPrefixRows.size < fetchWindow) {
-                dao.searchReverseArabicContains(normalized, normalized, prefixEnd, limit = fetchWindow, offset = 0)
-            } else {
-                emptyList()
-            }
-            val byVocalized = (revPrefixRows + revContainsRows).groupBy {
-                ArabicTextUtils.canonicalizeArabicWithDiacritics(it.vocalizedArabic)
-                    .ifBlank { it.normalizedArabic }
-            }
+            val revSuffixRows = dao.searchReverseArabicSuffix(normalized, normalized, prefixEnd, limit = suffixLimit, offset = 0)
+            val revMiddleRows = dao.searchReverseArabicMiddleContains(normalized, normalized, prefixEnd, limit = middleLimit, offset = 0)
+            val byVocalized = (revPrefixRows + revSuffixRows + revMiddleRows)
+                .distinctBy { it.id }
+                .groupBy {
+                    ArabicTextUtils.canonicalizeArabicWithDiacritics(it.vocalizedArabic)
+                        .ifBlank { it.normalizedArabic }
+                }
             byVocalized.forEach { (vocalizedHead, rows) ->
                 val bestRank = rows.minOfOrNull { it.frequencyRank } ?: Int.MAX_VALUE
                 val preview = formatReverseArabicPreview(rows)
@@ -604,8 +610,8 @@ class LexiconRepository(
                 )
             }
 
-            candidates.addAll(ArabicDiacritizer.builtinSearchSuggestions(trimmed, limit = 20))
-            candidates.addAll(colloquialStore.searchSuggestions(trimmed, isArabic = true, limit = 20))
+            candidates.addAll(ArabicDiacritizer.builtinSearchSuggestions(trimmed, limit = 30))
+            candidates.addAll(colloquialStore.searchSuggestions(trimmed, isArabic = true, limit = 30))
 
             dao.searchHistoryByPrefix(normalized, limit = 10).forEach { h ->
                 if (ArabicTextUtils.containsArabicLetters(h.displayQuery)) {
@@ -621,15 +627,21 @@ class LexiconRepository(
                 }
             }
         } else {
-            candidates.addAll(colloquialStore.searchSuggestions(trimmed, isArabic = false, limit = 15))
+            candidates.addAll(colloquialStore.searchSuggestions(trimmed, isArabic = false, limit = 20))
             // Matching offline idioms & phrasal verbs
             val idiomPrefixRows = dao.searchPackIdiomsByPrefix(normalized, prefixEnd, limit = 15, offset = 0)
-            val idiomContainsRows = if (normalized.length >= 3 && idiomPrefixRows.size < 10) {
+            val idiomSuffixRows = if (normalized.length >= 2) {
+                dao.searchPackIdiomsBySuffix(normalized, normalized, prefixEnd, limit = 10, offset = 0)
+            } else {
+                emptyList()
+            }
+            val idiomContainsRows = if (normalized.length >= 3) {
                 dao.searchPackIdiomsByContains(normalized, normalized, prefixEnd, limit = 10, offset = 0)
             } else {
                 emptyList()
             }
-            (idiomPrefixRows + idiomContainsRows)
+            (idiomPrefixRows + idiomSuffixRows + idiomContainsRows)
+                .distinctBy { it.phrase }
                 .filter { !InflectionFormHelper.isInflectedPhrasalNoise(it.phrase, trimmed) }
                 .forEach { idiom ->
                 val preview = buildString {
@@ -757,7 +769,7 @@ class LexiconRepository(
         }
 
         val mergedAll = deduplicateAndMergeSuggestions(dedupedLocal + remoteSuggestions, isArabic = false)
-            .sortedWith(rankedSuggestionComparator(normalized, isArabic = false))
+            .sortedWith(rankedSuggestionComparator(normalized, isArabic = false, rawQuery = trimmed))
         val pageWindow = mergedAll.drop(offset).take((safeLimit + 10).coerceAtMost(500))
         val enriched = enrichSuggestionsWithTranslations(pageWindow, isArabicQuery = false)
             .filter { hasValidTargetPreview(it, isArabicQuery = false) }
@@ -844,7 +856,24 @@ class LexiconRepository(
                 else -> 4
             }
         }
+        fun entryKindTier(item: SearchSuggestion): Int {
+            val cleanWord = item.word.trim()
+            if (item.isIdiom || cleanWord.contains(' ')) return 2
+            if (!isArabic && !item.isArabic) {
+                val knownInf = InflectionFormHelper.detectKnownInflection(cleanWord)
+                val isStandaloneNonInflectionPos = item.partOfSpeech.isNotBlank() &&
+                    !item.partOfSpeech.equals("inflection", ignoreCase = true)
+                if (item.partOfSpeech.equals("inflection", ignoreCase = true) ||
+                    InflectionFormHelper.isFormOfGloss(item.summaryDefinition) ||
+                    (knownInf != null && !isStandaloneNonInflectionPos && knownInf.kind != InflectionKind.PRESENT_PARTICIPLE)
+                ) {
+                    return 1
+                }
+            }
+            return 0
+        }
         return compareBy<SearchSuggestion> { bucket(it.word) }
+            .thenBy { entryKindTier(it) }
             .thenBy { it.frequencyRank }
             .thenBy { it.word.length }
             .thenByDescending { it.isLocal }

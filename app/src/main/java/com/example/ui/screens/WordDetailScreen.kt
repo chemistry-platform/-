@@ -174,12 +174,15 @@ fun WordDetailScreen(
 
     val speakChip: (String) -> Unit = remember(audioManager) {
         { chipWord ->
-            if (ArabicTextUtils.containsArabicLetters(chipWord)) {
-                audioManager.playSentenceAudio(chipWord, null, "chip_${chipWord.hashCode()}")
+            val key = "chip_${chipWord.hashCode()}"
+            if (audioManager.playingKey.value == key) {
+                audioManager.stopPlayback()
+            } else if (ArabicTextUtils.containsArabicLetters(chipWord)) {
+                audioManager.playSentenceAudio(chipWord, null, key)
             } else if (ArabicTextUtils.isMultiWordQuery(chipWord)) {
-                audioManager.playSentenceAudio(chipWord, null, "chip_${chipWord.hashCode()}", Accent.US)
+                audioManager.playSentenceAudio(chipWord, null, key, Accent.US)
             } else {
-                audioManager.playHumanPronunciation(chipWord, Accent.US, null, "chip_${chipWord.hashCode()}")
+                audioManager.playHumanPronunciation(chipWord, Accent.US, null, key)
             }
         }
     }
@@ -805,8 +808,9 @@ fun WordDetailScreen(
                                         onDoubleCollapse = if (verbFormsExpanded) {
                                             {
                                                 verbFormsExpanded = false
-                                                coroutineScope.launch { resultListState.animateScrollToItem(verbFormsIdx) }
-                                                Unit
+                                                val _scrollJob = coroutineScope.launch {
+                                                    resultListState.animateScrollToItem(verbFormsIdx)
+                                                }
                                             }
                                         } else null
                                     )

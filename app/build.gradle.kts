@@ -21,9 +21,6 @@ android {
     versionName = System.getenv("VERSION_NAME") ?: "$appMajorVersion.0.0"
     buildConfigField("int", "APP_MAJOR_VERSION", appMajorVersion.toString())
 
-    val githubRepo = System.getenv("GITHUB_REPO")?.takeIf { it.isNotBlank() } ?: "chemistry-platform/-"
-    buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
-
     fun readConfigValue(key: String): String {
       val fromEnv = System.getenv(key)?.trim()
       if (!fromEnv.isNullOrEmpty()) return fromEnv
@@ -41,6 +38,9 @@ android {
       }
       return ""
     }
+
+    val githubRepo = readConfigValue("GITHUB_REPO").ifBlank { "chemistry-platform/-" }
+    buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
 
     val supabaseUrl = readConfigValue("SUPABASE_URL").trimEnd('/').replace("\"", "\\\"")
     val supabaseAnonKey = readConfigValue("SUPABASE_ANON_KEY").replace("\"", "\\\"")
