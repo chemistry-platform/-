@@ -385,7 +385,7 @@ fun AccountScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 FieldTitleWithArabic(
                                     titleEn = "Full name",
-                                    titleAr = "الاسم الثلاثي (الاسم واسم الأب واسم الجد)"
+                                    titleAr = "الاسم الكامل"
                                 )
                                 OutlinedTextField(
                                     value = state.fullName,
@@ -404,8 +404,9 @@ fun AccountScreen(
                                     isError = state.fieldErrors.fullNameError != null,
                                     placeholder = {
                                         Text(
-                                            text = "Ahmed Mohamed Ali / أحمد محمد علي",
+                                            text = "Name / الاسم",
                                             style = ArabicButtonStyle,
+                                            color = colors.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -421,6 +422,10 @@ fun AccountScreen(
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedContainerColor = colors.background,
                                         unfocusedContainerColor = colors.background,
+                                        focusedTextColor = colors.onSurface,
+                                        unfocusedTextColor = colors.onSurface,
+                                        focusedPlaceholderColor = colors.onSurfaceVariant,
+                                        unfocusedPlaceholderColor = colors.onSurfaceVariant,
                                         focusedBorderColor = colors.secondary,
                                         unfocusedBorderColor = semantic.divider
                                     )
@@ -481,8 +486,17 @@ fun AccountScreen(
                                             .testTag("account_phone_input"),
                                         enabled = !state.isSubmitting,
                                         singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                                         isError = state.fieldErrors.phoneError != null,
-                                        placeholder = { Text("01012345678") },
+                                        placeholder = {
+                                            Text(
+                                                text = "Phone number / رقم الهاتف",
+                                                style = ArabicButtonStyle,
+                                                color = colors.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
                                         keyboardOptions = KeyboardOptions(
                                             keyboardType = KeyboardType.Phone,
                                             imeAction = ImeAction.Next
@@ -500,6 +514,10 @@ fun AccountScreen(
                                         colors = OutlinedTextFieldDefaults.colors(
                                             focusedContainerColor = colors.background,
                                             unfocusedContainerColor = colors.background,
+                                            focusedTextColor = colors.onSurface,
+                                            unfocusedTextColor = colors.onSurface,
+                                            focusedPlaceholderColor = colors.onSurfaceVariant,
+                                            unfocusedPlaceholderColor = colors.onSurfaceVariant,
                                             focusedBorderColor = colors.secondary,
                                             unfocusedBorderColor = semantic.divider
                                         )
@@ -572,7 +590,7 @@ fun AccountScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 FieldTitleWithArabic(
                                     titleEn = "Birth date",
-                                    titleAr = "تاريخ الميلاد (YYYY-MM-DD)"
+                                    titleAr = "تاريخ الميلاد"
                                 )
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                     OutlinedTextField(
@@ -584,8 +602,17 @@ fun AccountScreen(
                                             .testTag("account_birth_date_input"),
                                         enabled = !state.isSubmitting,
                                         singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                                         isError = state.fieldErrors.birthDateError != null,
-                                        placeholder = { Text("1998-05-20") },
+                                        placeholder = {
+                                            Text(
+                                                text = "Birth date / تاريخ الميلاد",
+                                                style = ArabicButtonStyle,
+                                                color = colors.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
                                         trailingIcon = {
                                             IconButton(
                                                 onClick = {
@@ -618,6 +645,10 @@ fun AccountScreen(
                                         colors = OutlinedTextFieldDefaults.colors(
                                             focusedContainerColor = colors.background,
                                             unfocusedContainerColor = colors.background,
+                                            focusedTextColor = colors.onSurface,
+                                            unfocusedTextColor = colors.onSurface,
+                                            focusedPlaceholderColor = colors.onSurfaceVariant,
+                                            unfocusedPlaceholderColor = colors.onSurfaceVariant,
                                             focusedBorderColor = colors.secondary,
                                             unfocusedBorderColor = semantic.divider
                                         )

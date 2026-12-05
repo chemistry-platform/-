@@ -41,7 +41,8 @@ object AccountValidator {
     private val ARABIC_TASHKEEL_TATWEEL_REGEX = Regex("[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]")
     private val WORD_LETTERS_ONLY_REGEX = Regex("^[A-Za-z\\u0621-\\u064A\\u0671-\\u06D3\\u06EE-\\u06FF]+$")
     private val E164_REGEX = Regex("^\\+[1-9][0-9]{6,14}$")
-    private val BIRTH_DATE_FLEX_REGEX = Regex("^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})$")
+    private val BIRTH_DATE_YMD_REGEX = Regex("^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})$")
+    private val BIRTH_DATE_DMY_REGEX = Regex("^(\\d{1,2})[-/](\\d{1,2})[-/](\\d{4})$")
 
     val SUPPORTED_COUNTRIES: List<CountryPhoneRule> = listOf(
         CountryPhoneRule("EG", "Egypt", "مصر", "20", true, 8, 10, Regex("^(1[0125]\\d{8}|[2-9]\\d{7,8})$")),
@@ -95,7 +96,7 @@ object AccountValidator {
         SUPPORTED_COUNTRIES.firstOrNull { it.isoCode.equals(iso, ignoreCase = true) } ?: DEFAULT_COUNTRY
 
     /**
-     * Splits an E.164 phone number (e.g., "+201012345678") into its matching [CountryPhoneRule]
+     * Splits an E.164 phone number into its matching [CountryPhoneRule]
      * and national number digits (matching longest dial code first).
      */
     fun splitPhoneE164(e164: String): Pair<CountryPhoneRule, String> {
@@ -157,8 +158,8 @@ object AccountValidator {
         if (cleanedDisplay.isEmpty()) {
             return AccountValidationResult.Invalid(
                 BilingualMessage(
-                    en = "Enter your full name (at least 3 words).",
-                    ar = "أدخل الاسم الثلاثي كاملاً (3 كلمات على الأقل)."
+                    en = "Please enter your full name (three names).",
+                    ar = "يرجى إدخال الاسم الكامل (ثلاثة أسماء)."
                 )
             )
         }
@@ -167,8 +168,8 @@ object AccountValidator {
         if (words.size < 3) {
             return AccountValidationResult.Invalid(
                 BilingualMessage(
-                    en = "Full name must include at least three words (first, father's, and grandfather's name).",
-                    ar = "يجب أن يتكون الاسم من ثلاث كلمات على الأقل (الاسم واسم الأب واسم الجد)."
+                    en = "Please enter your full name (three names).",
+                    ar = "يرجى إدخال الاسم الكامل (ثلاثة أسماء)."
                 )
             )
         }
@@ -322,25 +323,26 @@ object AccountValidator {
         if (converted.isEmpty()) {
             return AccountValidationResult.Invalid(
                 BilingualMessage(
-                    en = "Enter your birth date (YYYY-MM-DD).",
-                    ar = "أدخل تاريخ الميلاد بصيغة (YYYY-MM-DD)."
+                    en = "Enter your birth date.",
+                    ar = "أدخل تاريخ الميلاد."
                 )
             )
         }
 
-        val match = BIRTH_DATE_FLEX_REGEX.matchEntire(converted)
-        if (match == null) {
+        val ymdMatch = BIRTH_DATE_YMD_REGEX.matchEntire(converted)
+        val dmyMatch = if (ymdMatch == null) BIRTH_DATE_DMY_REGEX.matchEntire(converted) else null
+        if (ymdMatch == null && dmyMatch == null) {
             return AccountValidationResult.Invalid(
                 BilingualMessage(
-                    en = "Use YYYY-MM-DD format (for example 1998-05-20) or pick from the calendar.",
-                    ar = "استخدم صيغة السنة-الشهر-اليوم (مثال 20-05-1998 كـ 1998-05-20) أو اختر من التقويم."
+                    en = "Use YYYY-MM-DD or DD/MM/YYYY format, or pick from the calendar.",
+                    ar = "استخدم صيغة YYYY-MM-DD أو DD/MM/YYYY، أو اختر من التقويم."
                 )
             )
         }
 
-        val year = match.groupValues[1].toIntOrNull()
-        val month = match.groupValues[2].toIntOrNull()
-        val day = match.groupValues[3].toIntOrNull()
+        val year = (ymdMatch?.groupValues?.get(1) ?: dmyMatch?.groupValues?.get(3))?.toIntOrNull()
+        val month = (ymdMatch?.groupValues?.get(2) ?: dmyMatch?.groupValues?.get(2))?.toIntOrNull()
+        val day = (ymdMatch?.groupValues?.get(3) ?: dmyMatch?.groupValues?.get(1))?.toIntOrNull()
         if (year == null || month == null || day == null || month !in 1..12 || day !in 1..31) {
             return AccountValidationResult.Invalid(
                 BilingualMessage(
@@ -403,10 +405,13 @@ object AccountValidator {
     }
 
     fun parseIsoToUtcMillis(iso: String): Long? {
-        val match = BIRTH_DATE_FLEX_REGEX.matchEntire(normalizeDigits(iso).trim()) ?: return null
-        val y = match.groupValues[1].toIntOrNull() ?: return null
-        val m = match.groupValues[2].toIntOrNull() ?: return null
-        val d = match.groupValues[3].toIntOrNull() ?: return null
+        val normalized = normalizeDigits(iso).trim()
+        val ymd = BIRTH_DATE_YMD_REGEX.matchEntire(normalized)
+        val dmy = if (ymd == null) BIRTH_DATE_DMY_REGEX.matchEntire(normalized) else null
+        if (ymd == null && dmy == null) return null
+        val y = (ymd?.groupValues?.get(1) ?: dmy?.groupValues?.get(3))?.toIntOrNull() ?: return null
+        val m = (ymd?.groupValues?.get(2) ?: dmy?.groupValues?.get(2))?.toIntOrNull() ?: return null
+        val d = (ymd?.groupValues?.get(3) ?: dmy?.groupValues?.get(1))?.toIntOrNull() ?: return null
         val cal = GregorianCalendar(TimeZone.getTimeZone("UTC"), Locale.US).apply {
             isLenient = false
             clear()

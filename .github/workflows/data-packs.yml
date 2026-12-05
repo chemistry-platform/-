@@ -97,7 +97,10 @@ jobs:
           python-version: "3.11"
 
       - name: Install Python dependencies
-        run: python -m pip install --upgrade pip nltk
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu torch
+          pip install nltk wordfreq argostranslate
 
       - name: Build dictionary-pack.json.gz (< 80 MB)
         run: |
@@ -107,9 +110,19 @@ jobs:
             --markdown-report pack_quality_report.md
 
       - name: Verify compressed pack size, golden gates & checksum
+        if: always()
         run: |
+          if [ -f pack_quality_report.md ]; then
+            cat pack_quality_report.md
+            cat pack_quality_report.md >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+          if [ ! -f dictionary-pack.json.gz ]; then
+            echo "::error::dictionary-pack.json.gz was not created."
+            exit 1
+          fi
           SIZE=$(stat -c%s dictionary-pack.json.gz)
           echo "dictionary-pack.json.gz size: $SIZE bytes"
+          sha256sum dictionary-pack.json.gz > dictionary-pack.json.gz.sha256
           if [ "$SIZE" -ge 83886080 ]; then
             echo "::error::dictionary-pack.json.gz is >= 80 MB ($SIZE bytes)."
             exit 1
@@ -118,18 +131,19 @@ jobs:
             --verify-pack dictionary-pack.json.gz \
             --fail-on-gate \
             --markdown-report pack_quality_report.md
-          sha256sum dictionary-pack.json.gz > dictionary-pack.json.gz.sha256
-          cat pack_quality_report.md
 
       - name: Upload Pro Pack verification report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pro-pack-quality-report
+          if-no-files-found: warn
           path: |
             pack_quality_report.md
             dictionary-pack.json.gz.sha256
 
       - name: Publish Pre-release "dictionary-pack"
+        if: success()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dictionary-pack
@@ -143,8 +157,8 @@ jobs:
 
   optional-voice-pack:
     name: Dispatch Voice Pack Build (when requested)
-    needs: verify-grammar-and-colloquial
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild_voice_pack == true }}
+    needs: [verify-grammar-and-colloquial, build-and-verify-dictionary-pack]
+    if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.rebuild_voice_pack == true }}
     runs-on: ubuntu-latest
     steps:
       - name: Trigger voice-clips.yml workflow

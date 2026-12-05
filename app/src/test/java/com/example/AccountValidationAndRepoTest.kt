@@ -123,6 +123,31 @@ class AccountValidationAndRepoTest {
         assertTrue(AccountValidator.validateBirthDate("1899-12-31", todayIsoOverride = today) is AccountValidationResult.Invalid)
         assertTrue(AccountValidator.validateBirthDate("2026-12-02", todayIsoOverride = today) is AccountValidationResult.Invalid)
         assertTrue(AccountValidator.validateBirthDate("1900-01-01", todayIsoOverride = today) is AccountValidationResult.Valid)
+
+        // DD/MM/YYYY and Arabic-Indic DD/MM/YYYY accepted and normalized to YYYY-MM-DD
+        val dmyRes = AccountValidator.validateBirthDate("25/08/1996", todayIsoOverride = today)
+        assertTrue(dmyRes is AccountValidationResult.Valid)
+        assertEquals("1996-08-25", (dmyRes as AccountValidationResult.Valid).value)
+
+        val dmyArRes = AccountValidator.validateBirthDate("٠٥/٠٤/١٩٩٤", todayIsoOverride = today)
+        assertTrue(dmyArRes is AccountValidationResult.Valid)
+        assertEquals("1994-04-05", (dmyArRes as AccountValidationResult.Valid).value)
+
+        // Empty error shows no format hints or sample numbers; invalid format shows accepted formats without sample dates
+        val emptyDateErr = AccountValidator.validateBirthDate("", todayIsoOverride = today) as AccountValidationResult.Invalid
+        assertFalse(emptyDateErr.message.en.contains("YYYY"))
+        assertFalse(emptyDateErr.message.ar.contains("YYYY"))
+        val badDateErr = AccountValidator.validateBirthDate("not-a-date", todayIsoOverride = today) as AccountValidationResult.Invalid
+        assertTrue(badDateErr.message.en.contains("YYYY-MM-DD"))
+        assertTrue(badDateErr.message.en.contains("DD/MM/YYYY"))
+        assertFalse(badDateErr.message.en.contains("1998-05-20"))
+        assertFalse(badDateErr.message.ar.contains("1998-05-20"))
+
+        val shortNameErr = AccountValidator.validateFullName("Only Two") as AccountValidationResult.Invalid
+        assertEquals("Please enter your full name (three names).", shortNameErr.message.en)
+        assertEquals("يرجى إدخال الاسم الكامل (ثلاثة أسماء).", shortNameErr.message.ar)
+        assertFalse(shortNameErr.message.en.contains("three-part"))
+        assertFalse(shortNameErr.message.ar.contains("الاسم واسم الأب"))
     }
 
     // ------------------------------------------------------------------
