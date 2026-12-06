@@ -14,7 +14,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
@@ -43,7 +45,38 @@ fun isSystemAnimatorEnabled(context: Context): Boolean {
 @Composable
 fun rememberAnimationsEnabled(): Boolean {
     val context = LocalContext.current
-    return remember(context) { isSystemAnimatorEnabled(context) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var enabled by androidx.compose.runtime.remember(context) {
+        androidx.compose.runtime.mutableStateOf(isSystemAnimatorEnabled(context))
+    }
+    androidx.compose.runtime.DisposableEffect(context, lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                enabled = isSystemAnimatorEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        val contentObserver = object : android.database.ContentObserver(
+            android.os.Handler(android.os.Looper.getMainLooper())
+        ) {
+            override fun onChange(selfChange: Boolean) {
+                enabled = isSystemAnimatorEnabled(context)
+            }
+        }
+        runCatching {
+            context.contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+                false,
+                contentObserver
+            )
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { context.contentResolver.unregisterContentObserver(contentObserver) }
+        }
+    }
+    return enabled
 }
 
 fun Modifier.respectfulAnimateContentSize(animationsEnabled: Boolean): Modifier =

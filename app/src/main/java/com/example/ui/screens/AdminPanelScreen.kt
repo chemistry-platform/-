@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -57,6 +58,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.remote.AdminUserRecord
+import com.example.ui.components.CollapsingHeaderContainer
+import com.example.ui.components.rememberEnterAlwaysHeaderState
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicSublineStyle
@@ -64,6 +67,8 @@ import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.adaptiveInputTextStyle
 import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.theme.containsArabicScript
+import com.example.ui.theme.rememberAnimationsEnabled
+import com.example.ui.theme.staggeredFadeSlideIn
 import com.example.ui.viewmodel.AdminPanelUiState
 import com.example.ui.viewmodel.AdminPanelViewModel
 import com.example.ui.viewmodel.AdminUserSort
@@ -121,6 +126,9 @@ fun AdminPanelScreenContent(
     val totalCardStyle = semantic.sections.phrasalVerbs
     val searchAccent = semantic.sections.meanings.accent
     val sortStyle = semantic.sections.idioms
+    val listState = rememberLazyListState()
+    val headerState = rememberEnterAlwaysHeaderState()
+    val animationsEnabled = rememberAnimationsEnabled()
 
     Box(
         modifier = modifier
@@ -132,71 +140,74 @@ fun AdminPanelScreenContent(
             .testTag("admin_panel_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        CollapsingHeaderContainer(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 600.dp)
-        ) {
-            // Top bar with Back arrow, title "Admin Panel" + Arabic "لوحة الإدارة", and Refresh
-            Surface(
-                color = colors.surface,
-                border = BorderStroke(1.dp, semantic.divider),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .widthIn(max = 600.dp),
+            headerState = headerState,
+            listState = listState,
+            topTag = "admin_floating_top",
+            header = {
+                // Top bar with Back arrow, title "Admin Panel" + Arabic "لوحة الإدارة", and Refresh
+                Surface(
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, semantic.divider),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    IconButton(
-                        onClick = onBack,
+                    Row(
                         modifier = Modifier
-                            .size(48.dp)
-                            .testTag("admin_panel_back_button")
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.onSurface
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
-                        Text(
-                            text = "Admin Panel",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.onSurface
-                        )
-                        Text(
-                            text = "لوحة الإدارة",
-                            style = ArabicSublineStyle,
-                            color = semantic.arabicText
-                        )
-                    }
-                    IconButton(
-                        onClick = onRefresh,
-                        enabled = !state.isLoading,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("admin_panel_refresh_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh users",
-                            tint = searchAccent
-                        )
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("admin_panel_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = colors.onSurface
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = "Admin Panel",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = colors.onSurface
+                            )
+                            Text(
+                                text = "لوحة الإدارة",
+                                style = ArabicSublineStyle,
+                                color = semantic.arabicText
+                            )
+                        }
+                        IconButton(
+                            onClick = onRefresh,
+                            enabled = !state.isLoading,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("admin_panel_refresh_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh users",
+                                tint = searchAccent
+                            )
+                        }
                     }
                 }
             }
-
+        ) { contentModifier ->
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("admin_panel_list"),
+                state = listState,
+                modifier = contentModifier.testTag("admin_panel_list"),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -251,6 +262,7 @@ fun AdminPanelScreenContent(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .staggeredFadeSlideIn(0, animationsEnabled)
                             .testTag("admin_total_users_card"),
                         color = colors.surface,
                         shape = RoundedCornerShape(16.dp),

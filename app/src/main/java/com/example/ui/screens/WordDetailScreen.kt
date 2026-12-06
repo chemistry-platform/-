@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -87,6 +94,7 @@ import com.example.domain.model.SenseItem
 import com.example.ui.components.AppIcons
 import com.example.ui.components.ArabicTranslatedText
 import com.example.ui.components.ChipWrapRow
+import com.example.ui.components.CollapsingHeaderContainer
 import com.example.ui.components.CollapsibleChipsSection
 import com.example.ui.components.CollapsibleSectionCard
 import com.example.ui.components.ColloquialArabicSectionCard
@@ -106,17 +114,23 @@ import com.example.ui.components.PhraseFallbackBottomSheet
 import com.example.ui.components.PosBadgeWithArabic
 import com.example.ui.components.PosGroupCard
 import com.example.ui.components.ReverseArabicGroupsCard
-import com.example.ui.components.VerbFormsSection
 import com.example.ui.components.SentenceDualSpeakerButtons
 import com.example.ui.components.SentenceSpeakerButton
+import com.example.ui.components.UsefulPhrasesSectionCard
+import com.example.ui.components.VerbFormsSection
 import com.example.ui.components.WORD_DETAIL_INITIAL_VISIBLE
 import com.example.ui.components.clickableOrDoubleTap
+import com.example.ui.components.rememberEnterAlwaysHeaderState
+import com.example.ui.theme.AppSectionTypographyKind
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.SectionKind
 import com.example.ui.theme.adaptiveInputTextStyle
 import com.example.ui.theme.adaptiveTextStyle
+import com.example.ui.theme.rememberAnimationsEnabled
+import com.example.ui.theme.sectionTypographyFor
+import com.example.ui.theme.staggeredFadeSlideIn
 import com.example.ui.viewmodel.UsageFilterOption
 import com.example.ui.viewmodel.WordDetailViewModel
 import kotlinx.coroutines.launch
@@ -171,6 +185,8 @@ fun WordDetailScreen(
     var showAwlDialog by remember { mutableStateOf(false) }
     val liveListState = rememberLazyListState()
     val resultListState = rememberLazyListState()
+    val headerState = rememberEnterAlwaysHeaderState()
+    val animationsEnabled = rememberAnimationsEnabled()
 
     val speakChip: (String) -> Unit = remember(audioManager) {
         { chipWord ->
@@ -220,49 +236,116 @@ fun WordDetailScreen(
             .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        CollapsingHeaderContainer(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 600.dp)
-        ) {
-            // Top bar + inline search with (X) clear button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                IconButton(
-                    onClick = onBack,
+                .widthIn(max = 600.dp),
+            headerState = headerState,
+            listState = if (isSearchingInline) liveListState else resultListState,
+            onSearchAction = {
+                runCatching { focusRequester.requestFocus() }
+                keyboardController?.show()
+            },
+            header = {
+                // Top bar + inline search with (X) clear button (collapses on scroll down)
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag("word_detail_back")
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = colors.onBackground
-                    )
-                }
-
-                OutlinedTextField(
-                    value = inlineQuery,
-                    onValueChange = { viewModel.onInlineQueryChanged(it) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focusRequester)
-                        .testTag("word_detail_search_field"),
-                    placeholder = {
-                        Text(
-                            text = "Search a word or sentence...",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("word_detail_back")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colors.onBackground
                         )
-                    },
-                    leadingIcon = {
-                        IconButton(
-                            onClick = {
+                    }
+
+                    OutlinedTextField(
+                        value = inlineQuery,
+                        onValueChange = { viewModel.onInlineQueryChanged(it) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focusRequester)
+                            .testTag("word_detail_search_field"),
+                        placeholder = {
+                            Text(
+                                text = "Search a word or sentence...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        },
+                        leadingIcon = {
+                            IconButton(
+                                onClick = {
+                                    val trimmed = inlineQuery.trim()
+                                    if (trimmed.isNotEmpty()) {
+                                        keyboardController?.hide()
+                                        if (ArabicTextUtils.isMultiWordQuery(trimmed)) {
+                                            onOpenSentence(trimmed)
+                                        } else {
+                                            viewModel.openWordReady(trimmed)
+                                        }
+                                    } else {
+                                        runCatching { focusRequester.requestFocus() }
+                                        keyboardController?.show()
+                                    }
+                                },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = "Search",
+                                    tint = colors.secondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        },
+                        trailingIcon = {
+                            if (inlineQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.clearInlineSearch()
+                                        runCatching { focusRequester.requestFocus() }
+                                        keyboardController?.show()
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("word_detail_clear")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear",
+                                        tint = colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        textStyle = adaptiveInputTextStyle(
+                            text = inlineQuery,
+                            color = colors.onSurface,
+                            englishStyle = MaterialTheme.typography.bodyMedium,
+                            arabicStyle = ArabicBodyStyle
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = colors.surface,
+                            unfocusedContainerColor = colors.surface,
+                            focusedBorderColor = colors.secondary,
+                            unfocusedBorderColor = semantic.divider,
+                            cursorColor = colors.secondary
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
                                 val trimmed = inlineQuery.trim()
                                 if (trimmed.isNotEmpty()) {
                                     keyboardController?.hide()
@@ -271,80 +354,32 @@ fun WordDetailScreen(
                                     } else {
                                         viewModel.openWordReady(trimmed)
                                     }
-                                } else {
-                                    runCatching { focusRequester.requestFocus() }
-                                    keyboardController?.show()
-                                }
-                            },
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "Search",
-                                tint = colors.secondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    },
-                    trailingIcon = {
-                        if (inlineQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = {
-                                    viewModel.clearInlineSearch()
-                                    runCatching { focusRequester.requestFocus() }
-                                    keyboardController?.show()
-                                },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("word_detail_clear")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear",
-                                    tint = colors.onSurfaceVariant
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    textStyle = adaptiveInputTextStyle(
-                        text = inlineQuery,
-                        color = colors.onSurface,
-                        englishStyle = MaterialTheme.typography.bodyMedium,
-                        arabicStyle = ArabicBodyStyle
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.surface,
-                        unfocusedContainerColor = colors.surface,
-                        focusedBorderColor = colors.secondary,
-                        unfocusedBorderColor = semantic.divider,
-                        cursorColor = colors.secondary
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            val trimmed = inlineQuery.trim()
-                            if (trimmed.isNotEmpty()) {
-                                keyboardController?.hide()
-                                if (ArabicTextUtils.isMultiWordQuery(trimmed)) {
-                                    onOpenSentence(trimmed)
-                                } else {
-                                    viewModel.openWordReady(trimmed)
                                 }
                             }
-                        }
+                        )
                     )
-                )
 
-                DirectionToggleChip(
-                    direction = direction,
-                    onToggle = onToggleDirection,
-                    modifier = Modifier.padding(end = 4.dp)
-                )
+                    DirectionToggleChip(
+                        direction = direction,
+                        onToggle = onToggleDirection,
+                        modifier = Modifier.padding(end = 4.dp)
+                    )
+                }
             }
-
-            if (isSearchingInline) {
+        ) { contentModifier ->
+            AnimatedContent(
+                targetState = isSearchingInline,
+                transitionSpec = {
+                    if (animationsEnabled) {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                    } else {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
+                label = "word_detail_search_swap",
+                modifier = contentModifier
+            ) { searchingInline ->
+            if (searchingInline) {
                 // Typing immediately hides old entry and shows ONLY live results
                 val collapseLiveList: (() -> Unit)? = if (isExpandedAllInline) {
                     {
@@ -358,8 +393,7 @@ fun WordDetailScreen(
                 LazyColumn(
                     state = liveListState,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .then(
                             if (collapseLiveList != null) {
                                 Modifier.combinedClickable(
@@ -460,8 +494,7 @@ fun WordDetailScreen(
                         // Hold silently without any spinner or loading text
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
+                                .fillMaxSize()
                                 .background(colors.background)
                         )
                     }
@@ -529,6 +562,7 @@ fun WordDetailScreen(
                         var collocationsExpanded by remember(entry.word) { mutableStateOf(false) }
                         var phrasalVerbsExpanded by remember(entry.word) { mutableStateOf(true) }
                         var idiomsExpanded by remember(entry.word) { mutableStateOf(true) }
+                        var usefulPhrasesExpanded by remember(entry.word) { mutableStateOf(true) }
                         var homophonesExpanded by remember(entry.word) { mutableStateOf(false) }
                         var lookAlikeExpanded by remember(entry.word) { mutableStateOf(false) }
                         var soundAlikeExpanded by remember(entry.word) { mutableStateOf(false) }
@@ -549,6 +583,7 @@ fun WordDetailScreen(
                         var collocationsShowAll by remember(entry.word) { mutableStateOf(false) }
                         var phrasalVerbsShowAll by remember(entry.word) { mutableStateOf(false) }
                         var idiomsShowAll by remember(entry.word) { mutableStateOf(false) }
+                        var usefulPhrasesShowAll by remember(entry.word) { mutableStateOf(false) }
                         var homophonesShowAll by remember(entry.word) { mutableStateOf(false) }
                         var lookAlikeShowAll by remember(entry.word) { mutableStateOf(false) }
                         var soundAlikeShowAll by remember(entry.word) { mutableStateOf(false) }
@@ -654,6 +689,7 @@ fun WordDetailScreen(
                         val antonymsIdx = if (entry.antonyms.isNotEmpty()) curIdx++ else -1
                         val phrasalsIdx = if (phrasalVerbItems.isNotEmpty()) curIdx++ else -1
                         val idiomsIdx = if (idiomItems.isNotEmpty()) curIdx++ else -1
+                        val usefulPhrasesIdx = if (entry.usefulPhrases.isNotEmpty()) curIdx++ else -1
                         val collocationsIdx = if (entry.collocations.isNotEmpty()) curIdx++ else -1
                         val homophonesIdx = if (homophoneCandidates.isNotEmpty()) curIdx++ else -1
                         val lookAlikeIdx = if (lookAlikeCandidates.isNotEmpty()) curIdx++ else -1
@@ -668,8 +704,7 @@ fun WordDetailScreen(
                         LazyColumn(
                             state = resultListState,
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
+                                .fillMaxSize()
                                 .testTag("word_detail_result_list"),
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -989,7 +1024,8 @@ fun WordDetailScreen(
                                         count = phrasalVerbItems.size,
                                         expanded = phrasalVerbsExpanded,
                                         onToggle = { phrasalVerbsExpanded = !phrasalVerbsExpanded },
-                                        onDoubleCollapse = onCollapse
+                                        onDoubleCollapse = onCollapse,
+                                        sectionKind = SectionKind.PHRASAL_VERBS
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                             visibleItems.forEachIndexed { idx, item ->
@@ -1003,7 +1039,9 @@ fun WordDetailScreen(
                                                         else audioManager.playSentenceAudio(text, url, key, accentOverride)
                                                     },
                                                     onStop = { audioManager.stopPlayback() },
-                                                    onDoubleCollapse = onCollapse
+                                                    onDoubleCollapse = onCollapse,
+                                                    sectionKind = SectionKind.PHRASAL_VERBS,
+                                                    index = idx
                                                 )
                                                 if (idx < visibleItems.lastIndex) {
                                                     HorizontalDivider(color = semantic.divider, thickness = 1.dp)
@@ -1027,7 +1065,7 @@ fun WordDetailScreen(
                                 }
                             }
 
-                            // 4. Idioms & Expressions
+                            // 4. Idioms & Expressions (single disclaimer ONCE at top + strict 5-step Idiom cards)
                             if (idiomsIdx >= 0) {
                                 item(key = "sec_idioms", contentType = "idioms_section") {
                                     val onCollapse = if (idiomsShowAll && idiomItems.size > WORD_DETAIL_INITIAL_VISIBLE) {
@@ -1043,9 +1081,39 @@ fun WordDetailScreen(
                                         count = idiomItems.size,
                                         expanded = idiomsExpanded,
                                         onToggle = { idiomsExpanded = !idiomsExpanded },
-                                        onDoubleCollapse = onCollapse
+                                        onDoubleCollapse = onCollapse,
+                                        sectionKind = SectionKind.IDIOMS
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("idioms_single_disclaimer"),
+                                                color = colors.surfaceVariant,
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, semantic.divider)
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                        Text(
+                                                            text = "Idioms carry figurative meanings that differ from literal word-for-word translation.",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = colors.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                        Text(
+                                                            text = "التعبيرات الاصطلاحية تحمل معاني مجازية تختلف عن الترجمة الحرفية.",
+                                                            style = ArabicSublineStyle,
+                                                            color = colors.onSurfaceVariant,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             visibleItems.forEachIndexed { idx, item ->
                                                 PhrasalIdiomDetailCard(
                                                     item = item,
@@ -1057,7 +1125,9 @@ fun WordDetailScreen(
                                                         else audioManager.playSentenceAudio(text, url, key, accentOverride)
                                                     },
                                                     onStop = { audioManager.stopPlayback() },
-                                                    onDoubleCollapse = onCollapse
+                                                    onDoubleCollapse = onCollapse,
+                                                    sectionKind = SectionKind.IDIOMS,
+                                                    index = idx
                                                 )
                                                 if (idx < visibleItems.lastIndex) {
                                                     HorizontalDivider(color = semantic.divider, thickness = 1.dp)
@@ -1078,6 +1148,39 @@ fun WordDetailScreen(
                                             }
                                         }
                                     }
+                                }
+                            }
+
+                            // 4b. Useful Phrases (ordinary everyday sentences separated from idioms)
+                            if (usefulPhrasesIdx >= 0) {
+                                item(key = "sec_useful_phrases", contentType = "useful_phrases_section") {
+                                    val onCollapse = if (usefulPhrasesShowAll && entry.usefulPhrases.size > WORD_DETAIL_INITIAL_VISIBLE) {
+                                        {
+                                            usefulPhrasesShowAll = false
+                                            coroutineScope.launch { resultListState.animateScrollToItem(usefulPhrasesIdx) }
+                                            Unit
+                                        }
+                                    } else null
+                                    UsefulPhrasesSectionCard(
+                                        phrases = entry.usefulPhrases,
+                                        expanded = usefulPhrasesExpanded,
+                                        onToggle = { usefulPhrasesExpanded = !usefulPhrasesExpanded },
+                                        showAll = usefulPhrasesShowAll,
+                                        onToggleShowAll = {
+                                            val next = !usefulPhrasesShowAll
+                                            usefulPhrasesShowAll = next
+                                            if (!next) coroutineScope.launch { resultListState.animateScrollToItem(usefulPhrasesIdx) }
+                                        },
+                                        showArabicTranslations = showArabicTranslations,
+                                        playingKey = playingKey,
+                                        onSpeak = { text, url, key, accentOverride ->
+                                            if (playingKey == key) audioManager.stopPlayback()
+                                            else audioManager.playSentenceAudio(text, url, key, accentOverride)
+                                        },
+                                        onStopAudio = { audioManager.stopPlayback() },
+                                        onOpenPhrase = { viewModel.onChipTapped(it) },
+                                        onDoubleCollapse = onCollapse
+                                    )
                                 }
                             }
 
@@ -1233,12 +1336,15 @@ fun WordDetailScreen(
                                     val chipCap = if (compoundsShowAll) Int.MAX_VALUE else (WORD_DETAIL_INITIAL_VISIBLE - visibleDetailCompounds.size).coerceAtLeast(0)
                                     val visibleChipCompounds = remainingCompoundChips.take(chipCap)
 
+                                    val idiomsStyle = semantic.sections.styleFor(SectionKind.IDIOMS)
+                                    val idiomsTypo = sectionTypographyFor(AppSectionTypographyKind.IDIOMS)
                                     CollapsibleSectionCard(
                                         title = "Compound Expressions",
                                         count = totalCompounds,
                                         expanded = compoundsExpanded,
                                         onToggle = { compoundsExpanded = !compoundsExpanded },
-                                        onDoubleCollapse = onCollapse
+                                        onDoubleCollapse = onCollapse,
+                                        sectionKind = SectionKind.IDIOMS
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                             visibleDetailCompounds.forEachIndexed { idx, item ->
@@ -1252,7 +1358,9 @@ fun WordDetailScreen(
                                                         else audioManager.playSentenceAudio(text, url, key, accentOverride)
                                                     },
                                                     onStop = { audioManager.stopPlayback() },
-                                                    onDoubleCollapse = onCollapse
+                                                    onDoubleCollapse = onCollapse,
+                                                    sectionKind = SectionKind.IDIOMS,
+                                                    index = idx
                                                 )
                                                 if (idx < visibleDetailCompounds.lastIndex || visibleChipCompounds.isNotEmpty()) {
                                                     HorizontalDivider(color = semantic.divider, thickness = 1.dp)
@@ -1264,7 +1372,9 @@ fun WordDetailScreen(
                                                     chipMeanings = chipMeanings,
                                                     onChipClick = { viewModel.onChipTapped(it) },
                                                     onSpeak = speakChip,
-                                                    onDoubleClick = onCollapse
+                                                    onDoubleClick = onCollapse,
+                                                    accentColor = idiomsStyle.accent,
+                                                    termStyle = idiomsTypo.termEn
                                                 )
                                             }
                                             if (totalCompounds > WORD_DETAIL_INITIAL_VISIBLE) {
@@ -1329,12 +1439,15 @@ fun WordDetailScreen(
                                         }
                                     } else null
                                     val visibleFamily = if (familyShowAll) entry.wordFamily else entry.wordFamily.take(WORD_DETAIL_INITIAL_VISIBLE)
+                                    val wordFamilyStyle = semantic.sections.styleFor(SectionKind.WORD_FAMILY)
+                                    val wordFamilyTypo = sectionTypographyFor(AppSectionTypographyKind.WORD_FAMILY)
                                     CollapsibleSectionCard(
                                         title = "Word Family",
                                         count = entry.wordFamily.size,
                                         expanded = familyExpanded,
                                         onToggle = { familyExpanded = !familyExpanded },
-                                        onDoubleCollapse = onCollapse
+                                        onDoubleCollapse = onCollapse,
+                                        sectionKind = SectionKind.WORD_FAMILY
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             visibleFamily.forEachIndexed { idx, member ->
@@ -1346,6 +1459,7 @@ fun WordDetailScreen(
                                                     Row(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
+                                                            .staggeredFadeSlideIn(idx, animationsEnabled)
                                                             .clip(RoundedCornerShape(8.dp))
                                                             .clickableOrDoubleTap(
                                                                 onClick = { viewModel.onChipTapped(member.word) },
@@ -1364,9 +1478,9 @@ fun WordDetailScreen(
                                                                 style = if (memberIsArabic) {
                                                                     ArabicBodyStyle.copy(fontWeight = FontWeight.Bold)
                                                                 } else {
-                                                                    MaterialTheme.typography.labelLarge
+                                                                    wordFamilyTypo.termEn
                                                                 },
-                                                                color = if (memberIsArabic) colors.onSurface else colors.secondary
+                                                                color = wordFamilyStyle.accent
                                                             )
                                                             if (!memberArabic.isNullOrBlank()) {
                                                                 val memberTransIsArabic = ArabicTextUtils.containsArabicLetters(memberArabic)
@@ -1374,9 +1488,9 @@ fun WordDetailScreen(
                                                                     LocalLayoutDirection provides if (memberTransIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
                                                                 ) {
                                                                     Text(
-                                                                        text = memberArabic,
-                                                                        style = if (memberTransIsArabic) ArabicSublineStyle else MaterialTheme.typography.bodySmall,
-                                                                        color = if (memberTransIsArabic) semantic.arabicText else colors.onSurfaceVariant
+                                                                        text = if (memberTransIsArabic) ArabicTextUtils.isolateBidiTokens(memberArabic) else memberArabic,
+                                                                        style = if (memberTransIsArabic) ArabicSublineStyle else wordFamilyTypo.explanationEn,
+                                                                        color = if (memberTransIsArabic) wordFamilyStyle.accent else colors.onSurfaceVariant
                                                                     )
                                                                 }
                                                             }
@@ -1388,7 +1502,8 @@ fun WordDetailScreen(
                                                             if (member.partOfSpeechArabic.isNotBlank()) {
                                                                 PosBadgeWithArabic(
                                                                     partOfSpeech = member.partOfSpeechArabic,
-                                                                    partOfSpeechArabic = member.partOfSpeechArabic
+                                                                    partOfSpeechArabic = member.partOfSpeechArabic,
+                                                                    accentColor = wordFamilyStyle.accent
                                                                 )
                                                             }
                                                             IconButton(
@@ -1398,7 +1513,7 @@ fun WordDetailScreen(
                                                                 Icon(
                                                                     imageVector = AppIcons.VolumeUp,
                                                                     contentDescription = "Pronounce ${member.word}",
-                                                                    tint = colors.primary,
+                                                                    tint = wordFamilyStyle.accent,
                                                                     modifier = Modifier.size(18.dp)
                                                                 )
                                                             }
@@ -1441,41 +1556,48 @@ fun WordDetailScreen(
                                     val visibleGen = if (generalSpecShowAll) entry.generalTerms else entry.generalTerms.take(WORD_DETAIL_INITIAL_VISIBLE)
                                     val specBudget = if (generalSpecShowAll) Int.MAX_VALUE else (WORD_DETAIL_INITIAL_VISIBLE - visibleGen.size).coerceAtLeast(0)
                                     val visibleSpec = entry.specificTerms.take(specBudget)
+                                    val wordFamilyStyle = semantic.sections.styleFor(SectionKind.WORD_FAMILY)
+                                    val wordFamilyTypo = sectionTypographyFor(AppSectionTypographyKind.WORD_FAMILY)
 
                                     CollapsibleSectionCard(
                                         title = "Related Terms",
                                         count = totalTerms,
                                         expanded = generalSpecExpanded,
                                         onToggle = { generalSpecExpanded = !generalSpecExpanded },
-                                        onDoubleCollapse = onCollapse
+                                        onDoubleCollapse = onCollapse,
+                                        sectionKind = SectionKind.WORD_FAMILY
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             if (visibleGen.isNotEmpty()) {
                                                 Text(
                                                     text = "Broader terms",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = colors.onSurfaceVariant
+                                                    style = wordFamilyTypo.chipEn,
+                                                    color = wordFamilyStyle.accent
                                                 )
                                                 ChipWrapRow(
                                                     items = visibleGen,
                                                     chipMeanings = chipMeanings,
                                                     onChipClick = { viewModel.onChipTapped(it) },
                                                     onSpeak = speakChip,
-                                                    onDoubleClick = onCollapse
+                                                    onDoubleClick = onCollapse,
+                                                    accentColor = wordFamilyStyle.accent,
+                                                    termStyle = wordFamilyTypo.termEn
                                                 )
                                             }
                                             if (visibleSpec.isNotEmpty()) {
                                                 Text(
                                                     text = "Narrower terms",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = colors.onSurfaceVariant
+                                                    style = wordFamilyTypo.chipEn,
+                                                    color = wordFamilyStyle.accent
                                                 )
                                                 ChipWrapRow(
                                                     items = visibleSpec,
                                                     chipMeanings = chipMeanings,
                                                     onChipClick = { viewModel.onChipTapped(it) },
                                                     onSpeak = speakChip,
-                                                    onDoubleClick = onCollapse
+                                                    onDoubleClick = onCollapse,
+                                                    accentColor = wordFamilyStyle.accent,
+                                                    termStyle = wordFamilyTypo.termEn
                                                 )
                                             }
                                             if (totalTerms > WORD_DETAIL_INITIAL_VISIBLE) {
@@ -1536,6 +1658,8 @@ fun WordDetailScreen(
                                         }
                                     } else null
                                     val visibleTat = if (tatoebaShowAll) entry.tatoebaSentences else entry.tatoebaSentences.take(WORD_DETAIL_INITIAL_VISIBLE)
+                                    val examplesStyle = semantic.sections.styleFor(SectionKind.EXAMPLES)
+                                    val examplesTypo = sectionTypographyFor(AppSectionTypographyKind.USEFUL_PHRASES)
                                     CollapsibleSectionCard(
                                         title = "More Examples",
                                         count = entry.tatoebaSentences.size,
@@ -1547,7 +1671,10 @@ fun WordDetailScreen(
                                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             visibleTat.forEachIndexed { idx, pair ->
                                                 val tatKey = "tat_${entry.word}_$idx"
-                                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Column(
+                                                    modifier = Modifier.staggeredFadeSlideIn(idx, animationsEnabled),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
                                                     if (entry.isArabicWord) {
                                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                                             Row(
@@ -1556,7 +1683,7 @@ fun WordDetailScreen(
                                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                             ) {
                                                                 Text(
-                                                                    text = pair.arabic,
+                                                                    text = ArabicTextUtils.isolateBidiTokens(pair.arabic),
                                                                     style = ArabicBodyStyle,
                                                                     color = colors.onSurface,
                                                                     modifier = Modifier.weight(1f, fill = false)
@@ -1584,8 +1711,8 @@ fun WordDetailScreen(
                                                             ) {
                                                                 Text(
                                                                     text = pair.english,
-                                                                    style = MaterialTheme.typography.bodySmall,
-                                                                    color = colors.secondary,
+                                                                    style = examplesTypo.exampleEn,
+                                                                    color = examplesStyle.accent,
                                                                     modifier = Modifier.weight(1f, fill = false)
                                                                 )
                                                                 SentenceDualSpeakerButtons(
@@ -1622,6 +1749,8 @@ fun WordDetailScreen(
                                                                 HighlightedEnglishText(
                                                                     sentence = pair.english,
                                                                     targetWord = entry.word,
+                                                                    highlightColor = examplesStyle.accent,
+                                                                    textStyle = examplesTypo.exampleEn,
                                                                     modifier = Modifier.weight(1f, fill = false)
                                                                 )
                                                                 SentenceDualSpeakerButtons(
@@ -1652,7 +1781,7 @@ fun WordDetailScreen(
                                                             text = pair.arabic,
                                                             isMachineTranslated = false,
                                                             style = ArabicBodyStyle,
-                                                            color = semantic.arabicText,
+                                                            color = examplesStyle.accent,
                                                             modifier = Modifier.fillMaxWidth()
                                                         )
                                                     }
@@ -1682,6 +1811,7 @@ fun WordDetailScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

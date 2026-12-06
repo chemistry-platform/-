@@ -353,6 +353,10 @@ class SymmetryAndItems0To13Test {
         assertEquals(0, composeRule.onAllNodesWithText("ترجمة آلية", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithText("Offline", ignoreCase = false).fetchSemanticsNodes().size)
 
+        // After deep scroll, floating search button restores collapsing header and focuses search
+        composeRule.onNodeWithTag("floating_search_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
         // Clear button (X) hides old entry ("headword_run") and enables clean inline search without stale entry beneath
         composeRule.onNodeWithTag("word_detail_clear").assertIsDisplayed().performClick()
         composeRule.waitForIdle()

@@ -47,7 +47,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,6 +86,7 @@ import com.example.ui.components.BottomNavTab
 import com.example.ui.components.FirstLaunchOfflinePackDialog
 import kotlinx.coroutines.launch
 import com.example.ui.navigation.AdminPanelRoute
+import com.example.ui.navigation.ColorsRoute
 import com.example.ui.navigation.DiscoverRoute
 import com.example.ui.navigation.ExamInfoRoute
 import com.example.ui.navigation.FavoritesRoute
@@ -106,6 +106,7 @@ import com.example.ui.navigation.TranslationRoute
 import com.example.ui.navigation.WordDetailRoute
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AdminPanelScreen
+import com.example.ui.screens.ColorsScreen
 import com.example.ui.screens.CrashReportScreen
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.ExamInfoScreen
@@ -154,6 +155,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeMode by appContainer.themePreferences.themeMode.collectAsStateWithLifecycle()
+            val colorCustomState by appContainer.colorPreferences.state.collectAsStateWithLifecycle()
             val appLanguage by appContainer.userSettingsPreferences.appLanguage.collectAsStateWithLifecycle()
             val highContrast by appContainer.userSettingsPreferences.highContrast.collectAsStateWithLifecycle()
             val isDark = when (themeMode) {
@@ -176,7 +178,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            AlMakhzanjiTheme(themeMode = themeMode, highContrast = highContrast) {
+            AlMakhzanjiTheme(
+                themeMode = themeMode,
+                highContrast = highContrast,
+                customOverrides = colorCustomState.activeOverrides
+            ) {
                 CompositionLocalProvider(
                     LocalAppLanguage provides appLanguage
                 ) {
@@ -211,8 +217,8 @@ class MainActivity : ComponentActivity() {
 
                         AnimatedVisibility(
                             visible = showWelcomeSplash,
-                            enter = fadeIn(),
-                            exit = fadeOut()
+                            enter = if (animationsEnabled) fadeIn(tween(240)) else EnterTransition.None,
+                            exit = if (animationsEnabled) fadeOut(tween(260)) else ExitTransition.None
                         ) {
                             WelcomeSplashOverlay(
                                 onDismiss = { showWelcomeSplash = false }
@@ -322,15 +328,11 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    val isOnHomeScreen by rememberUpdatedState(currentDestination?.hasRoute<HomeRoute>() == true)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 updateManager.onHostResumed()
                 appContainer.audioPlayerManager.refreshTtsVoiceAvailability()
-                if (isOnHomeScreen) {
-                    updateManager.checkForUpdate(force = false)
-                }
                 coroutineScope.launch {
                     appContainer.accountRepository.validateSessionInBackground(force = false)
                 }
@@ -351,7 +353,7 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
         else -> null
     }
 
-    // Deferred heavy warmups, session check & update check after first frame
+    // Deferred heavy warmups, session check & single automatic update check per launch
     LaunchedEffect(Unit) {
         appContainer.translationManager.ensureLanguagesLoaded()
         appContainer.offlinePackManager.ensureInitialized()
@@ -364,12 +366,6 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
         val ready = offlinePackState as? OfflinePackState.Ready
         if (ready?.isInstalled == true && firstLaunchHandled == false) {
             appContainer.firstLaunchDataStore.markFirstLaunchHandled()
-        }
-    }
-
-    LaunchedEffect(backStackEntry) {
-        if (currentDestination?.hasRoute<HomeRoute>() == true) {
-            updateManager.checkForUpdate(force = false)
         }
     }
 
@@ -421,14 +417,45 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
         NavHost(
             navController = navController,
             startDestination = HomeRoute,
+            enterTransition = {
+                if (animationsEnabled) {
+                    slideInHorizontally(
+                        animationSpec = tween(AppMotion.EXPAND_DURATION_MS, easing = FastOutSlowInEasing),
+                        initialOffsetX = { it / 6 }
+                    ) + fadeIn(tween(AppMotion.EXPAND_DURATION_MS))
+                } else {
+                    EnterTransition.None
+                }
+            },
+            exitTransition = {
+                if (animationsEnabled) {
+                    fadeOut(tween(180))
+                } else {
+                    ExitTransition.None
+                }
+            },
+            popEnterTransition = {
+                if (animationsEnabled) {
+                    fadeIn(tween(180))
+                } else {
+                    EnterTransition.None
+                }
+            },
+            popExitTransition = {
+                if (animationsEnabled) {
+                    slideOutHorizontally(
+                        animationSpec = tween(AppMotion.EXPAND_DURATION_MS, easing = FastOutSlowInEasing),
+                        targetOffsetX = { it / 6 }
+                    ) + fadeOut(tween(AppMotion.EXPAND_DURATION_MS))
+                } else {
+                    ExitTransition.None
+                }
+            },
             modifier = Modifier
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
         ) {
             composable<HomeRoute> {
-                LaunchedEffect(Unit) {
-                    updateManager.checkForUpdate(force = false)
-                }
                 val homeViewModel: HomeViewModel = viewModel(
                     factory = HomeViewModel.Factory(
                         repository = appContainer.repository,
@@ -521,7 +548,19 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                     onOpenWord = { word ->
                         navController.navigate(WordDetailRoute(query = word))
                     },
-                    onOpenAdminPanel = { navController.navigate(AdminPanelRoute) }
+                    onOpenAdminPanel = { navController.navigate(AdminPanelRoute) },
+                    onOpenColors = { navController.navigate(ColorsRoute) }
+                )
+            }
+
+            composable<ColorsRoute> {
+                val themeMode by appContainer.themePreferences.themeMode.collectAsStateWithLifecycle()
+                val highContrast by appContainer.userSettingsPreferences.highContrast.collectAsStateWithLifecycle()
+                ColorsScreen(
+                    colorPreferences = appContainer.colorPreferences,
+                    themeMode = themeMode,
+                    highContrast = highContrast,
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -810,6 +849,7 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
     AppUpdateDialogs(
         state = updateUiState,
         onAcceptUpdate = { updateManager.startUpdateDownload() },
+        onInstallReady = { updateManager.installReadyUpdate() },
         onDismiss = { updateManager.dismissDialog() },
         onCancelDownload = { updateManager.cancelDownload() },
         onOpenInstallPermissionSettings = {

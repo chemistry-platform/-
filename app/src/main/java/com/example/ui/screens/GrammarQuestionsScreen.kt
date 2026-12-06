@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -49,11 +51,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.AudioPlayerManager
 import com.example.domain.model.GrammarQuestion
+import com.example.ui.components.CollapsingHeaderContainer
 import com.example.ui.components.SentenceSpeakerButton
+import com.example.ui.components.rememberEnterAlwaysHeaderState
+import com.example.ui.theme.AppSectionTypographyKind
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.adaptiveInputTextStyle
 import com.example.ui.theme.adaptiveTextStyle
+import com.example.ui.theme.pressableScale
+import com.example.ui.theme.rememberAnimationsEnabled
+import com.example.ui.theme.sectionTypographyFor
+import com.example.ui.theme.staggeredFadeSlideIn
 
 @Composable
 fun GrammarQuestionsScreen(
@@ -66,6 +75,8 @@ fun GrammarQuestionsScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val typo = remember { sectionTypographyFor(AppSectionTypographyKind.GRAMMAR_QUESTIONS) }
     val categoryAccent = remember(category, semantic) {
         if (category.isNotBlank()) semantic.categoryColorFor(category) else semantic.sections.meanings.accent
     }
@@ -83,6 +94,8 @@ fun GrammarQuestionsScreen(
     }
     val selectedAnswers = remember(questions) { mutableStateMapOf<String, String>() }
     val submittedMap = remember(questions) { mutableStateMapOf<String, Boolean>() }
+    val listState = rememberLazyListState()
+    val headerState = rememberEnterAlwaysHeaderState()
 
     fun normalizeAnswer(raw: String): String =
         raw.trim().replace(Regex("\\s+"), " ").lowercase()
@@ -101,75 +114,75 @@ fun GrammarQuestionsScreen(
             .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        CollapsingHeaderContainer(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 600.dp)
-        ) {
-            // Top Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconButton(
-                    onClick = onBack,
+                .widthIn(max = 680.dp),
+            headerState = headerState,
+            listState = listState,
+            topTag = "grammar_quiz_floating_top",
+            header = {
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag("grammar_quiz_back")
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = colors.onBackground
-                    )
-                }
-                Text(
-                    text = "Quiz: $lessonTitle",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Surface(
-                    color = categoryAccent,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = "$correctCount / ${questions.size}",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = semantic.onSectionAccent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-                if (submittedMap.isNotEmpty()) {
                     IconButton(
-                        onClick = {
-                            selectedAnswers.clear()
-                            submittedMap.clear()
-                        },
+                        onClick = onBack,
                         modifier = Modifier
                             .size(48.dp)
-                            .testTag("grammar_quiz_reset")
+                            .testTag("grammar_quiz_back")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Reset Quiz",
-                            tint = colors.secondary
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colors.onBackground
                         )
+                    }
+                    Text(
+                        text = "Quiz: $lessonTitle",
+                        style = typo.sectionTitleEn,
+                        color = categoryAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        color = categoryAccent,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "$correctCount / ${questions.size}",
+                            style = typo.chipEn.copy(fontWeight = FontWeight.Bold),
+                            color = semantic.onSectionAccent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    if (submittedMap.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                selectedAnswers.clear()
+                                submittedMap.clear()
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("grammar_quiz_reset")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Reset Quiz",
+                                tint = categoryAccent
+                            )
+                        }
                     }
                 }
             }
-
+        ) { contentModifier ->
             if (questions.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(24.dp),
+                    modifier = contentModifier.padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -190,12 +203,10 @@ fun GrammarQuestionsScreen(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("grammar_questions_list"),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    state = listState,
+                    modifier = contentModifier.testTag("grammar_questions_list"),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 84.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     itemsIndexed(
                         items = questions,
@@ -205,21 +216,20 @@ fun GrammarQuestionsScreen(
                         val isSubmitted = submittedMap[question.id] == true
                         val isCorrect = isSubmitted &&
                             normalizeAnswer(selected) == normalizeAnswer(question.correctAnswer)
+                        val cardBorderColor = when {
+                            !isSubmitted -> if (semantic.isHighContrast) semantic.divider else categoryAccent
+                            isCorrect -> semantic.correctGreen
+                            else -> semantic.wrongRed
+                        }
 
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .staggeredFadeSlideIn(index, animationsEnabled)
                                 .testTag("grammar_question_card_${question.id}"),
                             color = colors.surface,
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                when {
-                                    !isSubmitted -> semantic.divider
-                                    isCorrect -> semantic.correctGreen
-                                    else -> semantic.wrongRed
-                                }
-                            )
+                            border = BorderStroke(semantic.borderWidth, cardBorderColor)
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -232,17 +242,18 @@ fun GrammarQuestionsScreen(
                                 ) {
                                     Text(
                                         text = "Question ${index + 1} • ${question.questionType}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = colors.secondary
+                                        style = typo.chipEn,
+                                        color = categoryAccent
                                     )
                                     Surface(
                                         color = colors.surfaceVariant,
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, categoryAccent)
                                     ) {
                                         Text(
                                             text = question.curriculumTag,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.onSurfaceVariant,
+                                            style = typo.chipEn,
+                                            color = categoryAccent,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                         )
                                     }
@@ -254,7 +265,7 @@ fun GrammarQuestionsScreen(
                                 ) {
                                     Text(
                                         text = question.promptEn,
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        style = typo.termEn,
                                         color = colors.onSurface,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -270,8 +281,8 @@ fun GrammarQuestionsScreen(
                                 }
                                 Text(
                                     text = question.promptAr,
-                                    style = ArabicBodyStyle,
-                                    color = semantic.arabicText
+                                    style = typo.arabicPrimary,
+                                    color = categoryAccent
                                 )
 
                                 HorizontalDivider(color = semantic.divider, thickness = 1.dp)
@@ -294,12 +305,18 @@ fun GrammarQuestionsScreen(
                                                 isOptionSelected -> semantic.wrongRed
                                                 else -> semantic.divider
                                             }
+                                            val optInteraction = remember { MutableInteractionSource() }
                                             Surface(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .defaultMinSize(minHeight = 48.dp)
+                                                    .pressableScale(optInteraction, animationsEnabled)
                                                     .clip(RoundedCornerShape(10.dp))
-                                                    .clickable(!isSubmitted) {
+                                                    .clickable(
+                                                        enabled = !isSubmitted,
+                                                        interactionSource = optInteraction,
+                                                        indication = null
+                                                    ) {
                                                         selectedAnswers[question.id] = option
                                                     }
                                                     .testTag("grammar_option_${question.id}_$optIdx"),
@@ -314,7 +331,7 @@ fun GrammarQuestionsScreen(
                                                 ) {
                                                     Text(
                                                         text = option,
-                                                        style = adaptiveTextStyle(option, MaterialTheme.typography.bodyMedium, ArabicBodyStyle),
+                                                        style = adaptiveTextStyle(option, typo.exampleEn, ArabicBodyStyle),
                                                         color = colors.onSurface,
                                                         modifier = Modifier.weight(1f)
                                                     )
@@ -349,7 +366,7 @@ fun GrammarQuestionsScreen(
                                         textStyle = adaptiveInputTextStyle(
                                             text = selected,
                                             color = colors.onSurface,
-                                            englishStyle = MaterialTheme.typography.bodyMedium,
+                                            englishStyle = typo.exampleEn,
                                             arabicStyle = ArabicBodyStyle
                                         ),
                                         singleLine = true,
@@ -361,7 +378,7 @@ fun GrammarQuestionsScreen(
                                     Button(
                                         onClick = { submittedMap[question.id] = true },
                                         modifier = Modifier
-                                            .align(Alignment.End)
+                                            .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("grammar_submit_${question.id}")
                                     ) {
@@ -383,7 +400,7 @@ fun GrammarQuestionsScreen(
                                     ) {
                                         Text(
                                             text = expText,
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                            style = typo.explanationEn.copy(fontWeight = FontWeight.Bold),
                                             color = if (isCorrect) semantic.correctGreen else semantic.wrongRed,
                                             modifier = Modifier.weight(1f)
                                         )
@@ -399,8 +416,8 @@ fun GrammarQuestionsScreen(
                                     }
                                     Text(
                                         text = question.explanationAr,
-                                        style = ArabicBodyStyle,
-                                        color = semantic.arabicText
+                                        style = typo.arabicPrimary,
+                                        color = if (isCorrect) semantic.correctGreen else semantic.wrongRed
                                     )
                                 }
                             }

@@ -213,9 +213,11 @@ class GrammarUiAudioTest {
         composeRule.onNodeWithTag("grammar_option_${question.id}_1")
             .performScrollTo()
             .performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("grammar_submit_${question.id}")
             .performScrollTo()
             .performClick()
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("grammar_q_exp_speak_${question.id}")
             .assertExists()

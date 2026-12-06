@@ -4919,14 +4919,27 @@ class LexiconRepository(
                 PhraseDetailItem(
                     phrase = k.phrase,
                     englishMeaning = k.englishMeaning,
-                    arabicMeaning = k.arabicMeaning,
+                    arabicMeaning = ArabicTextUtils.isolateBidiTokens(k.arabicMeaning),
                     isArabicMachine = false,
                     example = k.example,
+                    exampleArabic = k.exampleArabic.takeIf { it.isNotBlank() }?.let { ArabicTextUtils.isolateBidiTokens(it) },
+                    exampleIsMachine = false,
                     isIdiom = !k.isPhrasalVerb,
                     category = if (k.isPhrasalVerb) "PHRASAL_VERB" else "IDIOM",
-                    usageExplanation = k.usageNote
+                    usageExplanation = (k.explanationArabic.ifBlank { k.usageNote.orEmpty() })
+                        .takeIf { it.isNotBlank() }
+                        ?.let { ArabicTextUtils.isolateBidiTokens(it) }
                 )
             }
+
+        val mergedUsefulPhrases = (offlinePack?.usefulPhrases.orEmpty() +
+            ContextualTranslationAnalyzer.getUsefulPhrasesForHeadword(displayWord, isArabic = true))
+            .filter {
+                !it.arabicMeaning.isNullOrBlank() &&
+                    it.example.isNotBlank() &&
+                    !it.exampleArabic.isNullOrBlank()
+            }
+            .distinctBy { it.phrase.trim().lowercase(Locale.US) }
 
         val allSynonyms = (wiktionary?.synonyms.orEmpty() + offlinePack?.synonyms.orEmpty())
             .map { it.trim() }.filter { it.isNotBlank() }.distinct().take(25)
@@ -4937,13 +4950,27 @@ class LexiconRepository(
         } + offlinePack?.wordFamily.orEmpty()).distinctBy { it.word }.take(20)
         val allRelated = (wiktionary?.relatedTerms.orEmpty() + offlinePack?.relatedWords.orEmpty())
             .map { it.trim() }.filter { it.isNotBlank() }.distinct().take(25)
+        val usefulSetAr = mergedUsefulPhrases.map { it.phrase.trim().lowercase(Locale.US) }.toSet()
         val allPhrases = (wiktionary?.idioms.orEmpty() +
             offlinePack?.prepositionsAndPhrases.orEmpty() +
             curatedArPhrases.map { it.phrase })
-            .map { it.trim() }.filter { it.isNotBlank() }.distinct().take(25)
+            .map { it.trim() }
+            .filter {
+                it.isNotBlank() &&
+                    it.lowercase(Locale.US) !in usefulSetAr &&
+                    !ContextualTranslationAnalyzer.isNoiseOrMnemonicIdiom(it)
+            }
+            .distinct().take(25)
         val allArIdioms = (wiktionary?.idioms.orEmpty() +
             curatedArPhrases.filter { it.isIdiom }.map { it.phrase })
-            .map { it.trim() }.filter { it.isNotBlank() && it.contains(" ") }.distinct().take(25)
+            .map { it.trim() }
+            .filter {
+                it.isNotBlank() &&
+                    it.contains(" ") &&
+                    it.lowercase(Locale.US) !in usefulSetAr &&
+                    !ContextualTranslationAnalyzer.isNoiseOrMnemonicIdiom(it)
+            }
+            .distinct().take(25)
 
         val allColloquialArabic = (offlinePack?.colloquialArabic.orEmpty() +
             colloquialSeed?.colloquialArabic.orEmpty() +
@@ -5004,9 +5031,10 @@ class LexiconRepository(
             tatoebaSentences = tatoebaList,
             verbForms = arabicVerbForms,
             colloquialArabic = allColloquialArabic,
+            usefulPhrases = mergedUsefulPhrases,
             hasWiktionaryAttribution = filteredWkSenses.isNotEmpty(),
             hasTatoebaAttribution = tatoebaList.isNotEmpty(),
-            isFromOfflinePack = offlinePack != null || mergedReverseGroups.isNotEmpty() || colloquialSeed != null,
+            isFromOfflinePack = offlinePack != null || mergedReverseGroups.isNotEmpty() || colloquialSeed != null || mergedUsefulPhrases.isNotEmpty(),
             isFromCache = isFromCache
         )
     }
@@ -5222,8 +5250,53 @@ class LexiconRepository(
         val curatedPhrasals = curatedForWord.filter { it.isPhrasalVerb }.map { it.phrase }
         val curatedIdioms = curatedForWord.filter { !it.isPhrasalVerb }.map { it.phrase }
 
-        val packIdiomPhrases = containingPackIdioms.filter { !it.category.equals("PHRASAL_VERB", ignoreCase = true) }.map { it.phrase }
-        val packPhrasalPhrases = containingPackIdioms.filter { it.category.equals("PHRASAL_VERB", ignoreCase = true) }.map { it.phrase }
+        val validPackIdioms = (listOfNotNull(exactPackIdiom) + containingPackIdioms)
+            .filter {
+                !ContextualTranslationAnalyzer.isNoiseOrMnemonicIdiom(it.phrase, it.englishDefinition) &&
+                    !InflectionFormHelper.isInflectedPhrasalNoise(it.phrase, word)
+            }
+        val separatedPackUseful = validPackIdioms
+            .filter {
+                (it.category.equals("USEFUL_PHRASE", ignoreCase = true) ||
+                    ContextualTranslationAnalyzer.isUsefulConversationalPhrase(it.phrase, it.englishDefinition)) &&
+                    it.arabicMeaning.isNotBlank() &&
+                    it.exampleSentence.isNotBlank() &&
+                    it.exampleArabic.isNotBlank()
+            }
+            .map { p ->
+                PhraseDetailItem(
+                    phrase = p.phrase,
+                    englishMeaning = p.englishDefinition,
+                    arabicMeaning = ArabicTextUtils.isolateBidiTokens(p.arabicMeaning),
+                    isArabicMachine = false,
+                    example = p.exampleSentence,
+                    exampleArabic = ArabicTextUtils.isolateBidiTokens(p.exampleArabic),
+                    exampleIsMachine = false,
+                    isIdiom = false,
+                    category = "USEFUL_PHRASE",
+                    usageExplanation = p.explanationArabic.takeIf { it.isNotBlank() }?.let { ArabicTextUtils.isolateBidiTokens(it) }
+                )
+            }
+
+        val mergedUsefulPhrases = (offlinePack?.usefulPhrases.orEmpty() +
+            ContextualTranslationAnalyzer.getUsefulPhrasesForHeadword(word, isArabic = false) +
+            separatedPackUseful)
+            .filter {
+                !it.arabicMeaning.isNullOrBlank() &&
+                    it.example.isNotBlank() &&
+                    !it.exampleArabic.isNullOrBlank()
+            }
+            .distinctBy { it.phrase.trim().lowercase(Locale.US) }
+        val usefulSetEn = mergedUsefulPhrases.map { it.phrase.trim().lowercase(Locale.US) }.toSet()
+
+        val filteredContainingIdioms = containingPackIdioms.filter {
+            it.phrase.trim().lowercase(Locale.US) !in usefulSetEn &&
+                !it.category.equals("USEFUL_PHRASE", ignoreCase = true) &&
+                !ContextualTranslationAnalyzer.isNoiseOrMnemonicIdiom(it.phrase, it.englishDefinition) &&
+                !ContextualTranslationAnalyzer.isUsefulConversationalPhrase(it.phrase, it.englishDefinition)
+        }
+        val packIdiomPhrases = filteredContainingIdioms.filter { !it.category.equals("PHRASAL_VERB", ignoreCase = true) }.map { it.phrase }
+        val packPhrasalPhrases = filteredContainingIdioms.filter { it.category.equals("PHRASAL_VERB", ignoreCase = true) }.map { it.phrase }
 
         val allIdioms = (wiktionary?.idioms.orEmpty() + curatedIdioms + packIdiomPhrases)
             .map { it.trim() }
@@ -5231,6 +5304,9 @@ class LexiconRepository(
                 it.isNotBlank() &&
                     it.contains(" ") &&
                     !it.equals(word, ignoreCase = true) &&
+                    it.lowercase(Locale.US) !in usefulSetEn &&
+                    !ContextualTranslationAnalyzer.isNoiseOrMnemonicIdiom(it) &&
+                    !ContextualTranslationAnalyzer.isUsefulConversationalPhrase(it) &&
                     !InflectionFormHelper.isInflectedPhrasalNoise(it, word)
             }
             .distinctBy { it.lowercase(Locale.US) }
@@ -5262,6 +5338,9 @@ class LexiconRepository(
             .filter {
                 it.isNotBlank() &&
                     !it.equals(word, ignoreCase = true) &&
+                    it.lowercase(Locale.US) !in usefulSetEn &&
+                    !ContextualTranslationAnalyzer.isNoiseOrMnemonicIdiom(it) &&
+                    !ContextualTranslationAnalyzer.isUsefulConversationalPhrase(it) &&
                     !InflectionFormHelper.isInflectedPhrasalNoise(it, word)
             }
             .distinctBy { it.lowercase(Locale.US) }
@@ -5274,33 +5353,46 @@ class LexiconRepository(
             PhraseDetailItem(
                 phrase = k.phrase,
                 englishMeaning = k.englishMeaning,
-                arabicMeaning = k.arabicMeaning,
+                arabicMeaning = ArabicTextUtils.isolateBidiTokens(k.arabicMeaning),
                 isArabicMachine = false,
                 example = k.example,
+                exampleArabic = k.exampleArabic.takeIf { it.isNotBlank() }?.let { ArabicTextUtils.isolateBidiTokens(it) },
+                exampleIsMachine = false,
                 isIdiom = !k.isPhrasalVerb,
                 category = cat,
-                usageExplanation = k.usageNote,
+                usageExplanation = (k.explanationArabic.ifBlank { k.usageNote.orEmpty() })
+                    .takeIf { it.isNotBlank() }
+                    ?.let { ArabicTextUtils.isolateBidiTokens(it) },
                 grammarStructure = LinguisticRanker.inferGrammarStructure(k.phrase, cat)
             )
         }
-        val packItems = (listOfNotNull(exactPackIdiom) + containingPackIdioms)
-            .filter {
-                (it.englishDefinition.isNotBlank() || it.arabicMeaning.isNotBlank()) &&
-                    !InflectionFormHelper.isInflectedPhrasalNoise(it.phrase, word)
+        val packItems = validPackIdioms
+            .filter { p ->
+                p.phrase.trim().lowercase(Locale.US) !in usefulSetEn &&
+                    !p.category.equals("USEFUL_PHRASE", ignoreCase = true) &&
+                    !ContextualTranslationAnalyzer.isUsefulConversationalPhrase(p.phrase, p.englishDefinition) &&
+                    p.englishDefinition.isNotBlank() &&
+                    p.arabicMeaning.isNotBlank() &&
+                    p.exampleSentence.isNotBlank() &&
+                    p.exampleArabic.isNotBlank()
             }
             .map { p ->
                 val cat = p.category.ifBlank { "IDIOM" }
+                val curatedMatch = ContextualTranslationAnalyzer.lookupCuratedIdiom(p.phrase, isArabic = false)
+                val resolvedArExp = p.explanationArabic.ifBlank {
+                    curatedMatch?.explanationArabic.orEmpty()
+                }.takeIf { it.isNotBlank() }?.let { ArabicTextUtils.isolateBidiTokens(it) }
                 PhraseDetailItem(
                     phrase = p.phrase,
                     englishMeaning = p.englishDefinition,
-                    arabicMeaning = p.arabicMeaning.takeIf { it.isNotBlank() },
+                    arabicMeaning = ArabicTextUtils.isolateBidiTokens(p.arabicMeaning),
                     isArabicMachine = false,
                     example = p.exampleSentence,
-                    exampleArabic = p.exampleArabic.takeIf { it.isNotBlank() },
+                    exampleArabic = ArabicTextUtils.isolateBidiTokens(p.exampleArabic),
                     exampleIsMachine = false,
                     isIdiom = !cat.equals("PHRASAL_VERB", ignoreCase = true),
                     category = cat,
-                    usageExplanation = "تعبير اصطلاحي يُفهم معناه من السياق لا من الترجمة الحرفية",
+                    usageExplanation = resolvedArExp,
                     grammarStructure = LinguisticRanker.inferGrammarStructure(p.phrase, cat)
                 )
             }
@@ -5407,9 +5499,10 @@ class LexiconRepository(
             verbForms = englishVerbForms,
             colloquialArabic = mergedColloquialArabic,
             informalSlang = mergedInformalSlang,
+            usefulPhrases = mergedUsefulPhrases,
             hasWiktionaryAttribution = wkSenses.isNotEmpty(),
             hasTatoebaAttribution = displayedTatoeba.isNotEmpty(),
-            isFromOfflinePack = offlinePack != null || exactPackIdiom != null || containingPackIdioms.isNotEmpty() || mergedColloquialArabic.isNotEmpty() || mergedInformalSlang.isNotEmpty(),
+            isFromOfflinePack = offlinePack != null || exactPackIdiom != null || containingPackIdioms.isNotEmpty() || mergedColloquialArabic.isNotEmpty() || mergedInformalSlang.isNotEmpty() || mergedUsefulPhrases.isNotEmpty(),
             isFromCache = isFromCache
         )
     }
@@ -5589,6 +5682,35 @@ class LexiconRepository(
                 }
             }
 
+            val packUsefulPhrases = mutableListOf<PhraseDetailItem>()
+            val usefulArr = root.optJSONArray("usefulPhrases")
+            if (usefulArr != null) {
+                for (i in 0 until usefulArr.length()) {
+                    val uObj = usefulArr.optJSONObject(i) ?: continue
+                    val pText = uObj.optString("phrase", "").trim()
+                    if (pText.isEmpty()) continue
+                    val arText = uObj.optString("ar", uObj.optString("arabicMeaning", "")).trim()
+                    val exText = uObj.optString("ex", uObj.optString("example", "")).trim()
+                    val exArText = uObj.optString("exAr", uObj.optString("exampleArabic", "")).trim()
+                    if (arText.isEmpty() || exText.isEmpty() || exArText.isEmpty()) continue
+                    packUsefulPhrases.add(
+                        PhraseDetailItem(
+                            phrase = pText,
+                            englishMeaning = uObj.optString("def", uObj.optString("englishMeaning", "")).trim(),
+                            arabicMeaning = ArabicTextUtils.isolateBidiTokens(arText),
+                            isArabicMachine = false,
+                            example = exText,
+                            exampleArabic = ArabicTextUtils.isolateBidiTokens(exArText),
+                            exampleIsMachine = false,
+                            isIdiom = false,
+                            category = "USEFUL_PHRASE",
+                            usageExplanation = uObj.optString("defAr", uObj.optString("usageExplanation", "")).trim()
+                                .takeIf { it.isNotBlank() }?.let { ArabicTextUtils.isolateBidiTokens(it) }
+                        )
+                    )
+                }
+            }
+
             WordEntry(
                 word = entity.normalizedWord,
                 displayWord = word.ifBlank { entity.word },
@@ -5607,6 +5729,7 @@ class LexiconRepository(
                 confusableCandidates = confusables,
                 colloquialArabic = packColloquial,
                 informalSlang = packSlang,
+                usefulPhrases = packUsefulPhrases,
                 isFromOfflinePack = true,
                 isFromCache = true
             )

@@ -2,6 +2,7 @@ package com.example.core
 
 import com.example.domain.model.ContextualWordChip
 import com.example.domain.model.DetectedIdiom
+import com.example.domain.model.PhraseDetailItem
 import java.util.Locale
 
 /**
@@ -18,7 +19,9 @@ object ContextualTranslationAnalyzer {
         val arabicMeaning: String,
         val example: String = "",
         val isPhrasalVerb: Boolean = false,
-        val usageNote: String? = null
+        val usageNote: String? = null,
+        val explanationArabic: String = "",
+        val exampleArabic: String = ""
     )
 
     private data class EnContextRewriteRule(
@@ -143,7 +146,8 @@ object ContextualTranslationAnalyzer {
             englishMeaning = "to suddenly become active and start working or responding quickly",
             arabicMeaning = "يَنْطَلِقُ لِلْعَمَلِ فَوْراً؛ يَتَحَرَّكُ بِسُرْعَةٍ",
             example = "Firefighters sprang into action as soon as the alarm rang.",
-            usageNote = "تعبير اصطلاحي يصف الاستجابة السريعة والحاسمة"
+            explanationArabic = "يصف هذا التعبير الانتقال المفاجئ من السكون أو الانتظار إلى الاستجابة السريعة والحاسمة فور وقوع حدث أو طارئ.",
+            exampleArabic = "انطلق رجال الإطفاء إلى العمل فور رنين جرس الإنذار."
         ),
         IdiomKnowledge(
             phrase = "take action",
@@ -182,31 +186,35 @@ object ContextualTranslationAnalyzer {
         ),
         IdiomKnowledge(
             phrase = "under the weather",
-            englishMeaning = "feeling slightly sick or unwell",
-            arabicMeaning = "يَشْعُرُ بِتَوَعُّكٍ خَفِيفٍ؛ لَيْسَ عَلَى مَا يُرَامُ صِحِّيّاً",
+            englishMeaning = "feeling slightly sick, tired, or unwell",
+            arabicMeaning = "يَشْعُرُ بِتَوَعُّكٍ خَفِيفٍ؛ مُتْعَبٌ قَلِيلاً",
             example = "I am feeling a bit under the weather today.",
-            usageNote = "تعبير اصطلاحي مجازي للحالة الصحية"
+            explanationArabic = "يُقال عندما يشعر الشخص بإعياء بسيط أو إرهاق خفيف دون مرض خطير.",
+            exampleArabic = "أشعر بتوعّك خفيف اليوم."
         ),
         IdiomKnowledge(
             phrase = "piece of cake",
-            englishMeaning = "something very easy to do",
-            arabicMeaning = "أَمْرٌ فِي غَايَةِ السُّهُولَةِ",
-            example = "The exam was a piece of cake.",
-            usageNote = "تعبير اصطلاحي غير رسمي"
+            englishMeaning = "something very easy and effortless to accomplish",
+            arabicMeaning = "أَمْرٌ سَهْلٌ لِلْغَايَةِ؛ فِي مُنْتَهَى السُّهُولَةِ",
+            example = "The final exam was a piece of cake for her.",
+            explanationArabic = "يُستخدم لوصف مهمة أو اختبار يمكن إنجازه بسهولة تامة وبلا جهد كبير.",
+            exampleArabic = "كان الامتحان النهائي سهلاً للغاية بالنسبة لها."
         ),
         IdiomKnowledge(
             phrase = "once in a blue moon",
-            englishMeaning = "very rarely; almost never",
+            englishMeaning = "very rarely; on extremely uncommon occasions",
             arabicMeaning = "نَادِراً جِدّاً؛ فِي النَّادِرِ",
-            example = "He visits us once in a blue moon.",
-            usageNote = "تعبير اصطلاحي للدلالة على الندرة الشديدة"
+            example = "We only see our cousins once in a blue moon.",
+            explanationArabic = "يدل على حدث يقع على فترات متباعدة جداً ونادراً ما يتكرر.",
+            exampleArabic = "لا نرى أبناء عمومتنا إلا نادراً جداً."
         ),
         IdiomKnowledge(
             phrase = "cost an arm and a leg",
-            englishMeaning = "to be extremely expensive",
+            englishMeaning = "to be extremely expensive or require a huge amount of money",
             arabicMeaning = "يُكَلِّفُ مَبْلَغاً بَاهِظاً جِدّاً",
-            example = "Repairing the engine cost an arm and a leg.",
-            usageNote = "تعبير اصطلاحي للمبالغة في التكلفة"
+            example = "Repairing the transmission cost an arm and a leg.",
+            explanationArabic = "يُعبّر عن ارتفاع السعر أو التكلفة بشكل مبالغ فيه.",
+            exampleArabic = "كلّف إصلاح ناقل الحركة مبلغاً باهظاً جداً."
         ),
         IdiomKnowledge(
             phrase = "break a leg",
@@ -287,7 +295,8 @@ object ContextualTranslationAnalyzer {
             englishMeaning = "to say or do something to relieve awkwardness or tension and start conversation",
             arabicMeaning = "يَكْسِرُ الجَلِيدَ؛ يُزِيلُ الحَوَاجِزَ فِي بَدْءِ الحَدِيثِ",
             example = "He told a joke to break the ice at the meeting.",
-            usageNote = "تعبير اصطلاحي اجتماعي شائع"
+            explanationArabic = "يعني تلطيف الأجواء المشحونة أو الرسمية في بداية لقاء ليشعر الحاضرون بالارتياح.",
+            exampleArabic = "ألقى مزحة ليكسر الحاجز في بداية الاجتماع."
         ),
         IdiomKnowledge(
             phrase = "bite the bullet",
@@ -315,28 +324,32 @@ object ContextualTranslationAnalyzer {
             englishMeaning = "to reveal a secret or surprise intentionally or by accident",
             arabicMeaning = "يُفْشِي السِّرَّ؛ يَكْشِفُ المَسْتُورَ",
             example = "Don't spill the beans about the surprise party.",
-            usageNote = "تعبير اصطلاحي غير رسمي"
+            explanationArabic = "يُستخدم عند كشف سر أو خطة مخفية قبل موعدها سواء عن قصد أو عن غير قصد.",
+            exampleArabic = "لا تفشِ السر بشأن حفلة المفاجأة."
         ),
         IdiomKnowledge(
             phrase = "on the same page",
             englishMeaning = "having the same understanding and agreement about how to proceed",
             arabicMeaning = "عَلَى وِفَاقٍ تَامٍّ؛ مُتَّفِقُونَ فِي الفَهْمِ وَالتَّوَجُّهِ",
             example = "Let's review the plan so everyone is on the same page.",
-            usageNote = "تعبير اصطلاحي عملي"
+            explanationArabic = "يشير إلى اتفاق جميع أعضاء الفريق على الخطوات والأهداف نفسها قبل البدء.",
+            exampleArabic = "لنراجع الخطة حتى يكون الجميع على توافق تام."
         ),
         IdiomKnowledge(
             phrase = "get out of hand",
             englishMeaning = "to become chaotic and impossible to control",
             arabicMeaning = "يَخْرُجُ عَنِ السَّيْطَرَةِ",
             example = "The argument quickly got out of hand.",
-            usageNote = "تعبير اصطلاحي يدل على فقدان السيطرة"
+            explanationArabic = "يصف تحوّل موقف أو خلاف إلى حالة فوضوية يصعب احتواؤها.",
+            exampleArabic = "خرج الجدال عن السيطرة سريعاً."
         ),
         IdiomKnowledge(
             phrase = "hit the town",
-            englishMeaning = "to go out and enjoy oneself enthusiastically at restaurants, bars, clubs, or entertainment venues",
-            arabicMeaning = "يخرج للسهر والاستمتاع في المدينة",
+            englishMeaning = "to go out and enjoy oneself enthusiastically at restaurants, entertainment venues, or city nightlife",
+            arabicMeaning = "يَخْرُجُ لِلتَّنَزُّهِ وَالِاسْتِمْتَاعِ فِي المَدِينَةِ",
             example = "Let's hit the town tonight to celebrate your new job.",
-            usageNote = "تعبير اصطلاحي يعني الخروج ليلاً للتنزه والسهر والاحتفال في المدينة"
+            explanationArabic = "يُقصد به الخروج مساءً إلى وسط المدينة أو مطاعمها وأماكن الترفيه للاحتفال أو قضاء وقت ممتع.",
+            exampleArabic = "هيا نخرج للتنزّه والاحتفال في المدينة الليلة بوظيفتك الجديدة."
         ),
         IdiomKnowledge(
             phrase = "hit the road",
@@ -378,7 +391,64 @@ object ContextualTranslationAnalyzer {
             englishMeaning = "to do something in the easiest, cheapest, or fastest way by sacrificing quality",
             arabicMeaning = "يَخْتَصِرُ الجُهْدَ وَالتَّكْلِفَةَ عَلَى حِسَابِ الجَوْدَةِ",
             example = "Never cut corners when it comes to safety.",
-            usageNote = "تعبير اصطلاحي"
+            explanationArabic = "يصف تقليص الخطوات أو المصاريف بطريقة تضر بجودة العمل أو سلامته.",
+            exampleArabic = "لا تفرّط في الجودة أبداً عندما يتعلق الأمر بالسلامة."
+        ),
+        IdiomKnowledge(
+            phrase = "eat like a horse",
+            englishMeaning = "to habitually eat very large amounts of food",
+            arabicMeaning = "يَأْكُلُ بِشَرَاهَةٍ؛ يَأْكُلُ كَمِّيَّةً كَبِيرَةً مِنَ الطَّعَامِ",
+            example = "After a three-hour hike, he eats like a horse.",
+            explanationArabic = "تشبيه شائع في الإنجليزية يُقال عمّن يأكل بشهية مفتوحة وكميات كبيرة جداً من الطعام.",
+            exampleArabic = "بعد مشيٍ استمر ثلاث ساعات، يأكل بكمية كبيرة جداً."
+        ),
+        IdiomKnowledge(
+            phrase = "eat one's words",
+            englishMeaning = "to be forced to admit that something you confidently said earlier was completely wrong",
+            arabicMeaning = "يَتَرَاجَعُ عَنْ كَلَامِهِ؛ يَعْتَرِفُ بِخَطَأِ تَوَقُّعِهِ",
+            example = "He had to eat his words when the project succeeded.",
+            explanationArabic = "يُقال عندما تثبت الوقائع خطأ شخص جزم بفشل أمرٍ ما فيضطر إلى التراجع والاعتراف بالخطأ.",
+            exampleArabic = "اضطر للتراجع عن كلامه عندما نجح المشروع."
+        ),
+        IdiomKnowledge(
+            phrase = "have your cake and eat it too",
+            englishMeaning = "to want to enjoy two desirable but mutually incompatible advantages at the same time",
+            arabicMeaning = "يُرِيدُ الجَمْعَ بَيْنَ نَقِيضَيْنِ؛ يُرِيدُ المَكْسَبَيْنِ مَعاً دُونَ تَنَازُلٍ",
+            example = "You cannot spend every penny and have your cake and eat it too.",
+            explanationArabic = "مثل شائع يعني الرغبة في الاحتفاظ بميزة والتمتع بنقيضها في الوقت نفسه رغم استحالة الجمع بينهما.",
+            exampleArabic = "لا يمكنك إنفاق كل ما تملك والاحتفاظ بمدخراتك في الوقت نفسه."
+        ),
+        IdiomKnowledge(
+            phrase = "appetite comes with eating",
+            englishMeaning = "the more one experiences or achieves something, the more one wants of it",
+            arabicMeaning = "الشَّهِيَّةُ تَأْتِي مَعَ الأَكْلِ؛ كُلَّمَا نَالَ الإِنْسَانُ شَيْئاً طَلَبَ المَزِيدَ",
+            example = "True to the proverb that appetite comes with eating, they planned a second trip.",
+            explanationArabic = "مثل يدل على أن الانخراط في شيء أو تذوّق ثماره الأولى يفتح الرغبة في المزيد منه.",
+            exampleArabic = "وكما يقول المثل إن الشهية تأتي مع الأكل، خططوا لرحلة ثانية."
+        ),
+        IdiomKnowledge(
+            phrase = "big fish eat little fish",
+            englishMeaning = "powerful organizations or people dominate and absorb weaker ones",
+            arabicMeaning = "القَوِيُّ يَأْكُلُ الضَّعِيفَ؛ الكِبَارُ يَسْتَحْوِذُونَ عَلَى الصِّغَارِ",
+            example = "In an unregulated market, big fish eat little fish.",
+            explanationArabic = "يصف بيئة المنافسة القاسية التي تهيمن فيها الكيانات الكبرى على الصغيرة وتبتلعها.",
+            exampleArabic = "في سوق بلا ضوابط، يبتلع الكبار الصغار."
+        ),
+        IdiomKnowledge(
+            phrase = "let the cat out of the bag",
+            englishMeaning = "to accidentally or carelessly reveal a secret",
+            arabicMeaning = "يَفْضَحُ السِّرَّ دُونَ قَصْدٍ؛ يُفْلِتُ مِنْهُ السِّرُّ",
+            example = "Sam let the cat out of the bag about our travel plans.",
+            explanationArabic = "يُستخدم عندما يبوح أحدهم عن غير عمد بأمر كان يُفترض أن يبقى سرياً.",
+            exampleArabic = "كشف سام خطط سفرنا عن طريق الخطأ."
+        ),
+        IdiomKnowledge(
+            phrase = "the ball is in your court",
+            englishMeaning = "it is now your turn and responsibility to make a decision or take the next step",
+            arabicMeaning = "الكُرَةُ فِي مَلْعَبِكَ؛ القَرَارُ وَالمُبَادَرَةُ الآنَ عِنْدَكَ",
+            example = "We sent the revised offer, so the ball is in your court.",
+            explanationArabic = "تعبير مأخوذ من رياضة التنس يعني أن الطرف الآخر أدّى دوره وأصبح القرار أو التصرف بيدك أنت الآن.",
+            exampleArabic = "لقد أرسلنا العرض المعدّل، فالقرار الآن بيدك."
         )
     )
 
@@ -477,7 +547,7 @@ object ContextualTranslationAnalyzer {
         "break the ice" to "يكسر الحاجز ويمهّد للحديث",
         "bite the bullet" to "يتجرّع الصعب بشجاعة",
         "hit the nail on the head" to "أصاب كبد الحقيقة",
-        "hit the town" to "يخرج للسهر والاستمتاع في المدينة",
+        "hit the town" to "يَخْرُجُ لِلتَّنَزُّهِ وَالِاسْتِمْتَاعِ فِي المَدِينَةِ",
         "hit the road" to "ينطلق في رحلة",
         "hit the sack" to "يذهب إلى النوم",
         "hit the books" to "ينكبّ على الدراسة",
@@ -1132,6 +1202,179 @@ object ContextualTranslationAnalyzer {
         return detected.distinctBy { it.phrase.lowercase(Locale.US) }
     }
 
+    private val NOISE_MNEMONIC_PHRASES: Set<String> = setOf(
+        "all cows eat grass",
+        "every good boy does fine",
+        "every good boy deserves fudge",
+        "every good boy deserves fun",
+        "every good boy deserves favour",
+        "every good boy deserves favor",
+        "good boys do fine always",
+        "good boys deserve fudge always",
+        "leopards eating people's faces party",
+        "leopards ate my face",
+        "dogs eat dogs",
+        "dog eat dog world",
+        "eat sleep rave repeat",
+        "eating humble pie",
+        "man bites dog",
+        "pigs might fly"
+    )
+
+    private val NOISE_DEF_PATTERNS = listOf(
+        Regex("\\bmnemonic\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bmusical\\s+(?:notes?|staff|stave|clef|treble|bass)\\b", RegexOption.IGNORE_CASE),
+        Regex("\\b(?:internet\\s+)?meme\\b", RegexOption.IGNORE_CASE),
+        Regex("\\brock\\s+band\\b|\\bpop\\s+band\\b|\\bmetal\\s+band\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bvideo\\s+game\\b|\\bboard\\s+game\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bpolitical\\s+party\\b|\\bsatirical\\b", RegexOption.IGNORE_CASE)
+    )
+
+    private val CONVERSATIONAL_PHRASE_PREFIXES = listOf(
+        "i don't ", "i do not ", "i can't ", "i cannot ", "i want to ", "i need to ",
+        "i would like ", "do you ", "did you ", "have you ", "can you ", "could you ",
+        "what do you ", "where do you ", "how do you ", "let's ", "please "
+    )
+
+    data class UsefulPhraseSeed(
+        val headwords: Set<String>,
+        val arabicKeywords: Set<String>,
+        val phrase: PhraseDetailItem
+    )
+
+    private val CURATED_USEFUL_PHRASES: List<UsefulPhraseSeed> = listOf(
+        UsefulPhraseSeed(
+            headwords = setOf("eat", "beef", "meat", "food"),
+            arabicKeywords = setOf("أكل", "يأكل", "لحم", "بقر"),
+            phrase = PhraseDetailItem(
+                phrase = "I don't eat beef",
+                englishMeaning = "Used politely at meals or restaurants to say you avoid beef.",
+                arabicMeaning = "أنا لا آكل لحم البقر",
+                isArabicMachine = false,
+                example = "Excuse me, I don't eat beef — do you have chicken or fish?",
+                exampleArabic = "عذراً، أنا لا آكل لحم البقر — هل لديكم دجاج أو سمك؟",
+                exampleIsMachine = false,
+                isIdiom = false,
+                category = "USEFUL_PHRASE",
+                usageExplanation = "عبارة يومية عملية تُستخدم عند طلب الطعام أو توضيح النظام الغذائي."
+            )
+        ),
+        UsefulPhraseSeed(
+            headwords = setOf("eat", "fish", "food"),
+            arabicKeywords = setOf("أكل", "يأكل", "سمك"),
+            phrase = PhraseDetailItem(
+                phrase = "I don't eat fish",
+                englishMeaning = "Used to politely decline fish or seafood.",
+                arabicMeaning = "أنا لا آكل السمك",
+                isArabicMachine = false,
+                example = "I don't eat fish, so could I order the vegetable dish instead?",
+                exampleArabic = "أنا لا آكل السمك، فهل يمكنني طلب طبق الخضروات بدلاً منه؟",
+                exampleIsMachine = false,
+                isIdiom = false,
+                category = "USEFUL_PHRASE",
+                usageExplanation = "عبارة مفيدة في المطاعم والدعوات للتعبير عن تفضيلات الطعام."
+            )
+        ),
+        UsefulPhraseSeed(
+            headwords = setOf("eat", "meat", "vegetarian", "food"),
+            arabicKeywords = setOf("أكل", "يأكل", "لحم", "نباتي"),
+            phrase = PhraseDetailItem(
+                phrase = "I don't eat meat",
+                englishMeaning = "Used to say that you follow a vegetarian diet or avoid all meat.",
+                arabicMeaning = "أنا لا آكل اللحم",
+                isArabicMachine = false,
+                example = "I don't eat meat, so I usually cook lentils and salads.",
+                exampleArabic = "أنا لا آكل اللحم، لذلك أطبخ العدس والسلطات عادةً.",
+                exampleIsMachine = false,
+                isIdiom = false,
+                category = "USEFUL_PHRASE",
+                usageExplanation = "عبارة شائعة للنباتيين أو عند اختيار قائمة الطعام."
+            )
+        ),
+        UsefulPhraseSeed(
+            headwords = setOf("eat", "pork", "meat", "food"),
+            arabicKeywords = setOf("أكل", "يأكل", "خنزير", "لحم"),
+            phrase = PhraseDetailItem(
+                phrase = "I don't eat pork",
+                englishMeaning = "Used to state clearly that pork is not part of your diet.",
+                arabicMeaning = "أنا لا آكل لحم الخنزير",
+                isArabicMachine = false,
+                example = "I don't eat pork, so please make sure the soup is made without bacon.",
+                exampleArabic = "أنا لا آكل لحم الخنزير، لذا يُرجى التأكد من خلوّ الحساء منه.",
+                exampleIsMachine = false,
+                isIdiom = false,
+                category = "USEFUL_PHRASE",
+                usageExplanation = "عبارة واضحة ومهذبة تُقال في السفر والمطاعم."
+            )
+        ),
+        UsefulPhraseSeed(
+            headwords = setOf("speak", "arabic", "english", "language"),
+            arabicKeywords = setOf("تحدث", "يتحدث", "عربي", "انجليزي"),
+            phrase = PhraseDetailItem(
+                phrase = "Do you speak Arabic?",
+                englishMeaning = "Polite everyday question asking whether someone speaks Arabic.",
+                arabicMeaning = "هل تتحدث العربية؟",
+                isArabicMachine = false,
+                example = "Excuse me, do you speak Arabic or English?",
+                exampleArabic = "عذراً، هل تتحدث العربية أم الإنجليزية؟",
+                exampleIsMachine = false,
+                isIdiom = false,
+                category = "USEFUL_PHRASE",
+                usageExplanation = "عبارة أساسية في التعارف والسفر."
+            )
+        ),
+        UsefulPhraseSeed(
+            headwords = setOf("run", "late", "time"),
+            arabicKeywords = setOf("تأخر", "وقت"),
+            phrase = PhraseDetailItem(
+                phrase = "I'm running a little late",
+                englishMeaning = "Polite phrase to let someone know you will arrive later than planned.",
+                arabicMeaning = "سأتأخر قليلاً عن الموعد",
+                isArabicMachine = false,
+                example = "Traffic is heavy today, so I'm running a little late.",
+                exampleArabic = "حركة المرور مزدحمة اليوم، لذا سأتأخر قليلاً عن الموعد.",
+                exampleIsMachine = false,
+                isIdiom = false,
+                category = "USEFUL_PHRASE",
+                usageExplanation = "تعبير يومي مهذب للاعتذار عن التأخر البسيط."
+            )
+        )
+    )
+
+    fun isNoiseOrMnemonicIdiom(phrase: String, engDef: String = ""): Boolean {
+        val clean = phrase.trim().lowercase(Locale.US).replace(Regex("\\s+"), " ")
+        if (clean.isEmpty()) return true
+        if (clean in NOISE_MNEMONIC_PHRASES) return true
+        if (clean.startsWith("all cows ") || clean.startsWith("every good boy ")) return true
+        if (clean.contains("leopards eating") || clean.contains("leopards ate")) return true
+        if (NOISE_DEF_PATTERNS.any { it.containsMatchIn(engDef) }) return true
+        return false
+    }
+
+    fun isUsefulConversationalPhrase(phrase: String, engDef: String = ""): Boolean {
+        val clean = phrase.trim().lowercase(Locale.US).replace(Regex("\\s+"), " ")
+        if (CONVERSATIONAL_PHRASE_PREFIXES.any { clean.startsWith(it) }) return true
+        val defLower = engDef.lowercase(Locale.US)
+        if ("sentence" in defLower && ("i don't" in clean || "do you" in clean)) return true
+        return false
+    }
+
+    fun getUsefulPhrasesForHeadword(word: String, isArabic: Boolean): List<PhraseDetailItem> {
+        val trimmed = word.trim()
+        if (trimmed.length < 2) return emptyList()
+        return if (isArabic) {
+            val norm = ArabicTextUtils.normalizeArabicForMatching(trimmed)
+            CURATED_USEFUL_PHRASES
+                .filter { seed -> seed.arabicKeywords.any { ArabicTextUtils.normalizeArabicForMatching(it) == norm } }
+                .map { it.phrase }
+        } else {
+            val lower = trimmed.lowercase(Locale.US)
+            CURATED_USEFUL_PHRASES
+                .filter { lower in it.headwords }
+                .map { it.phrase }
+        }
+    }
+
     /**
      * Exposes curated idiomatic/phrasal knowledge associated with a headword (used to enrich
      * dictionary results when free APIs return only partial lists, without ever inventing fake entries).
@@ -1140,15 +1383,24 @@ object ContextualTranslationAnalyzer {
         if (isArabic) {
             val norm = ArabicTextUtils.normalizeArabicForMatching(word)
             if (norm.length < 2) return emptyList()
-            return CURATED_AR_IDIOMS.filter {
+            val arMatches = CURATED_AR_IDIOMS.filter {
                 ArabicTextUtils.normalizeArabicForMatching(it.phrase).split(' ').any { tok -> tok == norm }
             }
+            val enReverseMatches = CURATED_EN_IDIOMS.filter {
+                ArabicTextUtils.normalizeArabicForMatching(it.arabicMeaning).split(Regex("[\\s؛،]+"))
+                    .any { tok -> tok == norm }
+            }
+            return (arMatches + enReverseMatches).distinctBy { it.phrase.lowercase(Locale.US) }
         }
         val lower = word.trim().lowercase(Locale.US)
         if (lower.length < 2) return emptyList()
         return CURATED_EN_IDIOMS.filter { item ->
             val words = item.phrase.lowercase(Locale.US).split(Regex("\\s+"))
-            words.any { w -> w == lower || (lower == "action" && w == "actions") }
+            words.any { w ->
+                w == lower ||
+                    (lower == "action" && w == "actions") ||
+                    (lower == "eat" && (w == "eating" || w == "eats" || w == "ate"))
+            }
         }
     }
 

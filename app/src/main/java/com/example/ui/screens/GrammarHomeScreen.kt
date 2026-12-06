@@ -1,11 +1,16 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,35 +29,51 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -60,15 +81,23 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.CollapsingHeaderContainer
+import com.example.ui.components.rememberEnterAlwaysHeaderState
+import com.example.ui.theme.AppSectionTypographyKind
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.adaptiveInputTextStyle
+import com.example.ui.theme.pressableScale
+import com.example.ui.theme.rememberAnimationsEnabled
+import com.example.ui.theme.sectionTypographyFor
+import com.example.ui.theme.staggeredFadeSlideIn
 import com.example.ui.viewmodel.GrammarHomeViewModel
 
 private val CEFR_LEVELS = listOf("A1", "A2", "B1", "B2", "C1", "C2")
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GrammarHomeScreen(
     viewModel: GrammarHomeViewModel,
@@ -79,6 +108,9 @@ fun GrammarHomeScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val grammarTypo = remember { sectionTypographyFor(AppSectionTypographyKind.GRAMMAR_LESSONS) }
+
     val isLoaded by viewModel.isLoaded.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -87,8 +119,15 @@ fun GrammarHomeScreen(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val lessons by viewModel.lessons.collectAsStateWithLifecycle()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Explanation (الشرح), 1 = Questions (الأسئلة)
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Explanation, 1 = Questions
+    var showFiltersSheet by remember { mutableStateOf(false) }
+
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusRequester = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    val headerState = rememberEnterAlwaysHeaderState()
+
+    val activeFilterCount = listOfNotNull(selectedCurriculum, selectedLevel, selectedCategory).size
 
     Box(
         modifier = modifier
@@ -99,260 +138,392 @@ fun GrammarHomeScreen(
             .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        CollapsingHeaderContainer(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 600.dp)
-        ) {
-            // Top Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("grammar_back")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = colors.onBackground
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Grammar",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.onBackground
-                    )
-                    Text(
-                        text = "القواعد — الشرح والأسئلة",
-                        style = ArabicSublineStyle,
-                        color = semantic.arabicText
-                    )
-                }
-                Surface(
-                    color = colors.surfaceVariant,
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, semantic.divider)
-                ) {
-                    Text(
-                        text = "${lessons.size} lessons",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.secondary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            // Search Bar with Clear Button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { viewModel.updateSearchQuery(it) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("grammar_search_field"),
-                    placeholder = {
-                        Text(
-                            text = "Search English or Arabic (e.g. if, لو, passive, شرط)...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Search",
-                            tint = colors.secondary
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { viewModel.updateSearchQuery("") },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("grammar_search_clear")
+                .widthIn(max = 680.dp),
+            headerState = headerState,
+            listState = listState,
+            onSearchAction = {
+                runCatching { focusRequester.requestFocus() }
+                keyboardController?.show()
+            },
+            searchTag = "grammar_floating_search",
+            topTag = "grammar_floating_top",
+            header = {
+                val searchInputBlock: @Composable (Modifier) -> Unit = { boxModifier ->
+                    Surface(
+                        color = colors.surface,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, semantic.divider),
+                        modifier = boxModifier.height(40.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(start = 10.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search",
+                                tint = colors.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear",
-                                    tint = colors.onSurfaceVariant
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Search English or Arabic (e.g. if, لو)...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { viewModel.updateSearchQuery(it) },
+                                    singleLine = true,
+                                    cursorBrush = SolidColor(colors.secondary),
+                                    textStyle = adaptiveInputTextStyle(
+                                        text = searchQuery,
+                                        color = colors.onSurface,
+                                        englishStyle = MaterialTheme.typography.bodyMedium,
+                                        arabicStyle = ArabicBodyStyle
+                                    ),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = {
+                                            keyboardController?.hide()
+                                            lessons.firstOrNull()?.let { topMatch ->
+                                                if (selectedTab == 0) onOpenLesson(topMatch.id)
+                                                else onOpenQuestions(topMatch.id)
+                                            }
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focusRequester)
+                                        .testTag("grammar_search_field")
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { viewModel.updateSearchQuery("") },
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .testTag("grammar_search_clear")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear",
+                                        tint = colors.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val tabsBlock: @Composable (Modifier) -> Unit = { tabMod ->
+                    TabRow(
+                        selectedTabIndex = selectedTab,
+                        containerColor = colors.surface,
+                        contentColor = colors.primary,
+                        modifier = tabMod
+                    ) {
+                        Tab(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            text = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Explanation", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    Text("الشرح", style = ArabicButtonStyle, color = semantic.arabicText, maxLines = 1)
+                                }
+                            },
+                            modifier = Modifier
+                                .height(42.dp)
+                                .testTag("tab_explanation")
+                        )
+                        Tab(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            text = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Questions", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    Text("الأسئلة", style = ArabicButtonStyle, color = semantic.arabicText, maxLines = 1)
+                                }
+                            },
+                            modifier = Modifier
+                                .height(42.dp)
+                                .testTag("tab_questions")
+                        )
+                    }
+                }
+
+                val filterBarBlock: @Composable (Modifier) -> Unit = { barMod ->
+                    LazyRow(
+                        modifier = barMod.testTag("grammar_compact_filter_bar"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item(key = "filters_button") {
+                            FilterChip(
+                                selected = activeFilterCount > 0,
+                                onClick = { showFiltersSheet = true },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Menu,
+                                        contentDescription = "Open Filters",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = if (activeFilterCount > 0) "Filters ($activeFilterCount)" else "Filters",
+                                        style = grammarTypo.chipEn,
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = colors.surfaceVariant,
+                                    labelColor = colors.onSurface,
+                                    selectedContainerColor = colors.primaryContainer,
+                                    selectedLabelColor = colors.primary
+                                ),
+                                modifier = Modifier.testTag("grammar_filters_button")
+                            )
+                        }
+                        item(key = "curr_eg") {
+                            FilterChip(
+                                selected = selectedCurriculum == "Egyptian Secondary",
+                                onClick = {
+                                    viewModel.setCurriculum(
+                                        if (selectedCurriculum == "Egyptian Secondary") null else "Egyptian Secondary"
+                                    )
+                                },
+                                label = { Text("ثانوية عامة • EG", style = grammarTypo.chipEn, maxLines = 1) },
+                                modifier = Modifier.testTag("filter_curriculum_egypt")
+                            )
+                        }
+                        item(key = "curr_uk") {
+                            FilterChip(
+                                selected = selectedCurriculum == "British",
+                                onClick = {
+                                    viewModel.setCurriculum(if (selectedCurriculum == "British") null else "British")
+                                },
+                                label = { Text("British (IGCSE)", style = grammarTypo.chipEn, maxLines = 1) },
+                                modifier = Modifier.testTag("filter_curriculum_british")
+                            )
+                        }
+                        if (selectedLevel != null) {
+                            item(key = "active_lvl_chip") {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { viewModel.setLevel(null) },
+                                    label = { Text("Level: $selectedLevel", style = grammarTypo.chipEn, maxLines = 1) },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Remove level filter",
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
                                 )
                             }
                         }
-                    },
-                    singleLine = true,
-                    textStyle = adaptiveInputTextStyle(
-                        text = searchQuery,
-                        color = colors.onSurface,
-                        englishStyle = MaterialTheme.typography.bodyLarge,
-                        arabicStyle = ArabicBodyStyle
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.surface,
-                        unfocusedContainerColor = colors.surface,
-                        focusedBorderColor = colors.secondary,
-                        unfocusedBorderColor = semantic.divider
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            keyboardController?.hide()
-                            lessons.firstOrNull()?.let { topMatch ->
-                                if (selectedTab == 0) onOpenLesson(topMatch.id)
-                                else onOpenQuestions(topMatch.id)
+                        if (selectedCategory != null) {
+                            val activeCatAccent = semantic.categoryColorFor(selectedCategory.orEmpty())
+                            item(key = "active_cat_chip") {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { viewModel.setCategory(null) },
+                                    label = { Text(selectedCategory.orEmpty(), style = grammarTypo.chipEn, maxLines = 1) },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Remove category filter",
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = activeCatAccent,
+                                        selectedLabelColor = semantic.onSectionAccent
+                                    )
+                                )
                             }
                         }
-                    )
-                )
-            }
-
-            // Tabs: Explanation vs Questions
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = colors.surface,
-                contentColor = colors.primary,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Explanation", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                            Text("الشرح", style = ArabicButtonStyle, color = semantic.arabicText, maxLines = 1)
+                        if (activeFilterCount > 0 || searchQuery.isNotBlank()) {
+                            item(key = "clear_filters") {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { viewModel.clearFilters() },
+                                    label = { Text("Clear", style = grammarTypo.chipEn, maxLines = 1) },
+                                    colors = FilterChipDefaults.filterChipColors(containerColor = colors.errorContainer),
+                                    modifier = Modifier.testTag("filter_clear_all")
+                                )
+                            }
                         }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 56.dp)
-                        .testTag("tab_explanation")
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Questions", style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                            Text("الأسئلة", style = ArabicButtonStyle, color = semantic.arabicText, maxLines = 1)
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 56.dp)
-                        .testTag("tab_questions")
-                )
-            }
+                    }
+                }
 
-            // Filter Chips: Curriculum & Levels
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item(key = "curr_eg") {
-                    FilterChip(
-                        selected = selectedCurriculum == "Egyptian Secondary",
-                        onClick = {
-                            viewModel.setCurriculum(
-                                if (selectedCurriculum == "Egyptian Secondary") null else "Egyptian Secondary"
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isWide = maxWidth >= 600.dp
+                    if (isWide) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IconButton(
+                                    onClick = onBack,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("grammar_back")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Back",
+                                        tint = colors.onBackground
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Grammar",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.onBackground,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "القواعد",
+                                        style = ArabicSublineStyle,
+                                        color = semantic.arabicText,
+                                        maxLines = 1
+                                    )
+                                }
+                                searchInputBlock(Modifier.weight(1f))
+                                Surface(
+                                    color = colors.surfaceVariant,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(1.dp, semantic.divider)
+                                ) {
+                                    Text(
+                                        text = "${lessons.size} lessons",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.secondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                tabsBlock(Modifier.weight(0.42f))
+                                filterBarBlock(Modifier.weight(0.58f))
+                            }
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IconButton(
+                                    onClick = onBack,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("grammar_back")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Back",
+                                        tint = colors.onBackground
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Grammar",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.onBackground,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "القواعد",
+                                        style = ArabicSublineStyle,
+                                        color = semantic.arabicText,
+                                        maxLines = 1
+                                    )
+                                }
+                                Surface(
+                                    color = colors.surfaceVariant,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(1.dp, semantic.divider)
+                                ) {
+                                    Text(
+                                        text = "${lessons.size} lessons",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.secondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            searchInputBlock(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 2.dp)
                             )
-                        },
-                        label = { Text("Egyptian Secondary • ثانوية عامة", style = ArabicButtonStyle) },
-                        modifier = Modifier.testTag("filter_curriculum_egypt")
-                    )
-                }
-                item(key = "curr_uk") {
-                    FilterChip(
-                        selected = selectedCurriculum == "British",
-                        onClick = {
-                            viewModel.setCurriculum(if (selectedCurriculum == "British") null else "British")
-                        },
-                        label = { Text("British (IGCSE/GCSE)") },
-                        modifier = Modifier.testTag("filter_curriculum_british")
-                    )
-                }
-                items(items = CEFR_LEVELS, key = { "lvl_$it" }) { lvl ->
-                    FilterChip(
-                        selected = selectedLevel == lvl,
-                        onClick = { viewModel.setLevel(if (selectedLevel == lvl) null else lvl) },
-                        label = { Text(lvl) },
-                        modifier = Modifier.testTag("filter_level_$lvl")
-                    )
-                }
-                if (selectedCurriculum != null || selectedCategory != null || selectedLevel != null || searchQuery.isNotBlank()) {
-                    item(key = "clear_filters") {
-                        FilterChip(
-                            selected = false,
-                            onClick = { viewModel.clearFilters() },
-                            label = { Text("Clear Filters • إزالة الفلاتر", style = ArabicButtonStyle) },
-                            colors = FilterChipDefaults.filterChipColors(containerColor = colors.errorContainer),
-                            modifier = Modifier.testTag("filter_clear_all")
-                        )
+                            tabsBlock(Modifier.fillMaxWidth())
+                            filterBarBlock(Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }
-
-            // Category Filter Strip
-            if (categories.isNotEmpty()) {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(items = categories, key = { "cat_$it" }) { cat ->
-                        val catAccent = semantic.categoryColorFor(cat)
-                        val isSelected = selectedCategory == cat
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { viewModel.setCategory(if (isSelected) null else cat) },
-                            label = { Text(cat, maxLines = 1, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = colors.surfaceVariant,
-                                labelColor = colors.onSurface,
-                                selectedContainerColor = catAccent,
-                                selectedLabelColor = semantic.onSectionAccent
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = isSelected,
-                                borderColor = catAccent,
-                                selectedBorderColor = catAccent
-                            ),
-                            modifier = Modifier.testTag("filter_category_$cat")
-                        )
-                    }
-                }
-            }
-
+        ) { contentModifier ->
             if (!isLoaded && lessons.size <= 5) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier = contentModifier,
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator(color = colors.primary)
                 }
             } else if (lessons.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(24.dp),
+                    modifier = contentModifier.padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -387,34 +558,41 @@ fun GrammarHomeScreen(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("grammar_lesson_list"),
-                    contentPadding = PaddingValues(16.dp),
+                    state = listState,
+                    modifier = contentModifier.testTag("grammar_lesson_list"),
+                    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 84.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(
+                    itemsIndexed(
                         items = lessons,
-                        key = { it.id },
-                        contentType = { "grammar_lesson_card" }
-                    ) { lesson ->
+                        key = { _, it -> it.id },
+                        contentType = { _, _ -> "grammar_lesson_card" }
+                    ) { index, lesson ->
                         val questionCount = remember(lesson.id, isLoaded) {
                             viewModel.questionCountForLesson(lesson.id)
                         }
                         val catAccent = semantic.categoryColorFor(lesson.category)
+                        val cardInteraction = remember { MutableInteractionSource() }
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .staggeredFadeSlideIn(index, animationsEnabled)
+                                .pressableScale(cardInteraction, animationsEnabled)
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable {
+                                .clickable(
+                                    interactionSource = cardInteraction,
+                                    indication = LocalIndication.current
+                                ) {
                                     if (selectedTab == 0) onOpenLesson(lesson.id)
                                     else onOpenQuestions(lesson.id)
                                 }
                                 .testTag("grammar_lesson_${lesson.id}"),
                             color = colors.surface,
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(semantic.borderWidth, if (semantic.isHighContrast) semantic.divider else catAccent)
+                            border = BorderStroke(
+                                semantic.borderWidth,
+                                if (semantic.isHighContrast) semantic.divider else catAccent
+                            )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -440,8 +618,8 @@ fun GrammarHomeScreen(
                                     ) {
                                         Text(
                                             text = lesson.titleEn,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = colors.onSurface,
+                                            style = grammarTypo.sectionTitleEn,
+                                            color = catAccent,
                                             modifier = Modifier.weight(1f)
                                         )
                                         if (selectedTab == 1) {
@@ -452,7 +630,7 @@ fun GrammarHomeScreen(
                                             ) {
                                                 Text(
                                                     text = "$questionCount Q",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    style = grammarTypo.chipEn,
                                                     color = catAccent,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                 )
@@ -464,7 +642,7 @@ fun GrammarHomeScreen(
                                         ) {
                                             Text(
                                                 text = lesson.level,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                style = grammarTypo.chipEn,
                                                 color = semantic.onSectionAccent,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
@@ -472,26 +650,26 @@ fun GrammarHomeScreen(
                                     }
                                     Text(
                                         text = lesson.titleAr,
-                                        style = ArabicSublineStyle,
-                                        color = semantic.arabicText
+                                        style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
+                                        color = catAccent
                                     )
                                     Text(
                                         text = "${lesson.category} • ${lesson.curriculum}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        style = grammarTypo.chipEn,
                                         color = catAccent
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = lesson.overviewEn,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = grammarTypo.explanationEn,
                                         color = colors.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = lesson.overviewAr,
-                                        style = ArabicBodyStyle,
-                                        color = semantic.arabicText,
+                                        style = grammarTypo.arabicPrimary,
+                                        color = catAccent,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -500,6 +678,130 @@ fun GrammarHomeScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (showFiltersSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showFiltersSheet = false },
+            sheetState = sheetState,
+            containerColor = colors.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .testTag("grammar_filters_sheet"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Filter Lessons", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                        Text("تصفية دروس القواعد", style = ArabicSublineStyle, color = semantic.arabicText)
+                    }
+                    TextButton(
+                        onClick = { viewModel.clearFilters() },
+                        modifier = Modifier.testTag("sheet_clear_filters_button")
+                    ) {
+                        Text("Reset", color = colors.secondary)
+                    }
+                }
+
+                HorizontalDivider(color = semantic.divider)
+
+                Text("Curriculum • المنهج", style = grammarTypo.chipEn, color = colors.onSurfaceVariant)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedCurriculum == "Egyptian Secondary",
+                        onClick = {
+                            viewModel.setCurriculum(
+                                if (selectedCurriculum == "Egyptian Secondary") null else "Egyptian Secondary"
+                            )
+                        },
+                        label = { Text("Egyptian Secondary • ثانوية عامة", style = ArabicButtonStyle) }
+                    )
+                    FilterChip(
+                        selected = selectedCurriculum == "British",
+                        onClick = {
+                            viewModel.setCurriculum(if (selectedCurriculum == "British") null else "British")
+                        },
+                        label = { Text("British (IGCSE/GCSE)", style = grammarTypo.chipEn) }
+                    )
+                }
+
+                Text("CEFR Level • المستوى", style = grammarTypo.chipEn, color = colors.onSurfaceVariant)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CEFR_LEVELS.forEach { lvl ->
+                        FilterChip(
+                            selected = selectedLevel == lvl,
+                            onClick = { viewModel.setLevel(if (selectedLevel == lvl) null else lvl) },
+                            label = { Text(lvl, style = grammarTypo.chipEn) },
+                            modifier = Modifier.testTag("filter_level_$lvl")
+                        )
+                    }
+                }
+
+                if (categories.isNotEmpty()) {
+                    Text("Category • التصنيف", style = grammarTypo.chipEn, color = colors.onSurfaceVariant)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        categories.forEach { cat ->
+                            val catAccent = semantic.categoryColorFor(cat)
+                            val isSelected = selectedCategory == cat
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { viewModel.setCategory(if (isSelected) null else cat) },
+                                label = {
+                                    Text(
+                                        text = cat,
+                                        style = grammarTypo.chipEn,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = colors.surfaceVariant,
+                                    labelColor = catAccent,
+                                    selectedContainerColor = catAccent,
+                                    selectedLabelColor = semantic.onSectionAccent
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = catAccent,
+                                    selectedBorderColor = catAccent
+                                ),
+                                modifier = Modifier.testTag("filter_category_$cat")
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Button(
+                    onClick = { showFiltersSheet = false },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("sheet_apply_filters_button")
+                ) {
+                    Text("Show ${lessons.size} Lessons")
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

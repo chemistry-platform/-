@@ -737,7 +737,7 @@ class OfflinePackManager(
                 "collocations", "phrases", "idioms", "family", "confusables", "synonyms", "antonyms" -> {
                     root.put(name, readStringArray(reader))
                 }
-                "colloquialArabic", "informalSlang" -> {
+                "colloquialArabic", "informalSlang", "usefulPhrases" -> {
                     root.put(name, readObjectArray(reader))
                 }
                 "forms" -> {
@@ -880,6 +880,7 @@ class OfflinePackManager(
         var phrase = ""
         var engDef = ""
         var arMeaning = ""
+        var defAr = ""
         var ex = ""
         var exAr = ""
         var cat = "IDIOM"
@@ -890,6 +891,7 @@ class OfflinePackManager(
                     "phrase", "word" -> phrase = readStringOrNull(reader).orEmpty().trim()
                     "def", "englishDefinition" -> engDef = readStringOrNull(reader).orEmpty().trim()
                     "ar", "arabicMeaning" -> arMeaning = readStringOrNull(reader).orEmpty().trim()
+                    "defAr", "explanationArabic" -> defAr = readStringOrNull(reader).orEmpty().trim()
                     "ex", "example" -> ex = readStringOrNull(reader).orEmpty().trim()
                     "exAr", "exampleArabic" -> exAr = readStringOrNull(reader).orEmpty().trim()
                     "cat", "category" -> cat = readStringOrNull(reader).orEmpty().trim().ifBlank { "IDIOM" }
@@ -902,6 +904,7 @@ class OfflinePackManager(
         }
         val cleanPhrase = phrase.replace(Regex("\\s+"), " ").trim()
         if (cleanPhrase.isBlank() || engDef.isBlank()) return null
+        if (ContextualTranslationAnalyzer.isNoiseOrMnemonicIdiom(cleanPhrase, engDef)) return null
         val lower = cleanPhrase.lowercase(Locale.US)
         val tokens = lower.split(Regex("[^a-z0-9']+"))
             .filter { it.isNotBlank() }
@@ -911,9 +914,10 @@ class OfflinePackManager(
             phrase = lower,
             normalizedPhrase = lower,
             englishDefinition = engDef,
-            arabicMeaning = arMeaning,
+            arabicMeaning = ArabicTextUtils.isolateBidiTokens(arMeaning),
+            explanationArabic = ArabicTextUtils.isolateBidiTokens(defAr),
             exampleSentence = ex,
-            exampleArabic = exAr,
+            exampleArabic = ArabicTextUtils.isolateBidiTokens(exAr),
             category = cat,
             frequencyRank = rank,
             tokensSearch = tokensSearch

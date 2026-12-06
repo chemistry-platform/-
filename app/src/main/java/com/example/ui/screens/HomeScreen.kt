@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
@@ -48,15 +49,18 @@ import com.example.core.StaticLabels
 import com.example.domain.model.LanguageDirection
 import com.example.ui.components.AppIcons
 import com.example.ui.components.ChipWrapRow
+import com.example.ui.components.CollapsingHeaderContainer
 import com.example.ui.components.LanguageSwapBar
 import com.example.ui.components.NoInternetBanner
 import com.example.ui.components.OfflineDictionaryPackBanner
 import com.example.ui.components.SectionHeaderWithArabic
+import com.example.ui.components.rememberEnterAlwaysHeaderState
 import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.theme.pressableScale
 import com.example.ui.theme.rememberAnimationsEnabled
+import com.example.ui.theme.staggeredFadeSlideIn
 import com.example.ui.viewmodel.HomeViewModel
 
 @Composable
@@ -76,6 +80,10 @@ fun HomeScreen(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val packState = viewModel.offlinePackState?.collectAsStateWithLifecycle()?.value
 
+    val listState = rememberLazyListState()
+    val headerState = rememberEnterAlwaysHeaderState()
+    val animationsEnabled = rememberAnimationsEnabled()
+
     LaunchedEffect(Unit) {
         viewModel.openWordEvent.collect { targetWord ->
             onOpenWord(targetWord)
@@ -89,15 +97,24 @@ fun HomeScreen(
             .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
-        LazyColumn(
+        CollapsingHeaderContainer(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 600.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item(key = "home_header", contentType = "header") {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            headerState = headerState,
+            listState = listState,
+            onSearchAction = {
+                onOpenQuickTranslate("", direction == LanguageDirection.AR_TO_EN)
+            },
+            searchTag = "home_floating_search",
+            topTag = "home_floating_top",
+            header = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = "Almakhzanji Dictionary",
                         style = MaterialTheme.typography.headlineLarge,
@@ -115,33 +132,41 @@ fun HomeScreen(
                     )
                 }
             }
-
-            if (packState is OfflinePackState.Downloading ||
-                (!isOnline && ((packState is OfflinePackState.Ready && !packState.isInstalled) ||
-                    (packState is OfflinePackState.Paused) ||
-                    (packState is OfflinePackState.Error && !packState.isInstalled)))
+        ) { contentModifier ->
+            LazyColumn(
+                state = listState,
+                modifier = contentModifier,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item(key = "home_pack_download", contentType = "banner") {
-                    OfflineDictionaryPackBanner(
-                        isOnline = isOnline,
-                        packState = packState,
-                        onDownloadClick = { viewModel.requestOfflinePackDownload() }
-                    )
+                if (packState is OfflinePackState.Downloading ||
+                    (!isOnline && ((packState is OfflinePackState.Ready && !packState.isInstalled) ||
+                        (packState is OfflinePackState.Paused) ||
+                        (packState is OfflinePackState.Error && !packState.isInstalled)))
+                ) {
+                    item(key = "home_pack_download", contentType = "banner") {
+                        OfflineDictionaryPackBanner(
+                            isOnline = isOnline,
+                            packState = packState,
+                            onDownloadClick = { viewModel.requestOfflinePackDownload() }
+                        )
+                    }
                 }
-            }
 
-            if (!isOnline) {
-                item(key = "home_offline", contentType = "banner") {
-                    NoInternetBanner()
+                if (!isOnline) {
+                    item(key = "home_offline", contentType = "banner") {
+                        NoInternetBanner()
+                    }
                 }
-            }
 
-            // Rounded card containing language switcher & search trigger
-            item(key = "home_search", contentType = "search_card") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = colors.surface,
-                    shape = RoundedCornerShape(16.dp),
+                // Rounded card containing language switcher & search trigger
+                item(key = "home_search", contentType = "search_card") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .staggeredFadeSlideIn(0, animationsEnabled),
+                        color = colors.surface,
+                        shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.5.dp, colors.secondary)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -186,7 +211,10 @@ fun HomeScreen(
 
             // Functional tool tiles: flat neutral card surface with distinct solid vivid hue accent & 4dp side bar
             item(key = "home_tools_row", contentType = "tools_row") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.staggeredFadeSlideIn(1, animationsEnabled),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -242,7 +270,9 @@ fun HomeScreen(
             // Quick dictionary entry shortcuts (English & Arabic)
             item(key = "home_quick_words", contentType = "quick_chips") {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .staggeredFadeSlideIn(2, animationsEnabled),
                     color = colors.surface,
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(semantic.borderWidth, semantic.sections.collocations.accent)
@@ -254,15 +284,18 @@ fun HomeScreen(
                         SectionHeaderWithArabic(
                             englishTitle = "Quick Dictionary Entries",
                             arabicSublineOverride = "مداخل قاموسية سريعة",
+                            arabicColorOverride = semantic.sections.collocations.accent,
                             titleColor = semantic.sections.collocations.accent
                         )
                         ChipWrapRow(
                             items = listOf("run", "look after", "resilient", "affect", "كتاب", "حكمة", "سلام"),
-                            onChipClick = { word -> viewModel.openWordReady(word) }
+                            onChipClick = { word -> viewModel.openWordReady(word) },
+                            accentColor = semantic.sections.collocations.accent
                         )
                     }
                 }
             }
+        }
         }
     }
 }
@@ -329,7 +362,7 @@ private fun HomeActionTile(
                 Text(
                     text = arabicTitle,
                     style = ArabicSublineStyle,
-                    color = semantic.arabicText,
+                    color = accentColor,
                     textAlign = TextAlign.Center
                 )
                 Text(

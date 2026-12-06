@@ -48,6 +48,33 @@ object ArabicTextUtils {
     fun hasArabicDiacritics(text: String): Boolean =
         ARABIC_HARAKAT_ONLY_REGEX.containsMatchIn(text)
 
+    private val BIDI_LATIN_RUN_REGEX = Regex("[A-Za-z0-9][A-Za-z0-9\\s.,:;+\\-/%&'\"()]*[A-Za-z0-9%]|[A-Za-z]")
+
+    /**
+     * Wraps embedded Latin letters / numbers / music-note tokens (e.g. "A, C, E, G", "50%", "HTML")
+     * inside Arabic strings with Unicode First Strong Isolate marks (\u2068...\u2069) idempotently,
+     * so RTL paragraphs never jumble LTR tokens.
+     */
+    fun isolateBidiTokens(text: String): String {
+        if (text.isBlank() || !containsArabicLetters(text)) return text
+        if (!text.any { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }) return text
+        // Strip existing FSI/PDI to stay strictly idempotent
+        val clean = text.replace("\u2068", "").replace("\u2069", "")
+        return BIDI_LATIN_RUN_REGEX.replace(clean) { match ->
+            val token = match.value
+            val trimmed = token.trim()
+            if (trimmed.isEmpty()) {
+                token
+            } else {
+                val leadLen = token.indexOf(trimmed.first())
+                val trailStart = token.lastIndexOf(trimmed.last()) + 1
+                val lead = if (leadLen > 0) token.substring(0, leadLen) else ""
+                val trail = if (trailStart < token.length) token.substring(trailStart) else ""
+                "$lead\u2068$trimmed\u2069$trail"
+            }
+        }
+    }
+
     /**
      * Canonicalizes tashkeel order (shadda before vowel mark) and strips tatweel so
      * two differently ordered vocalizations like "مَرَّ" and "مَرَّ" match identically

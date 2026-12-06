@@ -47,26 +47,31 @@ jobs:
           fi
           chmod +x ./gradlew
 
-      - name: Read APP_MAJOR_VERSION
+      - name: Compute Version Code & Name
         id: version
         run: |
           MAJOR=$(grep -E '^APP_MAJOR_VERSION=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
           MAJOR=${MAJOR:-1}
+          VERSION_CODE=$((MAJOR * 100000 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="${MAJOR}.0.${GITHUB_RUN_NUMBER}"
           echo "major=$MAJOR" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "Resolved VERSION_CODE=$VERSION_CODE VERSION_NAME=$VERSION_NAME"
 
       - name: Build Signed Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: ${{ steps.version.outputs.major }}.0.${{ github.run_number }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
           GITHUB_REPO: ${{ github.repository }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Rename APK to app-release.apk
+      - name: Rename APK to app-release.apk & Generate SHA-256
         run: |
           BUILT_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           if [ -z "$BUILT_APK" ]; then
@@ -74,6 +79,27 @@ jobs:
             exit 1
           fi
           cp "$BUILT_APK" app-release.apk
+          sha256sum app-release.apk > app-release.apk.sha256
+          cat app-release.apk.sha256
+
+      - name: Verify APK Version Metadata Matches Tag
+        run: |
+          AAPT2=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$AAPT2" ]; then
+            echo "::error::aapt2 not found in Android SDK build-tools!"
+            exit 1
+          fi
+          BADGING=$("$AAPT2" dump badging app-release.apk)
+          echo "$BADGING" | head -n 3
+          ACTUAL_CODE=$(echo "$BADGING" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
+          ACTUAL_NAME=$(echo "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)
+          EXPECTED_CODE="${{ steps.version.outputs.version_code }}"
+          EXPECTED_NAME="${{ steps.version.outputs.version_name }}"
+          TAG_NAME="v${EXPECTED_NAME}"
+          if [ "$ACTUAL_CODE" != "$EXPECTED_CODE" ] || [ "$ACTUAL_NAME" != "$EXPECTED_NAME" ] || [ "$TAG_NAME" != "v${ACTUAL_NAME}" ]; then
+            echo "::error::APK version mismatch! Expected versionCode=$EXPECTED_CODE versionName=$EXPECTED_NAME tag=$TAG_NAME, got versionCode=$ACTUAL_CODE versionName=$ACTUAL_NAME"
+            exit 1
+          fi
 
       - name: Print APK Top 20 Largest Entries & Verify <= 40 MB
         run: |
@@ -94,14 +120,18 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.major }}.0.${{ github.run_number }}
-          name: "v${{ steps.version.outputs.major }}.0.${{ github.run_number }}"
-          files: app-release.apk
+          tag_name: v${{ steps.version.outputs.version_name }}
+          name: "v${{ steps.version.outputs.version_name }}"
+          files: |
+            app-release.apk
+            app-release.apk.sha256
           make_latest: true
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-release
-          path: app-release.apk
+          path: |
+            app-release.apk
+            app-release.apk.sha256
           retention-days: 30

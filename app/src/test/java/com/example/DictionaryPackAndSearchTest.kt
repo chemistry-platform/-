@@ -430,7 +430,7 @@ class DictionaryPackAndSearchTest {
 
         // 1. "hit the town" returns real idiomatic meaning, NEVER literal "يضرب المدينة"
         val hitTown = repository.instantTranslateForSearch("hit the town")
-        assertEquals("يخرج للسهر والاستمتاع في المدينة", hitTown.translation)
+        assertEquals("يَخْرُجُ لِلتَّنَزُّهِ وَالِاسْتِمْتَاعِ فِي المَدِينَةِ", hitTown.translation)
         assertNotEquals("يضرب المدينة", hitTown.translation)
         assertFalse(hitTown.noMeaningFound)
 
@@ -454,9 +454,10 @@ class DictionaryPackAndSearchTest {
         assertNull(defOnlyInstant.translation)
         val defOnlyEntry = repository.observeWordEntry("definition only idiom")
             .first { state -> state is WordLoadState.Success && !state.isUpdating } as WordLoadState.Success
+        assertTrue(defOnlyEntry.entry.phrasalVerbsAndIdioms.isEmpty())
         assertEquals(
             "To act with unusual patience in difficult times.",
-            defOnlyEntry.entry.phrasalVerbsAndIdioms.first().englishMeaning
+            defOnlyEntry.entry.posGroups.first().senses.first().definition
         )
 
         // 5. Unknown idiom chip tap opens bottom sheet with noMeaningFound=true (never literal fallback)

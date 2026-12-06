@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -70,7 +71,9 @@ import com.example.core.StaticLabels
 import com.example.core.UpdateUiState
 import com.example.ui.components.AppIcons
 import com.example.ui.components.AudioSpeedSelector
+import com.example.ui.components.CollapsingHeaderContainer
 import com.example.ui.components.SectionHeaderWithArabic
+import com.example.ui.components.rememberEnterAlwaysHeaderState
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicSublineStyle
@@ -79,6 +82,9 @@ import com.example.ui.theme.SectionKind
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.theme.containsArabicScript
+import com.example.ui.theme.rememberAnimationsEnabled
+import com.example.ui.theme.respectfulAnimateContentSize
+import com.example.ui.theme.staggeredFadeSlideIn
 import com.example.ui.viewmodel.MoreViewModel
 import java.util.Locale
 
@@ -93,6 +99,7 @@ fun MoreScreen(
     onOpenPrivacyPolicy: () -> Unit,
     onOpenWord: (String) -> Unit,
     onOpenAdminPanel: () -> Unit = {},
+    onOpenColors: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -132,6 +139,10 @@ fun MoreScreen(
         }
     }
 
+    val listState = rememberLazyListState()
+    val headerState = rememberEnterAlwaysHeaderState()
+    val animationsEnabled = rememberAnimationsEnabled()
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -139,19 +150,19 @@ fun MoreScreen(
             .statusBarsPadding(),
         contentAlignment = Alignment.TopCenter
     ) {
-        LazyColumn(
+        CollapsingHeaderContainer(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 600.dp)
-                .testTag("more_settings_list"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
+                .widthIn(max = 600.dp),
+            headerState = headerState,
+            listState = listState,
+            topTag = "more_floating_top",
+            header = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onVersionOrHeaderTap() }
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
                         .testTag("more_settings_header"),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -172,6 +183,13 @@ fun MoreScreen(
                     )
                 }
             }
+        ) { contentModifier ->
+            LazyColumn(
+                state = listState,
+                modifier = contentModifier.testTag("more_settings_list"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
 
             if (!actionMessage.isNullOrBlank()) {
                 item {
@@ -640,6 +658,18 @@ fun MoreScreen(
                                 modifier = Modifier.testTag("setting_high_contrast_switch")
                             )
                         }
+
+                        HorizontalDivider(color = semantic.divider)
+
+                        SettingsNavRow(
+                            icon = AppIcons.Palette,
+                            iconTint = semantic.sections.idioms.accent,
+                            title = "Colors",
+                            arabicTitle = "الألوان",
+                            subtitle = "Customize section colors, saved palettes & contrast",
+                            onClick = onOpenColors,
+                            testTag = "more_open_colors"
+                        )
                     }
                 }
             }
@@ -1156,6 +1186,7 @@ fun MoreScreen(
                 }
             }
         }
+        }
     }
 
     if (showClearHistoryDialog) {
@@ -1347,8 +1378,11 @@ private fun ProPackCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .respectfulAnimateContentSize(animationsEnabled),
         color = colors.surface,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, semantic.divider)
@@ -1590,9 +1624,11 @@ private fun OfflineVoicePackCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .respectfulAnimateContentSize(animationsEnabled)
             .testTag("offline_voice_pack_card"),
         color = colors.surface,
         shape = RoundedCornerShape(16.dp),

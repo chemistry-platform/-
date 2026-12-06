@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -69,6 +76,7 @@ import com.example.core.OfflinePackState
 import com.example.core.StaticLabels
 import com.example.data.local.SearchHistoryEntity
 import com.example.ui.components.AppIcons
+import com.example.ui.components.CollapsingHeaderContainer
 import com.example.ui.components.DirectionToggleChip
 import com.example.ui.components.FullWidthSeeMoreFooter
 import com.example.ui.components.InstantTranslationCard
@@ -77,6 +85,8 @@ import com.example.ui.components.LiveSearchSuggestionRow
 import com.example.ui.components.NoInternetBanner
 import com.example.ui.components.OfflineDictionaryPackBanner
 import com.example.ui.components.SectionHeaderWithArabic
+import com.example.ui.components.rememberEnterAlwaysHeaderState
+import com.example.ui.theme.AppMotion
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicSublineStyle
@@ -84,6 +94,9 @@ import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.adaptiveInputTextStyle
 import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.theme.containsArabicScript
+import com.example.ui.theme.pressableScale
+import com.example.ui.theme.rememberAnimationsEnabled
+import com.example.ui.theme.staggeredFadeSlideIn
 import com.example.ui.viewmodel.QuickTranslateViewModel
 import kotlinx.coroutines.launch
 
@@ -100,6 +113,8 @@ fun QuickTranslateScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+
     val query by viewModel.query.collectAsStateWithLifecycle()
     val direction by viewModel.direction.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
@@ -118,6 +133,7 @@ fun QuickTranslateScreen(
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
+    val headerState = rememberEnterAlwaysHeaderState()
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -149,337 +165,402 @@ fun QuickTranslateScreen(
             .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
-        Column(
+        CollapsingHeaderContainer(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 600.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("quick_translate_back")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = colors.onBackground
-                    )
-                }
-                LanguageSwapBar(
-                    direction = direction,
-                    onSwap = { viewModel.swapLanguages() },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { viewModel.onQueryChange(it) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focusRequester)
-                        .onFocusChanged { isFieldFocused = it.isFocused }
-                        .testTag("quick_translate_input"),
-                    placeholder = {
-                        Text(
-                            text = "Search a word or sentence...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant
-                        )
-                    },
-                    leadingIcon = {
+                .widthIn(max = 680.dp),
+            headerState = headerState,
+            listState = listState,
+            onSearchAction = {
+                runCatching { focusRequester.requestFocus() }
+                keyboardController?.show()
+            },
+            searchTag = "quick_translate_floating_search",
+            topTag = "quick_translate_floating_top",
+            header = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         IconButton(
-                            onClick = {
-                                if (query.isNotBlank()) {
-                                    viewModel.submitSearch()
-                                    keyboardController?.hide()
-                                } else {
-                                    runCatching { focusRequester.requestFocus() }
-                                    keyboardController?.show()
-                                }
-                            },
+                            onClick = onBack,
                             modifier = Modifier
                                 .size(48.dp)
-                                .testTag("quick_translate_search_button")
+                                .testTag("quick_translate_back")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "Search",
-                                tint = if (query.isNotBlank()) colors.primary else colors.secondary
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = colors.onBackground
                             )
                         }
-                    },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(
-                                onClick = {
-                                    viewModel.onQueryChange("")
-                                    runCatching { focusRequester.requestFocus() }
-                                    keyboardController?.show()
-                                },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("quick_translate_clear")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear",
-                                    tint = colors.onSurfaceVariant
+                        LanguageSwapBar(
+                            direction = direction,
+                            onSwap = { viewModel.swapLanguages() },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { viewModel.onQueryChange(it) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { isFieldFocused = it.isFocused }
+                                .testTag("quick_translate_input"),
+                            placeholder = {
+                                Text(
+                                    text = "Search a word or sentence...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurfaceVariant
                                 )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    textStyle = adaptiveInputTextStyle(
-                        text = query,
-                        color = colors.onSurface,
-                        englishStyle = MaterialTheme.typography.bodyLarge,
-                        arabicStyle = ArabicBodyStyle
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.surface,
-                        unfocusedContainerColor = colors.surface,
-                        focusedBorderColor = colors.secondary,
-                        unfocusedBorderColor = semantic.divider,
-                        cursorColor = colors.secondary
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            val trimmed = query.trim()
-                            if (trimmed.isNotEmpty()) {
-                                if (!isSearchSubmitted) {
-                                    viewModel.submitSearch()
-                                    keyboardController?.hide()
-                                } else if (ArabicTextUtils.isMultiWordQuery(trimmed)) {
-                                    onOpenSentence(trimmed)
-                                } else {
-                                    viewModel.openWordReady(trimmed)
-                                }
-                            }
-                        }
-                    )
-                )
-
-                DirectionToggleChip(
-                    direction = direction,
-                    onToggle = { viewModel.swapLanguages() }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OfflineDictionaryPackBanner(
-                isOnline = isOnline,
-                packState = effectivePackState,
-                onDownloadClick = { viewModel.requestOfflinePackDownload() },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-
-            val listInteractionSource = remember { MutableInteractionSource() }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .then(
-                        if (collapseExpandedList != null) {
-                            Modifier.combinedClickable(
-                                interactionSource = listInteractionSource,
-                                indication = null,
-                                onClick = {},
-                                onDoubleClick = collapseExpandedList
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .testTag("quick_translate_list"),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                if (!isOnline) {
-                    item(key = "offline_banner", contentType = "banner") { NoInternetBanner() }
-                }
-
-                if (query.isNotBlank()) {
-                    val trimmedQuery = query.trim()
-                    val isSentence = ArabicTextUtils.isMultiWordQuery(trimmedQuery)
-
-                    if (isSearchSubmitted) {
-                        instantTranslation?.let { instant ->
-                            item(key = "instant_translation", contentType = "instant_translation") {
-                                InstantTranslationCard(
-                                    result = instant,
-                                    audioManager = audioManager,
-                                    playingKey = playingKey,
-                                    onOpenFull = {
-                                        if (ArabicTextUtils.isMultiWordQuery(instant.query)) {
-                                            onOpenSentence(instant.query)
+                            },
+                            leadingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        if (query.isNotBlank()) {
+                                            viewModel.submitSearch()
+                                            keyboardController?.hide()
                                         } else {
-                                            viewModel.openWordReady(instant.query)
+                                            runCatching { focusRequester.requestFocus() }
+                                            keyboardController?.show()
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("quick_translate_search_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search",
+                                        tint = if (query.isNotBlank()) colors.primary else colors.secondary
+                                    )
+                                }
+                            },
+                            trailingIcon = {
+                                if (query.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            viewModel.onQueryChange("")
+                                            runCatching { focusRequester.requestFocus() }
+                                            keyboardController?.show()
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("quick_translate_clear")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Clear",
+                                            tint = colors.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            textStyle = adaptiveInputTextStyle(
+                                text = query,
+                                color = colors.onSurface,
+                                englishStyle = MaterialTheme.typography.bodyLarge,
+                                arabicStyle = ArabicBodyStyle
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = colors.surface,
+                                unfocusedContainerColor = colors.surface,
+                                focusedBorderColor = colors.secondary,
+                                unfocusedBorderColor = semantic.divider,
+                                cursorColor = colors.secondary
+                            ),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    val trimmed = query.trim()
+                                    if (trimmed.isNotEmpty()) {
+                                        if (!isSearchSubmitted) {
+                                            viewModel.submitSearch()
+                                            keyboardController?.hide()
+                                        } else if (ArabicTextUtils.isMultiWordQuery(trimmed)) {
+                                            onOpenSentence(trimmed)
+                                        } else {
+                                            viewModel.openWordReady(trimmed)
                                         }
                                     }
-                                )
-                            }
+                                }
+                            )
+                        )
+
+                        DirectionToggleChip(
+                            direction = direction,
+                            onToggle = { viewModel.swapLanguages() }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    OfflineDictionaryPackBanner(
+                        isOnline = isOnline,
+                        packState = effectivePackState,
+                        onDownloadClick = { viewModel.requestOfflinePackDownload() },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        ) { contentModifier ->
+            val listInteractionSource = remember { MutableInteractionSource() }
+            val hasResultsOrHistory = query.isNotBlank() || (isFieldFocused && recentHistory.isNotEmpty())
+            AnimatedContent(
+                targetState = hasResultsOrHistory,
+                transitionSpec = {
+                    if (animationsEnabled) {
+                        fadeIn(tween(AppMotion.EXPAND_DURATION_MS)) togetherWith fadeOut(tween(140))
+                    } else {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
+                label = "quick_translate_content_fade",
+                modifier = contentModifier
+            ) { showList ->
+                if (!showList) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        if (!isOnline) {
+                            NoInternetBanner()
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Type any English or Arabic word",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurface
+                        )
+                        Text(
+                            text = "اكتب أي كلمة أو جملة بالإنجليزية أو العربية",
+                            style = ArabicBodyStyle,
+                            color = semantic.arabicText
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (collapseExpandedList != null) {
+                                    Modifier.combinedClickable(
+                                        interactionSource = listInteractionSource,
+                                        indication = null,
+                                        onClick = {},
+                                        onDoubleClick = collapseExpandedList
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .testTag("quick_translate_list"),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (!isOnline) {
+                            item(key = "offline_banner", contentType = "banner") { NoInternetBanner() }
                         }
 
-                        item(key = "direct_lookup", contentType = "direct_lookup") {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                                    .clickable {
-                                        if (isSentence) onOpenSentence(trimmedQuery)
-                                        else viewModel.openWordReady(trimmedQuery)
+                        if (query.isNotBlank()) {
+                            val trimmedQuery = query.trim()
+                            val isSentence = ArabicTextUtils.isMultiWordQuery(trimmedQuery)
+
+                            if (isSearchSubmitted) {
+                                instantTranslation?.let { instant ->
+                                    item(key = "instant_translation", contentType = "instant_translation") {
+                                        InstantTranslationCard(
+                                            result = instant,
+                                            audioManager = audioManager,
+                                            playingKey = playingKey,
+                                            onOpenFull = {
+                                                if (ArabicTextUtils.isMultiWordQuery(instant.query)) {
+                                                    onOpenSentence(instant.query)
+                                                } else {
+                                                    viewModel.openWordReady(instant.query)
+                                                }
+                                            }
+                                        )
                                     }
-                                    .testTag("direct_lookup_button"),
-                                color = colors.surfaceVariant,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, semantic.divider)
-                            ) {
+                                }
+
+                                item(key = "direct_lookup", contentType = "direct_lookup") {
+                                    val lookupInteraction = remember { MutableInteractionSource() }
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp)
+                                            .pressableScale(lookupInteraction, animationsEnabled)
+                                            .clickable(
+                                                interactionSource = lookupInteraction,
+                                                indication = null
+                                            ) {
+                                                if (isSentence) onOpenSentence(trimmedQuery)
+                                                else viewModel.openWordReady(trimmedQuery)
+                                            }
+                                            .testTag("direct_lookup_button"),
+                                        color = colors.surfaceVariant,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, semantic.divider)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            val promptText = if (isSentence) {
+                                                "Translate sentence: \"$trimmedQuery\""
+                                            } else {
+                                                "Open dictionary entry: \"$trimmedQuery\""
+                                            }
+                                            Text(
+                                                text = promptText,
+                                                style = adaptiveTextStyle(
+                                                    promptText,
+                                                    MaterialTheme.typography.labelLarge,
+                                                    ArabicBodyStyle
+                                                ),
+                                                color = colors.onSurface,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = if (isSentence) "Translate" else "Open",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = colors.secondary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Live prefix suggestions (10 rows initially + full-width See more)
+                            itemsIndexed(
+                                items = suggestions,
+                                key = { idx, item -> "sug_${idx}_${item.word}" },
+                                contentType = { _, _ -> "suggestion_row" }
+                            ) { index, item ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .staggeredFadeSlideIn(index, animationsEnabled)
+                                ) {
+                                    LiveSearchSuggestionRow(
+                                        suggestion = item,
+                                        audioManager = audioManager,
+                                        onOpenWord = { viewModel.openWordReady(item.word) },
+                                        onDoubleTapCollapse = collapseExpandedList
+                                    )
+                                    if (index < suggestions.lastIndex) {
+                                        HorizontalDivider(color = semantic.divider, thickness = 1.dp)
+                                    }
+                                }
+                            }
+
+                            if (hasMoreSuggestions || isExpandedAll) {
+                                item(key = "see_more_suggestions_footer", contentType = "see_more_footer") {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    FullWidthSeeMoreFooter(
+                                        isExpanded = isExpandedAll,
+                                        onClick = {
+                                            if (isExpandedAll) {
+                                                viewModel.collapseSuggestions()
+                                                coroutineScope.launch { listState.animateScrollToItem(0) }
+                                            } else {
+                                                viewModel.expandAllSuggestions()
+                                            }
+                                        },
+                                        testTag = "quick_translate_see_more",
+                                        onDoubleTapCollapse = collapseExpandedList
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                }
+                            }
+                        } else if (isFieldFocused && recentHistory.isNotEmpty()) {
+                            item {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    val promptText = if (isSentence) {
-                                        "Translate sentence: \"$trimmedQuery\""
-                                    } else {
-                                        "Open dictionary entry: \"$trimmedQuery\""
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.History,
+                                            contentDescription = "History",
+                                            tint = colors.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        SectionHeaderWithArabic(
+                                            englishTitle = "Recent Searches",
+                                            titleColor = colors.onBackground
+                                        )
                                     }
-                                    Text(
-                                        text = promptText,
-                                        style = adaptiveTextStyle(
-                                            promptText,
-                                            MaterialTheme.typography.labelLarge,
-                                            ArabicBodyStyle
-                                        ),
-                                        color = colors.onSurface,
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (isSentence) "Translate" else "Open",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.secondary
-                                    )
+                                    TextButton(
+                                        onClick = { showClearConfirm = true },
+                                        modifier = Modifier.testTag("clear_search_history_button")
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = "Clear",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = colors.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = StaticLabels.arabicFor("Clear"),
+                                                style = ArabicButtonStyle,
+                                                color = semantic.arabicText
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-
-                    // Live prefix suggestions (10 rows initially + full-width See more)
-                    itemsIndexed(
-                        items = suggestions,
-                        key = { idx, item -> "sug_${idx}_${item.word}" },
-                        contentType = { _, _ -> "suggestion_row" }
-                    ) { index, item ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            LiveSearchSuggestionRow(
-                                suggestion = item,
-                                audioManager = audioManager,
-                                onOpenWord = { viewModel.openWordReady(item.word) },
-                                onDoubleTapCollapse = collapseExpandedList
-                            )
-                            if (index < suggestions.lastIndex) {
-                                HorizontalDivider(color = semantic.divider, thickness = 1.dp)
-                            }
-                        }
-                    }
-
-                    if (hasMoreSuggestions || isExpandedAll) {
-                        item(key = "see_more_suggestions_footer", contentType = "see_more_footer") {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            FullWidthSeeMoreFooter(
-                                isExpanded = isExpandedAll,
-                                onClick = {
-                                    if (isExpandedAll) {
-                                        viewModel.collapseSuggestions()
-                                        coroutineScope.launch { listState.animateScrollToItem(0) }
-                                    } else {
-                                        viewModel.expandAllSuggestions()
-                                    }
-                                },
-                                testTag = "quick_translate_see_more",
-                                onDoubleTapCollapse = collapseExpandedList
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                        }
-                    }
-                } else if (isFieldFocused && recentHistory.isNotEmpty()) {
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.History,
-                                    contentDescription = "History",
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                SectionHeaderWithArabic(
-                                    englishTitle = "Recent Searches",
-                                    titleColor = colors.onBackground
-                                )
-                            }
-                            TextButton(
-                                onClick = { showClearConfirm = true },
-                                modifier = Modifier.testTag("clear_search_history_button")
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = "Clear",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = StaticLabels.arabicFor("Clear"),
-                                        style = ArabicButtonStyle,
-                                        color = semantic.arabicText
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = colors.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, semantic.divider)
-                        ) {
-                            Column {
-                                recentHistory.forEachIndexed { index, item ->
-                                    HistoryRow(
-                                        item = item,
-                                        onClick = { viewModel.openWordReady(item.resolvedEnglishWord) },
-                                        onDelete = { viewModel.deleteHistoryItem(item.queryKey) }
-                                    )
-                                    if (index < recentHistory.lastIndex) {
-                                        HorizontalDivider(color = semantic.divider, thickness = 1.dp)
+                            item {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = colors.surface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, semantic.divider)
+                                ) {
+                                    Column {
+                                        recentHistory.forEachIndexed { index, item ->
+                                            HistoryRow(
+                                                item = item,
+                                                onClick = { viewModel.openWordReady(item.resolvedEnglishWord) },
+                                                onDelete = { viewModel.deleteHistoryItem(item.queryKey) }
+                                            )
+                                            if (index < recentHistory.lastIndex) {
+                                                HorizontalDivider(color = semantic.divider, thickness = 1.dp)
+                                            }
+                                        }
                                     }
                                 }
                             }

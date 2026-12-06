@@ -16,7 +16,7 @@ import androidx.room.RoomDatabase
         SearchHistoryEntity::class,
         FavoriteWordEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

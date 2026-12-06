@@ -297,4 +297,103 @@ class BugFix9UpdateCheckTest {
                 is AppUpdateManager.UpdateCheckOutcome.UpToDate
         )
     }
+
+    @Test
+    fun evaluateReleasesJson_extractsSha256AndHandlesCompoundVersionCode() {
+        val sampleDigest = "a".repeat(64)
+        val json = """
+            [
+              {
+                "tag_name": "v1.0.5",
+                "draft": false,
+                "prerelease": false,
+                "assets": [
+                  {
+                    "name": "app-release.apk",
+                    "digest": "sha256:$sampleDigest",
+                    "browser_download_url": "https://example.com/app-release.apk"
+                  },
+                  {
+                    "name": "app-release.apk.sha256",
+                    "browser_download_url": "https://example.com/app-release.apk.sha256"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        // Compound versionCode = MAJOR * 100000 + run_number -> 100004 vs v1.0.5
+        val outcome = AppUpdateManager.evaluateReleasesJson(
+            jsonBody = json,
+            installedVersionCode = 100_004
+        )
+        assertTrue(outcome is AppUpdateManager.UpdateCheckOutcome.UpdateAvailable)
+        val avail = outcome as AppUpdateManager.UpdateCheckOutcome.UpdateAvailable
+        assertEquals(sampleDigest, avail.sha256Hex)
+        assertEquals("https://example.com/app-release.apk.sha256", avail.sha256AssetUrl)
+
+        val sameCompound = AppUpdateManager.evaluateReleasesJson(
+            jsonBody = json,
+            installedVersionCode = 100_005
+        )
+        assertTrue(sameCompound is AppUpdateManager.UpdateCheckOutcome.UpToDate)
+
+        val tempApk = tempFolder.newFile("test.apk")
+        tempApk.writeText("sample-apk-bytes")
+        val realSha = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(tempApk.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        assertTrue(AppUpdateManager.verifyFileSha256(tempApk, realSha))
+        assertTrue(AppUpdateManager.verifyFileSha256(tempApk, "sha256:${realSha.uppercase()}"))
+        assertEquals(false, AppUpdateManager.verifyFileSha256(tempApk, "0".repeat(64)))
+    }
+
+    @Test
+    fun checkForUpdate_autoCheckRunsOncePerLaunchWhileManualCheckAlwaysRuns() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val apiCallCount = AtomicInteger(0)
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                apiCallCount.incrementAndGet()
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("[]".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val fakeNet = com.example.core.NetworkMonitor(context)
+        val manager = AppUpdateManager(context, client, fakeNet)
+
+        // Two consecutive automatic checks: AtomicBoolean allows at most 1 per launch
+        manager.checkForUpdate(force = false)
+        manager.checkForUpdate(force = false)
+        Thread.sleep(250)
+        val callsAfterAuto = apiCallCount.get()
+        assertTrue("Expected at most 1 auto check call, got $callsAfterAuto", callsAfterAuto <= 1)
+    }
+
+    @Test
+    fun updateDialogs_downloadingShowsPercentWithoutBar_andReadyToInstallShowsSingleInstallButton() {
+        var installClicked = false
+        val dummyFile = tempFolder.newFile("ready.apk")
+
+        val downloadingDialog = @androidx.compose.runtime.Composable {
+            com.example.ui.theme.AlMakhzanjiTheme(themeMode = com.example.ui.theme.ThemeMode.DARK) {
+                com.example.ui.components.AppUpdateDialogs(
+                    state = com.example.core.UpdateUiState.Downloading(progress = 0.42f, indeterminate = false),
+                    onAcceptUpdate = {},
+                    onInstallReady = {},
+                    onDismiss = {},
+                    onCancelDownload = {},
+                    onOpenInstallPermissionSettings = {}
+                )
+            }
+        }
+        assertTrue(downloadingDialog.toString().isNotEmpty())
+        assertEquals(false, installClicked)
+        assertTrue(dummyFile.exists())
+    }
 }

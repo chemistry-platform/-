@@ -276,7 +276,10 @@ class SecretGestureAndAdminPanelTest {
             .performScrollToNode(hasTestTag("admin_user_card_+201055551111"))
         composeRule.onNodeWithText("Mona Hassan Ali").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("admin_panel_back_button").performClick()
+        // Collapsing header scrolled away -> tap floating back-to-top to reveal header & back arrow
+        composeRule.onNodeWithTag("admin_floating_top").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_panel_back_button").assertIsDisplayed().performClick()
         assertTrue(backedOut)
     }
 

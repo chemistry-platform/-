@@ -97,16 +97,22 @@ import com.example.domain.model.InstantTranslationResult
 import com.example.domain.model.LanguageDirection
 import com.example.domain.model.PhraseSheetData
 import com.example.domain.model.SearchSuggestion
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import com.example.ui.theme.AppSectionTypographyKind
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicHeadingStyle
 import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.theme.PhoneticMonoStyle
 import com.example.ui.theme.SectionKind
+import com.example.ui.theme.SectionTypographySpec
 import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.theme.pressableScale
 import com.example.ui.theme.rememberAnimationsEnabled
+import com.example.ui.theme.sectionTypographyFor
 import java.util.Locale
 
 fun sectionIconFor(kind: SectionKind): ImageVector = when (kind) {
@@ -129,12 +135,26 @@ fun sectionKindForTitle(title: String): SectionKind = when (title.trim().lowerca
     "antonyms" -> SectionKind.ANTONYMS
     "phrasal verbs" -> SectionKind.PHRASAL_VERBS
     "idioms & expressions", "idioms", "compound expressions", "phrases" -> SectionKind.IDIOMS
+    "useful phrases" -> SectionKind.EXAMPLES
     "collocations" -> SectionKind.COLLOCATIONS
     "homophones", "look-alike words", "sound-alike words" -> SectionKind.CONFUSABLES
     "word family", "related terms", "words in sentence" -> SectionKind.WORD_FAMILY
     "colloquial arabic", "egyptian arabic" -> SectionKind.IDIOMS
     "informal / slang" -> SectionKind.PHRASAL_VERBS
     else -> SectionKind.EXAMPLES
+}
+
+fun defaultTypographyKindFor(kind: SectionKind): AppSectionTypographyKind = when (kind) {
+    SectionKind.MEANINGS -> AppSectionTypographyKind.MEANINGS
+    SectionKind.VERB_FORMS -> AppSectionTypographyKind.VERB_FORMS
+    SectionKind.SYNONYMS -> AppSectionTypographyKind.SYNONYMS
+    SectionKind.ANTONYMS -> AppSectionTypographyKind.ANTONYMS
+    SectionKind.PHRASAL_VERBS -> AppSectionTypographyKind.PHRASAL_VERBS
+    SectionKind.IDIOMS -> AppSectionTypographyKind.IDIOMS
+    SectionKind.COLLOCATIONS -> AppSectionTypographyKind.COLLOCATIONS
+    SectionKind.CONFUSABLES -> AppSectionTypographyKind.CONFUSABLES
+    SectionKind.WORD_FAMILY -> AppSectionTypographyKind.WORD_FAMILY
+    SectionKind.EXAMPLES -> AppSectionTypographyKind.USEFUL_PHRASES
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -273,7 +293,7 @@ fun PronunciationPillButton(
                 if (displayIpa.isNotEmpty()) {
                     Text(
                         text = displayIpa,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = PhoneticMonoStyle,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -419,18 +439,23 @@ fun RegisterBadge(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun UsageLabelChip(text: String, modifier: Modifier = Modifier) {
+fun UsageLabelChip(
+    text: String,
+    accentColor: Color = MaterialTheme.colorScheme.tertiary,
+    textStyle: TextStyle = MaterialTheme.typography.labelSmall,
+    modifier: Modifier = Modifier
+) {
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier,
-        color = colors.tertiaryContainer,
+        color = colors.surfaceVariant,
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, colors.tertiary)
+        border = BorderStroke(1.dp, accentColor)
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.tertiary,
+            style = textStyle,
+            color = accentColor,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
@@ -498,21 +523,29 @@ fun InteractiveWordChip(
     highlighted: Boolean = false,
     onSpeak: ((String) -> Unit)? = null,
     onDoubleClick: (() -> Unit)? = null,
+    accentColor: Color? = null,
+    termStyle: TextStyle? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val chipInteraction = remember { MutableInteractionSource() }
     val wordIsArabic = ArabicTextUtils.containsArabicLetters(word)
     val subTrimmed = arabicSubtext?.trim().orEmpty()
     val hasSub = subTrimmed.isNotEmpty()
     val subIsArabic = ArabicTextUtils.containsArabicLetters(subTrimmed)
+    val resolvedAccent = accentColor ?: colors.secondary
+    val resolvedArabicAccent = accentColor ?: semantic.arabicText
 
     Surface(
         modifier = modifier
             .defaultMinSize(minHeight = if (hasSub || onSpeak != null) 48.dp else 36.dp)
+            .pressableScale(chipInteraction, animationsEnabled)
             .clip(RoundedCornerShape(if (hasSub) 14.dp else 999.dp)),
         color = if (highlighted) colors.primaryContainer else colors.surfaceVariant,
         shape = RoundedCornerShape(if (hasSub) 14.dp else 999.dp),
-        border = BorderStroke(1.dp, if (highlighted) colors.primary else colors.outline)
+        border = BorderStroke(1.dp, if (highlighted) resolvedAccent else accentColor ?: colors.outline)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically
@@ -537,11 +570,12 @@ fun InteractiveWordChip(
                         style = if (wordIsArabic) {
                             ArabicBodyStyle.copy(fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium)
                         } else {
-                            MaterialTheme.typography.bodySmall.copy(
+                            (termStyle ?: MaterialTheme.typography.bodySmall).copy(
                                 fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium
                             )
                         },
                         color = when {
+                            accentColor != null -> accentColor
                             highlighted -> colors.primary
                             wordIsArabic -> colors.onSurface
                             else -> colors.secondary
@@ -555,9 +589,9 @@ fun InteractiveWordChip(
                         LocalLayoutDirection provides if (subIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
                     ) {
                         Text(
-                            text = subTrimmed,
+                            text = if (subIsArabic) ArabicTextUtils.isolateBidiTokens(subTrimmed) else subTrimmed,
                             style = if (subIsArabic) ArabicSublineStyle else MaterialTheme.typography.labelSmall,
-                            color = if (subIsArabic) LocalSemanticColors.current.arabicText else colors.onSurfaceVariant,
+                            color = if (subIsArabic) resolvedArabicAccent else colors.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -579,7 +613,7 @@ fun InteractiveWordChip(
                     Icon(
                         imageVector = AppIcons.VolumeUp,
                         contentDescription = tr("Pronounce $word", "نطق $word"),
-                        tint = colors.primary,
+                        tint = resolvedAccent,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -592,6 +626,8 @@ fun InteractiveWordChip(
 fun HighlightedEnglishText(
     sentence: String,
     targetWord: String,
+    highlightColor: Color = MaterialTheme.colorScheme.primary,
+    textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -607,7 +643,7 @@ fun HighlightedEnglishText(
                 }
                 withStyle(
                     SpanStyle(
-                        color = colors.primary,
+                        color = highlightColor,
                         fontWeight = FontWeight.Bold
                     )
                 ) {
@@ -624,7 +660,7 @@ fun HighlightedEnglishText(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Text(
             text = annotated,
-            style = MaterialTheme.typography.bodyMedium,
+            style = textStyle,
             color = colors.onSurface,
             modifier = modifier
         )
@@ -817,6 +853,8 @@ fun ChipWrapRow(
     highlightedChip: String? = null,
     onSpeak: ((String) -> Unit)? = null,
     onDoubleClick: (() -> Unit)? = null,
+    accentColor: Color? = null,
+    termStyle: TextStyle? = null,
     modifier: Modifier = Modifier
 ) {
     val isRtlItems = items.firstOrNull()?.let { ArabicTextUtils.containsArabicLetters(it) } == true
@@ -836,7 +874,9 @@ fun ChipWrapRow(
                     highlighted = highlightedChip != null && item.equals(highlightedChip, ignoreCase = true),
                     onClick = { onChipClick(item) },
                     onSpeak = onSpeak,
-                    onDoubleClick = onDoubleClick
+                    onDoubleClick = onDoubleClick,
+                    accentColor = accentColor,
+                    termStyle = termStyle
                 )
             }
         }
@@ -844,7 +884,7 @@ fun ChipWrapRow(
 }
 
 /**
- * Renders Arabic translated text as a clean result without machine-translation badges.
+ * Renders Arabic translated text as a clean result with Bidi token isolation (\u2068...\u2069).
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -855,7 +895,9 @@ fun ArabicTranslatedText(
     color: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier
 ) {
-    val displayText = remember(text) { ArabicDiacritizer.diacritizeSelective(text) }
+    val displayText = remember(text) {
+        ArabicTextUtils.isolateBidiTokens(ArabicDiacritizer.diacritizeSelective(text))
+    }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Text(
             text = displayText,
@@ -2095,8 +2137,9 @@ private val SHARED_POS_LEADING_TAG_REGEX =
     Regex("^((?:v\\.|n\\.|adj\\.|adv\\.|prep\\.|conj\\.|pron\\.|interj\\.|det\\.|part\\.|num\\.|idiom|phr\\.|prov\\.)\\s*)(.*)$")
 
 /**
- * Bilingual English section heading + Arabic Blue (#6CB4FF) translation directly underneath,
- * optionally accompanied by a distinct SectionKind icon badge & accent color.
+ * Bilingual English section heading + Arabic translation directly underneath,
+ * optionally accompanied by a distinct SectionKind icon badge, accent color, and per-section font.
+ * Inside colored sections (sectionKind != null), BOTH the English title AND Arabic subline use sectionStyle.accent.
  */
 @Composable
 fun SectionHeaderWithArabic(
@@ -2104,13 +2147,19 @@ fun SectionHeaderWithArabic(
     count: Int? = null,
     titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
     arabicSublineOverride: String? = null,
+    arabicColorOverride: androidx.compose.ui.graphics.Color? = null,
     sectionKind: SectionKind? = null,
+    typographyKind: AppSectionTypographyKind? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
     val sectionStyle = sectionKind?.let { semantic.sections.styleFor(it) }
     val resolvedTitleColor = sectionStyle?.accent ?: titleColor
+    val resolvedArabicColor = arabicColorOverride ?: sectionStyle?.accent ?: semantic.arabicText
+    val resolvedTypoKind = typographyKind ?: sectionKind?.let { defaultTypographyKindFor(it) }
+    val titleStyle = resolvedTypoKind?.let { sectionTypographyFor(it).sectionTitleEn }
+        ?: MaterialTheme.typography.headlineSmall
     val arabicSub = (arabicSublineOverride ?: StaticLabels.arabicFor(englishTitle)).trim()
     Row(
         modifier = modifier,
@@ -2141,7 +2190,7 @@ fun SectionHeaderWithArabic(
             ) {
                 Text(
                     text = englishTitle,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = titleStyle,
                     color = resolvedTitleColor
                 )
                 if (count != null) {
@@ -2155,9 +2204,203 @@ fun SectionHeaderWithArabic(
             if (arabicSub.isNotEmpty()) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Text(
-                        text = arabicSub,
+                        text = ArabicTextUtils.isolateBidiTokens(arabicSub),
                         style = ArabicSublineStyle,
-                        color = semantic.arabicText
+                        color = resolvedArabicColor
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shared 3-line bilingual card used across dictionary entries, useful phrases, idioms, search,
+ * and grammar examples:
+ *  - Line 1: EN term (left-aligned LTR, section accent + section font) + chip + US/UK speakers beside it
+ *  - Line 2: AR translation (right-aligned RTL, section accent + NotoNaskhArabic)
+ *  - Line 3 (optional): EN example + US/UK speakers beside it + AR translation below
+ */
+@Composable
+fun SharedBilingualItemCard(
+    englishTerm: String,
+    arabicMeaning: String?,
+    accentColor: Color,
+    typographySpec: SectionTypographySpec,
+    badgeText: String? = null,
+    englishExplanation: String? = null,
+    arabicExplanation: String? = null,
+    exampleEnglish: String? = null,
+    exampleArabic: String? = null,
+    playingKey: String? = null,
+    termSpeakerKeyPrefix: String = "shared_term",
+    exampleSpeakerKeyPrefix: String = "shared_ex",
+    onTapTerm: (() -> Unit)? = null,
+    onSpeakUs: (String, String) -> Unit,
+    onSpeakUk: (String, String) -> Unit,
+    onSpeakArabic: ((String, String) -> Unit)? = null,
+    onStopAudio: () -> Unit,
+    onDoubleTap: (() -> Unit)? = null,
+    highlightTargetInExample: String? = null,
+    cardTestTag: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val cardInteraction = remember { MutableInteractionSource() }
+    val termIsArabic = ArabicTextUtils.containsArabicLetters(englishTerm)
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .pressableScale(cardInteraction, animationsEnabled)
+            .then(if (cardTestTag != null) Modifier.testTag(cardTestTag) else Modifier),
+        color = colors.surfaceVariant,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(
+            semantic.borderWidth,
+            if (semantic.isHighContrast) semantic.divider else accentColor
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Line 1: Term + chip + speakers on the SAME side as the text it speaks
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (termIsArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (onTapTerm != null) {
+                                    Modifier.clickableOrDoubleTap(
+                                        onClick = onTapTerm,
+                                        onDoubleClick = onDoubleTap
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = englishTerm,
+                            style = if (termIsArabic) {
+                                ArabicBodyStyle.copy(fontWeight = FontWeight.Bold)
+                            } else {
+                                typographySpec.termEn
+                            },
+                            color = accentColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (!badgeText.isNullOrBlank()) {
+                            UsageLabelChip(
+                                text = badgeText,
+                                accentColor = accentColor,
+                                textStyle = typographySpec.chipEn
+                            )
+                        }
+                    }
+                    if (termIsArabic && onSpeakArabic != null) {
+                        SentenceSpeakerButton(
+                            isPlaying = playingKey == "${termSpeakerKeyPrefix}_ar",
+                            onClick = {
+                                if (playingKey == "${termSpeakerKeyPrefix}_ar") onStopAudio()
+                                else onSpeakArabic(englishTerm, "${termSpeakerKeyPrefix}_ar")
+                            },
+                            onDoubleClick = onDoubleTap
+                        )
+                    } else if (!termIsArabic) {
+                        SentenceDualSpeakerButtons(
+                            playingKey = playingKey,
+                            keyPrefix = termSpeakerKeyPrefix,
+                            onPlayUs = { onSpeakUs(englishTerm, "${termSpeakerKeyPrefix}_us") },
+                            onPlayUk = { onSpeakUk(englishTerm, "${termSpeakerKeyPrefix}_uk") },
+                            onStop = onStopAudio,
+                            onDoubleClick = onDoubleTap
+                        )
+                    }
+                }
+            }
+
+            // Line 2: Arabic translation (NotoNaskhArabic, section color)
+            if (!arabicMeaning.isNullOrBlank()) {
+                ArabicTranslatedText(
+                    text = arabicMeaning,
+                    isMachineTranslated = false,
+                    style = typographySpec.arabicPrimary,
+                    color = accentColor,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (!englishExplanation.isNullOrBlank()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        text = englishExplanation,
+                        style = typographySpec.explanationEn,
+                        color = colors.onSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (!arabicExplanation.isNullOrBlank()) {
+                ArabicTranslatedText(
+                    text = arabicExplanation,
+                    isMachineTranslated = false,
+                    style = ArabicBodyStyle,
+                    color = accentColor,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Line 3: Optional Example (EN + speakers, AR below)
+            if (!exampleEnglish.isNullOrBlank()) {
+                HorizontalDivider(color = semantic.divider, thickness = 1.dp)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HighlightedEnglishText(
+                            sentence = exampleEnglish,
+                            targetWord = highlightTargetInExample ?: englishTerm,
+                            highlightColor = accentColor,
+                            textStyle = typographySpec.exampleEn,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        SentenceDualSpeakerButtons(
+                            playingKey = playingKey,
+                            keyPrefix = exampleSpeakerKeyPrefix,
+                            onPlayUs = { onSpeakUs(exampleEnglish, "${exampleSpeakerKeyPrefix}_us") },
+                            onPlayUk = { onSpeakUk(exampleEnglish, "${exampleSpeakerKeyPrefix}_uk") },
+                            onStop = onStopAudio,
+                            onDoubleClick = onDoubleTap
+                        )
+                    }
+                }
+                if (!exampleArabic.isNullOrBlank()) {
+                    ArabicTranslatedText(
+                        text = exampleArabic,
+                        isMachineTranslated = false,
+                        style = ArabicBodyStyle,
+                        color = accentColor,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -2277,10 +2520,12 @@ fun LiveSearchSuggestionRow(
     val hasArabicPreview = remember(cappedPreview) {
         ArabicTextUtils.containsArabicLetters(cappedPreview)
     }
-    val styledMeanings = remember(posSegments, cappedPreview, semantic.arabicText) {
+    val searchAccent = semantic.sections.meanings.accent
+    val searchTypo = sectionTypographyFor(AppSectionTypographyKind.SEARCH_RESULTS)
+    val styledMeanings = remember(posSegments, cappedPreview, searchAccent) {
         buildAnnotatedString {
             if (posSegments.isEmpty() && cappedPreview.isNotBlank()) {
-                append(cappedPreview)
+                append(ArabicTextUtils.isolateBidiTokens(cappedPreview))
             } else {
                 posSegments.forEachIndexed { idx, segment ->
                     if (idx > 0) append("؛ ")
@@ -2289,14 +2534,14 @@ fun LiveSearchSuggestionRow(
                         withStyle(
                             SpanStyle(
                                 fontWeight = FontWeight.Bold,
-                                color = semantic.arabicText
+                                color = searchAccent
                             )
                         ) {
                             append(match.groupValues[1])
                         }
-                        append(match.groupValues[2])
+                        append(ArabicTextUtils.isolateBidiTokens(match.groupValues[2]))
                     } else {
-                        append(segment)
+                        append(ArabicTextUtils.isolateBidiTokens(segment))
                     }
                 }
             }
@@ -2325,9 +2570,9 @@ fun LiveSearchSuggestionRow(
                     style = if (suggestion.isArabic) {
                         ArabicBodyStyle.copy(fontWeight = FontWeight.Bold)
                     } else {
-                        MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+                        searchTypo.termEn
                     },
-                    color = colors.onSurface,
+                    color = searchAccent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 150.dp)
@@ -2340,8 +2585,8 @@ fun LiveSearchSuggestionRow(
                 ) {
                     Text(
                         text = styledMeanings,
-                        style = if (hasArabicPreview) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
-                        color = if (hasArabicPreview) semantic.arabicText else colors.onSurfaceVariant,
+                        style = if (hasArabicPreview) ArabicBodyStyle else searchTypo.explanationEn,
+                        color = if (hasArabicPreview) searchAccent else colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)

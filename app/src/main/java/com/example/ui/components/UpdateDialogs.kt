@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.AppLanguage
 import com.example.core.LocalAppLanguage
@@ -27,6 +27,7 @@ import com.example.ui.theme.LocalSemanticColors
 fun AppUpdateDialogs(
     state: UpdateUiState,
     onAcceptUpdate: () -> Unit,
+    onInstallReady: () -> Unit = {},
     onDismiss: () -> Unit,
     onCancelDownload: () -> Unit,
     onOpenInstallPermissionSettings: () -> Unit
@@ -79,6 +80,12 @@ fun AppUpdateDialogs(
         }
 
         is UpdateUiState.Downloading -> {
+            val percent = (state.progress * 100f).toInt().coerceIn(0, 100)
+            val statusLabel = if (state.indeterminate) {
+                tr("Downloading update...", "جاري تحميل التحديث...")
+            } else {
+                tr("Downloading update: $percent%", "جاري تحميل التحديث: $percent%")
+            }
             AlertDialog(
                 onDismissRequest = {},
                 containerColor = colors.surface,
@@ -94,27 +101,15 @@ fun AppUpdateDialogs(
                 text = {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (state.indeterminate) {
-                            LinearProgressIndicator(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = colors.secondary,
-                                trackColor = colors.outline
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                progress = { state.progress },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = colors.secondary,
-                                trackColor = colors.outline
-                            )
-                            Text(
-                                text = "${(state.progress * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = statusLabel,
+                            style = (if (isAr) ArabicBodyStyle else MaterialTheme.typography.titleMedium)
+                                .copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isAr) semantic.arabicText else colors.secondary,
+                            modifier = Modifier.testTag("update_download_percent_text")
+                        )
                     }
                 },
                 confirmButton = {},
@@ -127,6 +122,61 @@ fun AppUpdateDialogs(
                             text = tr("Cancel", "إلغاء"),
                             style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
                             color = colors.primary
+                        )
+                    }
+                }
+            )
+        }
+
+        is UpdateUiState.ReadyToInstall -> {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                containerColor = colors.surface,
+                titleContentColor = colors.onSurface,
+                textContentColor = colors.onSurfaceVariant,
+                title = {
+                    Text(
+                        text = tr("Update Ready", "التحديث جاهز للتثبيت"),
+                        style = if (isAr) ArabicSublineStyle else MaterialTheme.typography.headlineSmall,
+                        color = if (isAr) semantic.arabicText else colors.onSurface
+                    )
+                },
+                text = {
+                    val versionLabel = state.versionTag.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                    Text(
+                        text = tr(
+                            "The update$versionLabel has been downloaded and verified. Tap Install to finish.",
+                            "تم تنزيل التحديث$versionLabel والتحقق منه. اضغط تثبيت للإكمال."
+                        ),
+                        style = if (isAr) ArabicBodyStyle else MaterialTheme.typography.bodyMedium,
+                        color = if (isAr) semantic.arabicText else colors.onSurfaceVariant,
+                        modifier = Modifier.testTag("update_ready_text")
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = onInstallReady,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
+                        ),
+                        modifier = Modifier.testTag("update_install_ready_button")
+                    ) {
+                        Text(
+                            text = tr("Install", "تثبيت"),
+                            style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("update_ready_later_button")
+                    ) {
+                        Text(
+                            text = tr("Later", "لاحقاً"),
+                            style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
+                            color = colors.onSurfaceVariant
                         )
                     }
                 }

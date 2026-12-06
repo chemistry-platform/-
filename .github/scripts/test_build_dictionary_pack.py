@@ -164,15 +164,239 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertGreaterEqual(report["senses_with_arabic_pct"], 90.0)
         self.assertEqual(report["top10k_first3_arabic_pct"], 100.0)
         self.assertEqual(report["idioms_complete_pct"], 100.0)
+        self.assertEqual(report["noise_idiom_leaks"], 0)
         self.assertEqual(report["inflected_idiom_leaks"], 0)
         self.assertEqual(report["ambiguous_skeletons_diacritized_pct"], 100.0)
         self.assertGreaterEqual(report["diacritized_top10k_pct"], 80.0)
         self.assertGreaterEqual(report["diacritized_reverse_pct"], 60.0)
+        self.assertEqual(report["missing_golden_idioms"], [])
+        self.assertGreaterEqual(report["useful_phrases_count"], 4)
 
         for gate in report["gates"]:
             expected_status = "PASS" if gate["passed"] else "FAIL"
             expected_line = f"[gate] {gate['name']} | value={gate['value']} | threshold={gate['threshold']} | {expected_status}"
             self.assertIn(expected_line, log_out)
+
+    def test_bidi_isolation_and_idiom_filters(self):
+        isolated = bdp.isolate_bidi_latin("مسافات A, C, E, G بنسبة 50% في HTML")
+        self.assertIn("\u2068A\u2069", isolated)
+        self.assertIn("\u206850%\u2069", isolated)
+        self.assertIn("\u2068HTML\u2069", isolated)
+        # Idempotent
+        self.assertEqual(bdp.isolate_bidi_latin(isolated), isolated)
+
+        self.assertTrue(bdp.is_noise_or_mnemonic_idiom("all cows eat grass"))
+        self.assertTrue(bdp.is_noise_or_mnemonic_idiom("Leopards Eating People's Faces Party"))
+        self.assertFalse(bdp.is_noise_or_mnemonic_idiom("eat like a horse"))
+        self.assertTrue(bdp.is_useful_conversational_phrase("I don't eat beef"))
+        self.assertTrue(bdp.is_useful_conversational_phrase("I don't eat pork"))
+        self.assertFalse(bdp.is_useful_conversational_phrase("eat one's words"))
+
+        tr = bdp.LocalRoundTripTranslator(enable_mt=False)
+        self.assertEqual(
+            tr.translate_definition_verified("pitch", domain_hint="music"),
+            bdp.DOMAIN_GLOSSARY["music"]["pitch"],
+        )
+
+    def test_ambiguous_gate_threshold_97_pass_and_fail(self):
+        # Use fixture output pack baseline and vary synthetic ambiguous skeletons around 97.0%
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".json.gz", delete=False) as tf:
+            pack_path = tf.name
+        try:
+            base_report = bdp.run_fixture_verification(out_pack_path=pack_path)
+            self.assertTrue(base_report["passed"])
+        finally:
+            if os.path.exists(pack_path):
+                os.remove(pack_path)
+
+        # Evaluate directly with synthetic 100-form ambiguous distribution:
+        # 97.0% passes gate; 96.0% fails gate without weakening threshold.
+        def _eval_with_ambig_pct(voc_forms_ok: int, unvoc_forms_bad: int) -> dict:
+            words_map = {
+                v: {"word": v, "lang": "en", "rank": i + 1, "senses": [{"pos": "verb", "def": f"to {v}", "ar": "يَفْعَلُ"}]}
+                for i, v in enumerate(bdp.GOLDEN_VERBS_30)
+            }
+            words_map["because"] = {
+                "word": "because", "lang": "en", "rank": 50,
+                "senses": [{"pos": "conjunction", "def": "for the reason that", "ar": "لِأَنَّ"}],
+                "colloquialArabic": [
+                    {"dialect": "egyptian", "arabic": "عَلَشَان", "arabicNormalized": "علشان", "glossEn": "because", "msaEquivalent": "لِأَنَّ", "exampleAr": "", "exampleEn": "", "partOfSpeech": "conj", "source": "s"},
+                ],
+            }
+            words_map["want"]["informalSlang"] = [
+                {"term": "wanna", "arabicMeaning": "عَايِز", "registerLabel": "colloquial", "partOfSpeech": "verb", "exampleEn": "I wanna go", "exampleAr": "عَايِز أَرُوح"}
+            ]
+            idioms_map = {
+                ph: {"phrase": ph, "def": "d", "defAr": "تَعْرِيف", "ar": "تَعْبِير", "ex": "ex", "exAr": "مِثَال", "cat": "IDIOM", "rank": 10}
+                for ph in bdp.GOLDEN_15_IDIOMS
+            }
+            rev = [
+                {"ar": "مر", "voc": "مُرّ", "matches": [{"en": "bitter", "pos": "adj", "def": "bitter", "rank": 50, "src": "c"}]},
+                {"ar": "مر", "voc": "مَرَّ", "matches": [{"en": "pass", "pos": "verb", "def": "pass", "rank": 60, "src": "c"}]},
+                {"ar": "مر", "voc": "مَرّ", "matches": [{"en": "passage", "pos": "noun", "def": "passage", "rank": 70, "src": "c"}]},
+                {"ar": "عشان", "voc": "عَشَان", "matches": [{"en": "because", "pos": "conj", "def": "because", "rank": 80, "src": "c"}]},
+                {"ar": "دلوقتي", "voc": "دِلْوَقْتِي", "matches": [{"en": "now", "pos": "adv", "def": "now", "rank": 81, "src": "c"}]},
+                {"ar": "ازيك", "voc": "إِزَّيَّك", "matches": [{"en": "how", "pos": "phr", "def": "how", "rank": 82, "src": "c"}]},
+            ]
+            # Construct ambiguous skeletons: remaining vocalized budget on top of "مر" (3 vocalized forms)
+            rem_voc = voc_forms_ok - 3
+            idx = 0
+            for _ in range(unvoc_forms_bad):
+                sk = f"تست{idx}"
+                rev.append({"ar": sk, "voc": f"تَسْت{idx}", "matches": [{"en": f"w{idx}a", "pos": "noun", "def": "a", "rank": 900 + idx, "src": "w"}]})
+                rev.append({
+                    "ar": sk, "voc": sk, "status": "ambiguous_unresolved",
+                    "candidates": [{"voc": f"تَسْت{idx}", "matches": [{"en": f"w{idx}a", "pos": "noun", "def": "a", "rank": 900 + idx, "src": "w"}]}],
+                    "matches": [{"en": f"w{idx}b", "pos": "noun", "def": "b", "rank": 900 + idx, "src": "o"}],
+                })
+                rem_voc -= 1
+                idx += 1
+            if rem_voc % 2 == 1 and rem_voc >= 3:
+                sk = f"تست{idx}"
+                rev.append({"ar": sk, "voc": f"تَسْت{idx}", "matches": [{"en": f"w{idx}a", "pos": "noun", "def": "a", "rank": 900 + idx, "src": "w"}]})
+                rev.append({"ar": sk, "voc": f"تُسْت{idx}", "matches": [{"en": f"w{idx}b", "pos": "verb", "def": "b", "rank": 900 + idx, "src": "w"}]})
+                rev.append({"ar": sk, "voc": f"تِسْت{idx}", "matches": [{"en": f"w{idx}c", "pos": "adj", "def": "c", "rank": 900 + idx, "src": "w"}]})
+                rem_voc -= 3
+                idx += 1
+            while rem_voc >= 2:
+                sk = f"تست{idx}"
+                rev.append({"ar": sk, "voc": f"تَسْت{idx}", "matches": [{"en": f"w{idx}a", "pos": "noun", "def": "a", "rank": 900 + idx, "src": "w"}]})
+                rev.append({"ar": sk, "voc": f"تُسْت{idx}", "matches": [{"en": f"w{idx}b", "pos": "verb", "def": "b", "rank": 900 + idx, "src": "w"}]})
+                rem_voc -= 2
+                idx += 1
+            return bdp.evaluate_pack_quality_gates(words_map, idioms_map, rev, compressed_bytes=1024)
+
+        pass_rep = _eval_with_ambig_pct(voc_forms_ok=97, unvoc_forms_bad=3)  # 97/100 = 97.0%
+        self.assertEqual(pass_rep["ambiguous_skeletons_diacritized_pct"], 97.0)
+        self.assertTrue(pass_rep["passed"], f"Expected 97.0% to pass: {pass_rep}")
+
+        fail_rep = _eval_with_ambig_pct(voc_forms_ok=96, unvoc_forms_bad=4)  # 96/100 = 96.0%
+        self.assertEqual(fail_rep["ambiguous_skeletons_diacritized_pct"], 96.0)
+        self.assertFalse(fail_rep["passed"])
+        failed_names = [g["name"] for g in fail_rep["gates"] if not g["passed"]]
+        self.assertIn("ambiguous_skeletons_diacritized_pct", failed_names)
+
+    def test_ambiguous_unresolved_grouping_and_safe_disambiguation(self):
+        from collections import defaultdict
+        words_map = {}
+        idioms_map = {}
+        reverse_ar = defaultdict(dict)
+        voc_gloss_profiles = defaultdict(lambda: {"pos": set(), "tokens": set(), "pairs": set()})
+
+        # Ambiguous skeleton "علم" with two distinct vocalized forms: عِلْم (science) & عَلَم (flag)
+        reverse_ar[("علم", "عِلْم")]["science"] = {
+            "en": "science", "pos": "noun", "def": "systematic knowledge", "rank": 200, "src": "wiktionary"
+        }
+        reverse_ar[("علم", "عَلَم")]["flag"] = {
+            "en": "flag", "pos": "noun", "def": "banner of a country", "rank": 250, "src": "wiktionary"
+        }
+        # 1) Unvocalized match with NO reliable source clue -> MUST become ambiguous_unresolved, NOT guessed
+        reverse_ar[("علم", "علم")]["unmatched_concept"] = {
+            "en": "unmatched_concept", "pos": "noun", "def": "unrelated enigmatic term", "rank": 410, "src": "omwn"
+        }
+        # 2) Unvocalized match with safe cross-POS + gloss clue ("adj" vs "adjective") -> MUST resolve safely
+        reverse_ar[("بارد", "بَارِد")]["cool"] = {
+            "en": "cool", "pos": "adj", "def": "moderately cold temperature", "rank": 300, "src": "wiktionary"
+        }
+        bdp._record_voc_profile(voc_gloss_profiles, "بَارِد", "adj", "moderately cold temperature", "cool")
+        reverse_ar[("بارد", "بارد")]["chilly"] = {
+            "en": "chilly", "pos": "adjective", "def": "moderately cold temperature in air", "rank": 310, "src": "omwn"
+        }
+        # 3) Non-ambiguous noun with nominal tanween duplicate (مَكْتَبَة vs مَكْتَبَةٌ) -> MUST collapse cleanly
+        reverse_ar[("مكتبه", "مَكْتَبَة")]["bookstore"] = {
+            "en": "bookstore", "pos": "noun", "def": "shop selling books", "rank": 500, "src": "colloquial_egyptian"
+        }
+        bdp._record_voc_profile(voc_gloss_profiles, "مَكْتَبَةٌ", "noun", "library or bookstore", "library")
+        reverse_ar[("مكتبه", "مكتبة")]["library"] = {
+            "en": "library", "pos": "noun", "def": "collection of books", "rank": 490, "src": "omwn"
+        }
+
+        unresolved_meta = bdp.vocalize_pack_and_reconcile_reverse(
+            words_map, idioms_map, reverse_ar, voc_gloss_profiles=voc_gloss_profiles
+        )
+        rev_list = bdp.build_reverse_list_from_reconciled(reverse_ar, unresolved_meta)
+        stats = bdp.analyze_arabic_collisions(rev_list)
+
+        unresolved_items = [x for x in rev_list if x.get("ar") == "علم" and x.get("status") == "ambiguous_unresolved"]
+        self.assertEqual(len(unresolved_items), 1)
+        u_item = unresolved_items[0]
+        self.assertEqual(u_item["voc"], "علم")
+        self.assertEqual(u_item["matches"][0]["en"], "unmatched_concept")
+        cand_vocs = [c["voc"] for c in u_item["candidates"]]
+        self.assertIn("عِلْم", cand_vocs)
+        self.assertIn("عَلَم", cand_vocs)
+        self.assertTrue(all(c["matches"] for c in u_item["candidates"]))
+
+        self.assertEqual(stats["ambiguous_unresolved_count"], 1)
+        self.assertEqual(stats["unresolved_ambiguous_top30"][0]["ar"], "علم")
+        self.assertEqual(stats["unresolved_ambiguous_top30"][0]["rank"], 410)
+
+        # Safe disambiguation assertions: "بارد" and "مكتبه" both resolved cleanly
+        self.assertFalse(any(x.get("ar") == "بارد" and not bdp.has_diacritics(x["voc"]) for x in rev_list))
+        self.assertFalse(any(x.get("ar") == "مكتبه" and not bdp.has_diacritics(x["voc"]) for x in rev_list))
+        self.assertTrue(any(bdp.has_diacritics(x.get("voc", "")) and any(m["en"] == "library" for m in x["matches"]) for x in rev_list))
+
+    def test_kaikki_ar_scans_past_64_forms_and_diagnostics_block_order(self):
+        # Verify >64 conjugation forms are harvested
+        many_forms = [{"form": f"فعل{i}", "tags": ["romanization"]} for i in range(70)]
+        many_forms.append({"form": "كَتَبْتُمْ", "tags": ["past", "second-person", "plural"]})
+        entry = {
+            "word": "كتب",
+            "pos": "verb",
+            "inflection_templates": [{"args": {"vn": "كِتَابَة"}}],
+            "forms": many_forms,
+        }
+        _canon, infs = bdp._extract_kaikki_ar_canonical_and_inflections(entry, "كتب")
+        inf_forms = [f for f, _ in infs]
+        self.assertIn("كَتَبْتُمْ", inf_forms)
+        self.assertIn("كِتَابَة", inf_forms)
+
+        # Verify [gate] lines & Overall Gate Result sit at the very end after Top-30 diagnostics
+        import contextlib
+        import io
+        import tempfile
+        fake_report = {
+            "total_words": 100, "en_words": 60, "ar_words": 40,
+            "total_senses": 120, "senses_with_arabic_pct": 100.0,
+            "top10k_first3_arabic_pct": 100.0, "top10k_first3_senses_with_ar": 10, "top10k_first3_senses_total": 10,
+            "total_idioms": 15, "idioms_complete_pct": 100.0, "idioms_complete": 15,
+            "useful_phrases_count": 2, "total_reverse_ar": 50,
+            "ambiguous_skeletons": 10, "ambiguous_vocalized_forms": 19, "ambiguous_total_forms": 20,
+            "ambiguous_unresolved_count": 1, "ambiguous_skeletons_diacritized_pct": 95.0,
+            "unresolved_ambiguous_top30": [
+                {"ar": "علم", "voc": "علم", "rank": 200, "unresolved_matches": 2, "candidate_count": 2, "candidates": ["عِلْم", "عَلَم"], "sample_en": ["unknown"]}
+            ],
+            "diacritized_top10k_pct": 90.0, "diacritized_reverse_pct": 85.0,
+            "colloquial_variant_count": 5, "colloquial_word_count": 4, "egyptian_variant_count": 4, "slang_item_count": 1,
+            "compressed_size_mb": 1.0,
+            "removed_counts": {"untargeted_words": 1},
+            "section_sizes": {},
+            "gates": [{"name": "ambiguous_skeletons_diacritized_pct", "value": "95.0% (19/20)", "threshold": ">= 97.0%", "passed": False}],
+            "passed": False,
+        }
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            bdp.print_gate_diagnostics(fake_report)
+        out = buf.getvalue().strip().splitlines()
+        self.assertLess(out.index("=== AMBIGUOUS ARABIC DIAGNOSTICS ==="), out.index("=== QUALITY GATE SUMMARY ==="))
+        self.assertTrue(out[-3].startswith("[gate] ambiguous_skeletons_diacritized_pct"))
+        self.assertTrue(out[-2].startswith("Failed Gates:"))
+        self.assertEqual(out[-1], "Overall Gate Result: FAIL")
+
+        with tempfile.NamedTemporaryFile(suffix=".md", delete=False) as tf:
+            md_path = tf.name
+        try:
+            bdp.write_markdown_report(fake_report, md_path, "test-pack")
+            with open(md_path, "r", encoding="utf-8") as mf:
+                md_text = mf.read()
+            self.assertIn("ambiguous_unresolved`: `1`", md_text)
+            self.assertIn("Top 30 Most Frequent Unresolved Ambiguous Skeletons", md_text)
+            self.assertIn("علم", md_text)
+            self.assertIn("95.0%", md_text)
+        finally:
+            if os.path.exists(md_path):
+                os.remove(md_path)
 
 
 if __name__ == "__main__":

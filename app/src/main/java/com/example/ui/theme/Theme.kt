@@ -147,10 +147,51 @@ val AlMakhzanjiShapes = Shapes(
     extraLarge = RoundedCornerShape(24.dp)
 )
 
+fun applyColorOverridesToScheme(
+    base: androidx.compose.material3.ColorScheme,
+    overrides: Map<ColorRole, Int>
+): androidx.compose.material3.ColorScheme {
+    if (overrides.isEmpty()) return base
+    fun resolved(role: ColorRole, fallback: Color): Color =
+        overrides[role]?.let { ContrastMath.colorFromArgbInt(it) } ?: fallback
+
+    val bg = resolved(ColorRole.BACKGROUND, base.background)
+    val surface = resolved(ColorRole.CARD_SURFACE, base.surface)
+    val onText = resolved(ColorRole.ENGLISH_TEXT, base.onSurface)
+    val secondaryText = resolved(ColorRole.SECONDARY_TEXT, base.onSurfaceVariant)
+    val errorColor = resolved(ColorRole.ERROR_RED, base.error)
+    val arBlue = resolved(ColorRole.ARABIC_BLUE, base.secondary)
+    val meaningsColor = resolved(ColorRole.MEANINGS, base.tertiary)
+
+    return base.copy(
+        primary = errorColor,
+        onPrimary = ContrastMath.readableForegroundOn(errorColor),
+        onPrimaryContainer = errorColor,
+        secondary = arBlue,
+        onSecondary = ContrastMath.readableForegroundOn(arBlue),
+        onSecondaryContainer = arBlue,
+        tertiary = meaningsColor,
+        onTertiary = ContrastMath.readableForegroundOn(meaningsColor),
+        onTertiaryContainer = meaningsColor,
+        background = bg,
+        onBackground = onText,
+        surface = surface,
+        onSurface = onText,
+        onSurfaceVariant = secondaryText,
+        surfaceContainerLowest = bg,
+        surfaceContainerLow = surface,
+        surfaceContainer = surface,
+        error = errorColor,
+        onError = ContrastMath.readableForegroundOn(errorColor),
+        onErrorContainer = errorColor
+    )
+}
+
 @Composable
 fun AlMakhzanjiTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     highContrast: Boolean = false,
+    customOverrides: Map<ColorRole, Int> = emptyMap(),
     content: @Composable () -> Unit
 ) {
     val useDark = when (themeMode) {
@@ -158,18 +199,21 @@ fun AlMakhzanjiTheme(
         ThemeMode.DARK -> true
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
-    val colorScheme = when {
+    val baseScheme = when {
         useDark && highContrast -> AlMakhzanjiHighContrastDarkColorScheme
         !useDark && highContrast -> AlMakhzanjiHighContrastLightColorScheme
         useDark -> AlMakhzanjiDarkColorScheme
         else -> AlMakhzanjiLightColorScheme
     }
-    val semanticColors = when {
+    val baseSemantic = when {
         useDark && highContrast -> HighContrastDarkSemanticColors
         !useDark && highContrast -> HighContrastLightSemanticColors
         useDark -> DarkSemanticColors
         else -> LightSemanticColors
     }
+
+    val colorScheme = applyColorOverridesToScheme(baseScheme, customOverrides)
+    val semanticColors = baseSemantic.withRoleOverrides(customOverrides)
 
     CompositionLocalProvider(LocalSemanticColors provides semanticColors) {
         MaterialTheme(

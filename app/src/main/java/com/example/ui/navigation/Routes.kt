@@ -71,3 +71,6 @@ object PrivacyPolicyRoute
 
 @Serializable
 object AdminPanelRoute
+
+@Serializable
+object ColorsRoute

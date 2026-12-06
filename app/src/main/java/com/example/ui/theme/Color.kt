@@ -432,6 +432,9 @@ object ContrastMath {
         return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
     }
 
+    fun isHardToRead(foreground: Color, background: Color): Boolean =
+        contrastRatio(foreground, background) < 4.5
+
     fun hslLightness(color: Color): Double {
         val r = color.red.toDouble()
         val g = color.green.toDouble()
@@ -450,6 +453,231 @@ object ContrastMath {
         val l = (mx + mn) / 2.0
         return if (l > 0.5) d / (2.0 - mx - mn) else d / (mx + mn)
     }
+
+    fun hslHue(color: Color): Double {
+        val r = color.red.toDouble()
+        val g = color.green.toDouble()
+        val b = color.blue.toDouble()
+        val mx = max(r, max(g, b))
+        val mn = min(r, min(g, b))
+        val d = mx - mn
+        if (d == 0.0) return 0.0
+        val h = when (mx) {
+            r -> ((g - b) / d) + (if (g < b) 6.0 else 0.0)
+            g -> ((b - r) / d) + 2.0
+            else -> ((r - g) / d) + 4.0
+        }
+        return (h * 60.0).coerceIn(0.0, 360.0)
+    }
+
+    fun colorToHsl(color: Color): Triple<Float, Float, Float> = Triple(
+        hslHue(color).toFloat(),
+        hslSaturation(color).toFloat().coerceIn(0f, 1f),
+        hslLightness(color).toFloat().coerceIn(0f, 1f)
+    )
+
+    fun hslToColor(hueDeg: Float, saturation: Float, lightness: Float): Color {
+        val h = ((hueDeg % 360f) + 360f) % 360f
+        val s = saturation.coerceIn(0f, 1f)
+        val l = lightness.coerceIn(0f, 1f)
+        val c = (1f - abs(2f * l - 1f)) * s
+        val x = c * (1f - abs(((h / 60f) % 2f) - 1f))
+        val m = l - c / 2f
+        val (r1, g1, b1) = when {
+            h < 60f -> Triple(c, x, 0f)
+            h < 120f -> Triple(x, c, 0f)
+            h < 180f -> Triple(0f, c, x)
+            h < 240f -> Triple(0f, x, c)
+            h < 300f -> Triple(x, 0f, c)
+            else -> Triple(c, 0f, x)
+        }
+        return Color(
+            red = (r1 + m).coerceIn(0f, 1f),
+            green = (g1 + m).coerceIn(0f, 1f),
+            blue = (b1 + m).coerceIn(0f, 1f),
+            alpha = 1f
+        )
+    }
+
+    fun colorToArgbInt(color: Color): Int {
+        val r = (color.red * 255f + 0.5f).toInt().coerceIn(0, 255)
+        val g = (color.green * 255f + 0.5f).toInt().coerceIn(0, 255)
+        val b = (color.blue * 255f + 0.5f).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    fun colorFromArgbInt(argb: Int): Color = Color(argb or (0xFF shl 24))
+
+    fun toHexString(color: Color): String {
+        val argb = colorToArgbInt(color)
+        return String.format("#%06X", argb and 0xFFFFFF)
+    }
+
+    fun parseHexColor(raw: String): Color? {
+        val clean = raw.trim().removePrefix("#")
+        if (clean.length != 6 && clean.length != 8) return null
+        val parsed = clean.toLongOrNull(16) ?: return null
+        val rgb = (parsed and 0xFFFFFFL).toInt()
+        return Color(rgb or (0xFF shl 24))
+    }
+
+    fun readableForegroundOn(background: Color): Color =
+        if (contrastRatio(OnAccentDarkText, background) >= contrastRatio(OnAccentLightText, background)) {
+            OnAccentDarkText
+        } else {
+            OnAccentLightText
+        }
+}
+
+enum class ColorRole(
+    val key: String,
+    val labelEn: String,
+    val labelAr: String,
+    val isSectionRole: Boolean
+) {
+    MEANINGS("meanings", "Meanings", "المعاني", true),
+    VERB_FORMS("verb_forms", "Verb forms", "تصريفات الأفعال", true),
+    SYNONYMS("synonyms", "Synonyms", "المترادفات", true),
+    ANTONYMS("antonyms", "Antonyms", "المتضادات", true),
+    PHRASAL_VERBS("phrasal_verbs", "Phrasal verbs", "الأفعال المركبة", true),
+    IDIOMS("idioms", "Idioms", "التعبيرات الاصطلاحية", true),
+    COLLOCATIONS("collocations", "Collocations", "المتلازمات اللفظية", true),
+    ENGLISH_TEXT("english_text", "English text", "النص الإنجليزي", false),
+    SECONDARY_TEXT("secondary_text", "Secondary text", "النص الثانوي", false),
+    ARABIC_BLUE("arabic_blue", "Arabic blue", "الأزرق العربي", false),
+    ERROR_RED("error_red", "Error red", "أحمر الخطأ", false),
+    CORRECT_GREEN("correct_green", "Correct green", "أخضر الصواب", false),
+    CAUTION_YELLOW("caution_yellow", "Caution yellow", "أصفر التنبيه", false),
+    BACKGROUND("background", "Background", "الخلفية", false),
+    CARD_SURFACE("card_surface", "Card", "البطاقة", false);
+
+    companion object {
+        fun fromKey(key: String?): ColorRole? = entries.firstOrNull { it.key == key }
+    }
+}
+
+val PRESET_FLAT_COLORS_24: List<Color> = listOf(
+    Color(0xFFF2862E), // Vivid Orange
+    Color(0xFF9DDF2A), // Vivid Lime
+    Color(0xFF19E6CE), // Vivid Teal
+    Color(0xFF587EE4), // Vivid Indigo
+    Color(0xFFAC5AE2), // Vivid Violet
+    Color(0xFFD946EF), // Vivid Magenta
+    Color(0xFFEC4899), // Vivid Pink
+    Color(0xFF6CB4FF), // Arabic Blue
+    Color(0xFF3DD68C), // Correct Green
+    Color(0xFFE5484D), // Error Red
+    Color(0xFFFFE9A0), // Caution Yellow
+    Color(0xFFF59E0B), // Amber Gold
+    Color(0xFF38BDF8), // Sky Cyan
+    Color(0xFF818CF8), // Periwinkle
+    Color(0xFFFB7185), // Coral Rose
+    Color(0xFF2DD4BF), // Seafoam
+    Color(0xFFA3E635), // Chartreuse
+    Color(0xFFFACC15), // Sunflower
+    Color(0xFF093C82), // Deep Royal Blue
+    Color(0xFF005A50), // Deep Teal
+    Color(0xFF5D1A94), // Deep Violet
+    Color(0xFF9E4400), // Deep Burnt Orange
+    Color(0xFF0B0B0C), // Flat Near Black
+    Color(0xFFFFFFFF)  // Pure Flat White
+)
+
+fun baseSemanticPalette(useDark: Boolean, highContrast: Boolean): SemanticColors = when {
+    useDark && highContrast -> HighContrastDarkSemanticColors
+    !useDark && highContrast -> HighContrastLightSemanticColors
+    useDark -> DarkSemanticColors
+    else -> LightSemanticColors
+}
+
+fun defaultColorForRole(role: ColorRole, useDark: Boolean, highContrast: Boolean): Color {
+    val sem = baseSemanticPalette(useDark, highContrast)
+    return when (role) {
+        ColorRole.MEANINGS -> sem.sections.meanings.accent
+        ColorRole.VERB_FORMS -> sem.sections.verbForms.accent
+        ColorRole.SYNONYMS -> sem.sections.synonyms.accent
+        ColorRole.ANTONYMS -> sem.sections.antonyms.accent
+        ColorRole.PHRASAL_VERBS -> sem.sections.phrasalVerbs.accent
+        ColorRole.IDIOMS -> sem.sections.idioms.accent
+        ColorRole.COLLOCATIONS -> sem.sections.collocations.accent
+        ColorRole.ENGLISH_TEXT -> when {
+            useDark && highContrast -> HcDarkTextPrimary
+            !useDark && highContrast -> HcLightTextPrimary
+            useDark -> DarkTextPrimary
+            else -> LightTextPrimary
+        }
+        ColorRole.SECONDARY_TEXT -> when {
+            useDark && highContrast -> HcDarkTextMuted
+            !useDark && highContrast -> HcLightTextMuted
+            useDark -> DarkTextMuted
+            else -> LightTextMuted
+        }
+        ColorRole.ARABIC_BLUE -> sem.arabicText
+        ColorRole.ERROR_RED -> sem.wrongRed
+        ColorRole.CORRECT_GREEN -> sem.correctGreen
+        ColorRole.CAUTION_YELLOW -> sem.cautionHighlight
+        ColorRole.BACKGROUND -> when {
+            useDark && highContrast -> HcDarkCanvas
+            !useDark && highContrast -> HcLightCanvas
+            useDark -> DarkCanvas
+            else -> LightCanvas
+        }
+        ColorRole.CARD_SURFACE -> sem.cardSurface
+    }
+}
+
+fun SemanticColors.withRoleOverrides(overrides: Map<ColorRole, Int>): SemanticColors {
+    if (overrides.isEmpty()) return this
+    fun resolved(role: ColorRole, fallback: Color): Color =
+        overrides[role]?.let { ContrastMath.colorFromArgbInt(it) } ?: fallback
+
+    val cardColor = resolved(ColorRole.CARD_SURFACE, cardSurface)
+    val meaningAccent = resolved(ColorRole.MEANINGS, sections.meanings.accent)
+    val verbAccent = resolved(ColorRole.VERB_FORMS, sections.verbForms.accent)
+    val synAccent = resolved(ColorRole.SYNONYMS, sections.synonyms.accent)
+    val antAccent = resolved(ColorRole.ANTONYMS, sections.antonyms.accent)
+    val phrasalAccent = resolved(ColorRole.PHRASAL_VERBS, sections.phrasalVerbs.accent)
+    val idiomAccent = resolved(ColorRole.IDIOMS, sections.idioms.accent)
+    val colAccent = resolved(ColorRole.COLLOCATIONS, sections.collocations.accent)
+    val arBlue = resolved(ColorRole.ARABIC_BLUE, arabicText)
+    val errRed = resolved(ColorRole.ERROR_RED, wrongRed)
+    val okGreen = resolved(ColorRole.CORRECT_GREEN, correctGreen)
+    val cautYellow = resolved(ColorRole.CAUTION_YELLOW, cautionHighlight)
+
+    return copy(
+        arabicText = arBlue,
+        definitionTranslation = arBlue,
+        wordSubline = arBlue,
+        exampleTranslation = arBlue,
+        cautionHighlight = cautYellow,
+        cautionTextOnHighlight = ContrastMath.readableForegroundOn(cautYellow),
+        correctGreen = okGreen,
+        wrongRed = errRed,
+        formulaPurple = synAccent,
+        tipTeal = meaningAccent,
+        cardSurface = cardColor,
+        sectionAccentList = listOf(
+            phrasalAccent,
+            verbAccent,
+            meaningAccent,
+            colAccent,
+            synAccent,
+            idiomAccent,
+            antAccent
+        ),
+        sections = sections.copy(
+            meanings = SectionAccentStyle(accent = meaningAccent, container = cardColor),
+            verbForms = SectionAccentStyle(accent = verbAccent, container = cardColor),
+            synonyms = SectionAccentStyle(accent = synAccent, container = cardColor),
+            antonyms = SectionAccentStyle(accent = antAccent, container = cardColor),
+            phrasalVerbs = SectionAccentStyle(accent = phrasalAccent, container = cardColor),
+            idioms = SectionAccentStyle(accent = idiomAccent, container = cardColor),
+            collocations = SectionAccentStyle(accent = colAccent, container = cardColor),
+            confusables = SectionAccentStyle(accent = meaningAccent, container = cardColor),
+            wordFamily = SectionAccentStyle(accent = verbAccent, container = cardColor),
+            examples = SectionAccentStyle(accent = phrasalAccent, container = cardColor)
+        )
+    )
 }
 
 val LocalSemanticColors = staticCompositionLocalOf { DarkSemanticColors }

@@ -107,6 +107,7 @@ data class PackIdiomEntity(
     val normalizedPhrase: String,
     val englishDefinition: String,
     val arabicMeaning: String = "",
+    val explanationArabic: String = "",
     val exampleSentence: String = "",
     val exampleArabic: String = "",
     val category: String = "IDIOM",

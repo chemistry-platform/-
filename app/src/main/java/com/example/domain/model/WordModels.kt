@@ -265,6 +265,7 @@ data class WordEntry(
     val compoundVerbs: List<String> = emptyList(),
     val colloquialArabic: List<ColloquialArabicVariant> = emptyList(),
     val informalSlang: List<InformalSlangItem> = emptyList(),
+    val usefulPhrases: List<PhraseDetailItem> = emptyList(),
     val hasWiktionaryAttribution: Boolean = false,
     val hasTatoebaAttribution: Boolean = false,
     val isFromOfflinePack: Boolean = false,

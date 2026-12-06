@@ -227,3 +227,176 @@ val AlMakhzanjiTypography = Typography(
         lineHeight = 16.sp
     )
 )
+
+enum class AppSectionTypographyKind {
+    MEANINGS,
+    VERB_FORMS,
+    SYNONYMS,
+    ANTONYMS,
+    PHRASAL_VERBS,
+    IDIOMS,
+    COLLOCATIONS,
+    USEFUL_PHRASES,
+    COLLOQUIAL,
+    SLANG,
+    WORD_FAMILY,
+    CONFUSABLES,
+    GRAMMAR_LESSONS,
+    GRAMMAR_QUESTIONS,
+    SEARCH_RESULTS
+}
+
+data class SectionTypographySpec(
+    val sectionTitleEn: TextStyle,
+    val termEn: TextStyle,
+    val explanationEn: TextStyle,
+    val exampleEn: TextStyle,
+    val chipEn: TextStyle,
+    val formulaOrIpa: TextStyle,
+    val arabicPrimary: TextStyle = ArabicBodyStyle,
+    val arabicSubline: TextStyle = ArabicSublineStyle
+)
+
+fun sectionTypographyFor(kind: AppSectionTypographyKind): SectionTypographySpec = when (kind) {
+    AppSectionTypographyKind.MEANINGS -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 26.sp),
+        termEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 27.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 25.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicBodyStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.VERB_FORMS -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
+        termEn = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp),
+        explanationEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 23.sp),
+        exampleEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 23.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicBodyStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.SYNONYMS -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 25.sp),
+        termEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 24.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 23.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicSublineStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.ANTONYMS -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 25.sp),
+        termEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 23.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicSublineStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.PHRASAL_VERBS -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 25.sp),
+        termEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 25.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicBodyStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.IDIOMS -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 26.sp),
+        termEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 26.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 25.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = arabicTextStyle(fontSize = 22.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.COLLOCATIONS -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
+        termEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 24.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 23.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 23.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicSublineStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.USEFUL_PHRASES -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
+        termEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp),
+        explanationEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicBodyStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.COLLOQUIAL -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
+        termEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 23.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = arabicTextStyle(fontSize = 22.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.SLANG -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 23.sp),
+        termEn = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 23.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicBodyStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.WORD_FAMILY,
+    AppSectionTypographyKind.CONFUSABLES -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 25.sp),
+        termEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 23.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 23.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicSublineStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.GRAMMAR_LESSONS -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp),
+        termEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 25.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 26.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicBodyStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.GRAMMAR_QUESTIONS -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 25.sp),
+        termEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 26.sp),
+        explanationEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicBodyStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+    AppSectionTypographyKind.SEARCH_RESULTS -> SectionTypographySpec(
+        sectionTitleEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
+        termEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
+        explanationEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+        exampleEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+        chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp),
+        formulaOrIpa = PhoneticMonoStyle,
+        arabicPrimary = ArabicSublineStyle,
+        arabicSubline = ArabicSublineStyle
+    )
+}

@@ -107,6 +107,10 @@ class AppContainer(context: Context) {
         ThemePreferences(appContext)
     }
 
+    val colorPreferences: com.example.ui.theme.ColorPreferences by lazy {
+        com.example.ui.theme.ColorPreferences(appContext)
+    }
+
     val userSettingsPreferences: UserSettingsPreferences by lazy {
         UserSettingsPreferences(appContext)
     }
