@@ -56,6 +56,9 @@ import com.example.core.LocalizedLabels
 import com.example.core.StaticLabels
 import com.example.domain.model.ArabicVocalizedGroup
 import com.example.domain.model.ColloquialArabicVariant
+import com.example.domain.model.CompoundPart
+import com.example.domain.model.CompoundSummaryItem
+import com.example.domain.model.CompoundWordInfo
 import com.example.domain.model.ConfusableCandidate
 import com.example.domain.model.ConfusableWordDetail
 import com.example.domain.model.InflectedFormHeader
@@ -252,11 +255,11 @@ internal fun HeadwordCard(
     val semantic = LocalSemanticColors.current
     val hasAwlTag = entry.tags.any { it.equals("AWL", ignoreCase = true) }
     val freqTag = when {
-        entry.frequencyRank in 1..500 -> "#Top 500"
-        entry.frequencyRank in 501..1000 -> "#Top 1000"
-        entry.frequencyRank in 1001..3000 -> "#Top 3000"
-        entry.frequencyRank in 3001..5000 -> "#Top 5000"
-        entry.frequencyRank in 5001..10000 -> "#Top 10000"
+        entry.frequencyRank in 1..500 -> ArabicTextUtils.formatTopRankBadge(500)
+        entry.frequencyRank in 501..1000 -> ArabicTextUtils.formatTopRankBadge(1000)
+        entry.frequencyRank in 1001..3000 -> ArabicTextUtils.formatTopRankBadge(3000)
+        entry.frequencyRank in 3001..5000 -> ArabicTextUtils.formatTopRankBadge(5000)
+        entry.frequencyRank in 5001..10000 -> ArabicTextUtils.formatTopRankBadge(10000)
         else -> null
     }
     val displayTags = remember(entry.tags, freqTag) {
@@ -351,7 +354,7 @@ internal fun HeadwordCard(
                 ) {
                     PronunciationPillButton(
                         regionLabel = "US",
-                        ipa = entry.usIpa,
+                        ipa = ArabicTextUtils.cleanIpaPhonemic(entry.usIpa),
                         hasAudio = true,
                         onClick = {
                             audioManager.playHumanPronunciation(
@@ -367,7 +370,7 @@ internal fun HeadwordCard(
                     )
                     PronunciationPillButton(
                         regionLabel = "UK",
-                        ipa = entry.ukIpa,
+                        ipa = ArabicTextUtils.cleanIpaPhonemic(entry.ukIpa),
                         hasAudio = true,
                         onClick = {
                             audioManager.playHumanPronunciation(
@@ -814,6 +817,14 @@ internal fun PosGroupCard(
                 thickness = semantic.borderWidth
             )
 
+            val showUsageNoteFlags = remember(visibleSenses) {
+                val seenNotes = HashSet<String>()
+                visibleSenses.map { sense ->
+                    val note = sense.usageNote?.trim().orEmpty()
+                    note.isNotEmpty() && seenNotes.add(note)
+                }
+            }
+
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -823,6 +834,7 @@ internal fun PosGroupCard(
                         word = word,
                         sense = sense,
                         index = idx,
+                        showUsageNote = showUsageNoteFlags.getOrElse(idx) { false },
                         showArabicTranslations = showArabicTranslations,
                         playingKey = playingKey,
                         chipMeanings = chipMeanings,
@@ -858,6 +870,7 @@ private fun SenseCardContent(
     word: String,
     sense: SenseItem,
     index: Int,
+    showUsageNote: Boolean = true,
     showArabicTranslations: Boolean,
     playingKey: String?,
     chipMeanings: Map<String, String>,
@@ -877,8 +890,17 @@ private fun SenseCardContent(
     val synTypo = sectionTypographyFor(AppSectionTypographyKind.SYNONYMS)
     val antStyle = semantic.sections.styleFor(SectionKind.ANTONYMS)
     val antTypo = sectionTypographyFor(AppSectionTypographyKind.ANTONYMS)
-    val defIsArabic = ArabicTextUtils.containsArabicLetters(sense.definition)
+    val cleanDef = remember(sense.definition) {
+        ArabicTextUtils.stripDefinitionMarkers(sense.definition).first.ifBlank { sense.definition }
+    }
+    val defIsArabic = ArabicTextUtils.containsArabicLetters(cleanDef)
     val translatedMeaning = sense.definitionArabic?.takeIf { it.isNotBlank() }
+    val explanationColor = if (semantic.arabicText != sectionStyle.accent) {
+        semantic.arabicText
+    } else {
+        colors.onSurfaceVariant
+    }
+    val defPrefix = "def_${sense.partOfSpeech}_${sense.index}"
 
     Column(
         modifier = Modifier.staggeredFadeSlideIn(index, animationsEnabled),
@@ -956,17 +978,43 @@ private fun SenseCardContent(
                         )
                     }
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            text = sense.definition,
-                            style = typo.explanationEn,
-                            color = colors.onSurface,
-                            modifier = Modifier.fillMaxWidth()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = cleanDef,
+                                style = typo.explanationEn,
+                                color = colors.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SentenceDualSpeakerButtons(
+                                playingKey = playingKey,
+                                keyPrefix = defPrefix,
+                                onPlayUs = { onSpeakSentence(cleanDef, null, "${defPrefix}_us", Accent.US) },
+                                onPlayUk = { onSpeakSentence(cleanDef, null, "${defPrefix}_uk", Accent.UK) },
+                                onStop = onStopAudio,
+                                onDoubleClick = onDoubleCollapse
+                            )
+                        }
+                    }
+                    val expAr = sense.explanationArabic?.takeIf { it.isNotBlank() && it != translatedMeaning }
+                    if (showArabicTranslations && expAr != null) {
+                        ArabicTranslatedText(
+                            text = expAr,
+                            isMachineTranslated = true,
+                            style = ArabicBodyStyle,
+                            color = explanationColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sense_arabic_exp_${sense.partOfSpeech}_${sense.index}")
                         )
                     }
                 } else {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         Text(
-                            text = ArabicTextUtils.isolateBidiTokens(sense.definition),
+                            text = ArabicTextUtils.isolateBidiTokens(cleanDef),
                             style = typo.arabicPrimary.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.onSurface,
                             modifier = Modifier.fillMaxWidth()
@@ -974,18 +1022,44 @@ private fun SenseCardContent(
                     }
                     if (translatedMeaning != null) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Text(
-                                text = translatedMeaning,
-                                style = typo.termEn,
-                                color = sectionStyle.accent,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("sense_english_def_${sense.partOfSpeech}_${sense.index}")
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = translatedMeaning,
+                                    style = typo.termEn,
+                                    color = sectionStyle.accent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("sense_english_def_${sense.partOfSpeech}_${sense.index}")
+                                )
+                                SentenceDualSpeakerButtons(
+                                    playingKey = playingKey,
+                                    keyPrefix = defPrefix,
+                                    onPlayUs = { onSpeakSentence(translatedMeaning, null, "${defPrefix}_us", Accent.US) },
+                                    onPlayUk = { onSpeakSentence(translatedMeaning, null, "${defPrefix}_uk", Accent.UK) },
+                                    onStop = onStopAudio,
+                                    onDoubleClick = onDoubleCollapse
+                                )
+                            }
                         }
                     }
+                    val expAr = sense.explanationArabic?.takeIf { it.isNotBlank() && it != cleanDef }
+                    if (showArabicTranslations && expAr != null) {
+                        ArabicTranslatedText(
+                            text = expAr,
+                            isMachineTranslated = true,
+                            style = ArabicBodyStyle,
+                            color = explanationColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sense_arabic_exp_${sense.partOfSpeech}_${sense.index}")
+                        )
+                    }
                 }
-                if (!sense.usageNote.isNullOrBlank()) {
+                if (showUsageNote && !sense.usageNote.isNullOrBlank()) {
                     Text(
                         text = LocalizedLabels.usageNote(sense.usageNote, AppLanguage.ENGLISH),
                         style = MaterialTheme.typography.bodySmall,
@@ -1078,7 +1152,7 @@ private fun SenseCardContent(
                                 text = exTranslation,
                                 isMachineTranslated = sense.exampleIsMachine[example] ?: true,
                                 style = ArabicBodyStyle,
-                                color = sectionStyle.accent,
+                                color = explanationColor,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("arabic_$exPrefix")
@@ -2096,7 +2170,7 @@ internal fun VerbFormsSection(
                                     isPlaying = playingKey == formKey,
                                     onClick = {
                                         if (playingKey == formKey) onStopAudio()
-                                        else onSpeak(form.exampleSentence, form.audioUrl, formKey, Accent.US)
+                                        else onSpeak(form.wordForm, form.audioUrl, formKey, Accent.US)
                                     },
                                     modifier = Modifier.testTag("speak_vf_${form.wordForm}")
                                 )
@@ -2110,24 +2184,40 @@ internal fun VerbFormsSection(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Text(
-                                text = "${form.tenseName}: ${form.exampleSentence}",
-                                style = typo.exampleEn,
-                                color = colors.onSurface,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        if (showArabicTranslations && form.sentenceTranslation.isNotBlank()) {
-                            ArabicTranslatedText(
-                                text = form.sentenceTranslation,
-                                isMachineTranslated = false,
-                                style = ArabicBodyStyle,
-                                color = sectionStyle.accent,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("trans_vf_${form.wordForm}")
-                            )
+                        if (form.exampleSentence.isNotBlank()) {
+                            val exPrefix = "${formKey}_ex"
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = form.exampleSentence,
+                                        style = typo.exampleEn,
+                                        color = colors.onSurface,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    SentenceDualSpeakerButtons(
+                                        playingKey = playingKey,
+                                        keyPrefix = exPrefix,
+                                        onPlayUs = { onSpeak(form.exampleSentence, form.audioUrl, "${exPrefix}_us", Accent.US) },
+                                        onPlayUk = { onSpeak(form.exampleSentence, form.audioUrl, "${exPrefix}_uk", Accent.UK) },
+                                        onStop = onStopAudio
+                                    )
+                                }
+                            }
+                            if (showArabicTranslations && form.sentenceTranslation.isNotBlank()) {
+                                ArabicTranslatedText(
+                                    text = form.sentenceTranslation,
+                                    isMachineTranslated = false,
+                                    style = ArabicBodyStyle,
+                                    color = semantic.arabicText,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("trans_vf_${form.wordForm}")
+                                )
+                            }
                         }
                     }
                 }
@@ -2646,4 +2736,413 @@ internal fun InformalSlangSectionCard(
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CompoundWordHeaderCard(
+    info: CompoundWordInfo,
+    audioManager: AudioPlayerManager,
+    showArabicTranslations: Boolean,
+    playingKey: String?,
+    onOpenWord: (String) -> Unit,
+    onStopAudio: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val sectionStyle = semantic.sections.styleFor(SectionKind.IDIOMS)
+    val typo = sectionTypographyFor(AppSectionTypographyKind.IDIOMS)
+    val explanationColor = if (semantic.arabicText != sectionStyle.accent) {
+        semantic.arabicText
+    } else {
+        colors.onSurfaceVariant
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("compound_word_header_card"),
+        color = colors.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            semantic.borderWidth,
+            if (semantic.isHighContrast) semantic.divider else sectionStyle.accent
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    color = sectionStyle.accent,
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = listOfNotNull(
+                            info.category.takeIf { it.isNotBlank() },
+                            info.categoryAr.takeIf { it.isNotBlank() }
+                        ).joinToString(" • "),
+                        style = typo.chipEn,
+                        color = semantic.onSectionAccent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                if (info.formula.isNotBlank()) {
+                    val formulaText = listOfNotNull(
+                        info.formula,
+                        info.formulaAr.takeIf { it.isNotBlank() }
+                    ).joinToString(" • ")
+                    UsageLabelChip(
+                        text = formulaText,
+                        accentColor = sectionStyle.accent,
+                        textStyle = typo.formulaOrIpa
+                    )
+                }
+            }
+
+            if (info.variants.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Variants • ${StaticLabels.arabicFor("variants")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        info.variants.forEach { variant ->
+                            UsageLabelChip(
+                                text = variant,
+                                accentColor = sectionStyle.accent,
+                                textStyle = typo.chipEn
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (info.parts.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Parts • ${StaticLabels.arabicFor("parts")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("compound_parts_row"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        info.parts.forEach { part ->
+                            Surface(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onOpenWord(part.text) }
+                                    .testTag("compound_part_${part.text.lowercase(Locale.US)}"),
+                                color = colors.surfaceVariant,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, sectionStyle.accent)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = part.text,
+                                            style = typo.termEn,
+                                            color = sectionStyle.accent
+                                        )
+                                        if (part.role.isNotBlank()) {
+                                            Text(
+                                                text = part.role,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    if (showArabicTranslations && part.arabicMeaning.isNotBlank()) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = ArabicTextUtils.isolateBidiTokens(part.arabicMeaning),
+                                                style = ArabicSublineStyle,
+                                                color = explanationColor
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showArabicTranslations && info.arabicMeaning.isNotBlank()) {
+                ArabicTranslatedText(
+                    text = info.arabicMeaning,
+                    isMachineTranslated = false,
+                    style = typo.arabicPrimary.copy(fontWeight = FontWeight.SemiBold),
+                    color = sectionStyle.accent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (info.englishDefinition.isNotBlank()) {
+                val defPrefix = "comp_def_${info.word.hashCode()}"
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = info.englishDefinition,
+                            style = typo.explanationEn,
+                            color = colors.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SentenceDualSpeakerButtons(
+                            playingKey = playingKey,
+                            keyPrefix = defPrefix,
+                            onPlayUs = {
+                                audioManager.playSentenceAudio(
+                                    sentence = info.englishDefinition,
+                                    audioUrl = null,
+                                    key = "${defPrefix}_us",
+                                    accentOverride = Accent.US
+                                )
+                            },
+                            onPlayUk = {
+                                audioManager.playSentenceAudio(
+                                    sentence = info.englishDefinition,
+                                    audioUrl = null,
+                                    key = "${defPrefix}_uk",
+                                    accentOverride = Accent.UK
+                                )
+                            },
+                            onStop = onStopAudio
+                        )
+                    }
+                }
+            }
+
+            if (showArabicTranslations && info.explanationArabic.isNotBlank() && info.explanationArabic != info.arabicMeaning) {
+                ArabicTranslatedText(
+                    text = info.explanationArabic,
+                    isMachineTranslated = false,
+                    style = ArabicBodyStyle,
+                    color = explanationColor,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (info.example.isNotBlank()) {
+                val exPrefix = "comp_ex_${info.word.hashCode()}"
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.surfaceVariant,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, semantic.divider)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HighlightedEnglishText(
+                                    sentence = info.example,
+                                    targetWord = info.word,
+                                    highlightColor = sectionStyle.accent,
+                                    textStyle = typo.exampleEn,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                SentenceDualSpeakerButtons(
+                                    playingKey = playingKey,
+                                    keyPrefix = exPrefix,
+                                    onPlayUs = {
+                                        audioManager.playSentenceAudio(
+                                            sentence = info.example,
+                                            audioUrl = null,
+                                            key = "${exPrefix}_us",
+                                            accentOverride = Accent.US
+                                        )
+                                    },
+                                    onPlayUk = {
+                                        audioManager.playSentenceAudio(
+                                            sentence = info.example,
+                                            audioUrl = null,
+                                            key = "${exPrefix}_uk",
+                                            accentOverride = Accent.UK
+                                        )
+                                    },
+                                    onStop = onStopAudio
+                                )
+                            }
+                        }
+                        if (showArabicTranslations && info.exampleArabic.isNotBlank()) {
+                            ArabicTranslatedText(
+                                text = info.exampleArabic,
+                                isMachineTranslated = false,
+                                style = ArabicBodyStyle,
+                                color = explanationColor,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CompoundCategorySection(
+    title: String,
+    items: List<CompoundSummaryItem>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    showAll: Boolean,
+    onToggleShowAll: () -> Unit,
+    onDoubleCollapse: (() -> Unit)?,
+    showArabicTranslations: Boolean,
+    audioManager: AudioPlayerManager,
+    onOpenCompound: (String) -> Unit,
+    sectionKind: SectionKind,
+    testTagPrefix: String
+) {
+    if (items.isEmpty()) return
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val animationsEnabled = rememberAnimationsEnabled()
+    val sectionStyle = semantic.sections.styleFor(sectionKind)
+    val typo = sectionTypographyFor(defaultTypographyKindFor(sectionKind))
+    val visibleItems = if (showAll) items else items.take(WORD_DETAIL_INITIAL_VISIBLE)
+    val explanationColor = if (semantic.arabicText != sectionStyle.accent) {
+        semantic.arabicText
+    } else {
+        colors.onSurfaceVariant
+    }
+
+    CollapsibleSectionCard(
+        title = title,
+        count = items.size,
+        expanded = expanded,
+        onToggle = onToggle,
+        onDoubleCollapse = onDoubleCollapse,
+        sectionKind = sectionKind
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("${testTagPrefix}_section"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            visibleItems.forEachIndexed { idx, item ->
+                val interaction = remember("${testTagPrefix}_${item.word}") { MutableInteractionSource() }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .staggeredFadeSlideIn(idx, animationsEnabled)
+                        .pressableScale(interaction, animationsEnabled)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickableOrDoubleTap(
+                            onClick = { onOpenCompound(item.word) },
+                            onDoubleClick = onDoubleCollapse
+                        )
+                        .testTag("${testTagPrefix}_item_${item.word.lowercase(Locale.US)}"),
+                    color = colors.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, sectionStyle.accent)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = item.word,
+                                    style = typo.termEn,
+                                    color = sectionStyle.accent,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                CompactWordAudioButtons(
+                                    hasUsAudio = true,
+                                    hasUkAudio = true,
+                                    onPlayUs = {
+                                        audioManager.playSentenceAudio(
+                                            sentence = item.word,
+                                            audioUrl = null,
+                                            key = "${testTagPrefix}_us_${item.word}",
+                                            accentOverride = Accent.US
+                                        )
+                                    },
+                                    onPlayUk = {
+                                        audioManager.playSentenceAudio(
+                                            sentence = item.word,
+                                            audioUrl = null,
+                                            key = "${testTagPrefix}_uk_${item.word}",
+                                            accentOverride = Accent.UK
+                                        )
+                                    },
+                                    onDoubleClick = onDoubleCollapse
+                                )
+                            }
+                        }
+                        if (showArabicTranslations && item.arabicMeaning.isNotBlank()) {
+                            ArabicTranslatedText(
+                                text = item.arabicMeaning,
+                                isMachineTranslated = false,
+                                style = typo.arabicPrimary,
+                                color = explanationColor,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (item.englishDefinition.isNotBlank()) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = item.englishDefinition,
+                                    style = typo.explanationEn,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (items.size > WORD_DETAIL_INITIAL_VISIBLE) {
+                FullWidthSeeMoreFooter(
+                    isExpanded = showAll,
+                    remainingCount = items.size - WORD_DETAIL_INITIAL_VISIBLE,
+                    onClick = onToggleShowAll,
+                    onDoubleTapCollapse = onDoubleCollapse,
+                    testTag = "${testTagPrefix}_see_more"
+                )
+            }
+        }
+    }
+}
+
 

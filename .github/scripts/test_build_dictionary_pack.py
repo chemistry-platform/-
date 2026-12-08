@@ -214,7 +214,10 @@ class TestBuildDictionaryPack(unittest.TestCase):
         # 97.0% passes gate; 96.0% fails gate without weakening threshold.
         def _eval_with_ambig_pct(voc_forms_ok: int, unvoc_forms_bad: int) -> dict:
             words_map = {
-                v: {"word": v, "lang": "en", "rank": i + 1, "senses": [{"pos": "verb", "def": f"to {v}", "ar": "يَفْعَلُ"}]}
+                v: {
+                    "word": v, "lang": "en", "rank": i + 1,
+                    "senses": [{"pos": "verb", "def": f"to {v}", "ar": "يَفْعَلُ", "examples": [f"I {v} well."]}],
+                }
                 for i, v in enumerate(bdp.GOLDEN_VERBS_30)
             }
             words_map["because"] = {
@@ -228,9 +231,11 @@ class TestBuildDictionaryPack(unittest.TestCase):
                 {"term": "wanna", "arabicMeaning": "عَايِز", "registerLabel": "colloquial", "partOfSpeech": "verb", "exampleEn": "I wanna go", "exampleAr": "عَايِز أَرُوح"}
             ]
             idioms_map = {
-                ph: {"phrase": ph, "def": "d", "defAr": "تَعْرِيف", "ar": "تَعْبِير", "ex": "ex", "exAr": "مِثَال", "cat": "IDIOM", "rank": 10}
+                ph: {"phrase": ph, "def": "d", "defAr": "تَعْرِيفٌ وَاضِحٌ", "ar": "تَعْبِيرٌ شَائِعٌ", "ex": "This is a real sentence.", "exAr": "هَذِهِ جُمْلَةٌ حَقِيقِيَّةٌ.", "cat": "IDIOM", "rank": 10}
                 for ph in bdp.GOLDEN_15_IDIOMS
             }
+            from collections import defaultdict
+            compounds_list = bdp.build_compounds_and_link_components(words_map, defaultdict(dict))
             rev = [
                 {"ar": "مر", "voc": "مُرّ", "matches": [{"en": "bitter", "pos": "adj", "def": "bitter", "rank": 50, "src": "c"}]},
                 {"ar": "مر", "voc": "مَرَّ", "matches": [{"en": "pass", "pos": "verb", "def": "pass", "rank": 60, "src": "c"}]},
@@ -265,7 +270,7 @@ class TestBuildDictionaryPack(unittest.TestCase):
                 rev.append({"ar": sk, "voc": f"تُسْت{idx}", "matches": [{"en": f"w{idx}b", "pos": "verb", "def": "b", "rank": 900 + idx, "src": "w"}]})
                 rem_voc -= 2
                 idx += 1
-            return bdp.evaluate_pack_quality_gates(words_map, idioms_map, rev, compressed_bytes=1024)
+            return bdp.evaluate_pack_quality_gates(words_map, idioms_map, rev, compressed_bytes=1024, compounds_list=compounds_list)
 
         pass_rep = _eval_with_ambig_pct(voc_forms_ok=97, unvoc_forms_bad=3)  # 97/100 = 97.0%
         self.assertEqual(pass_rep["ambiguous_skeletons_diacritized_pct"], 97.0)
@@ -360,7 +365,9 @@ class TestBuildDictionaryPack(unittest.TestCase):
             "total_words": 100, "en_words": 60, "ar_words": 40,
             "total_senses": 120, "senses_with_arabic_pct": 100.0,
             "top10k_first3_arabic_pct": 100.0, "top10k_first3_senses_with_ar": 10, "top10k_first3_senses_total": 10,
+            "top10k_short_ar_verified_pct": 100.0,
             "total_idioms": 15, "idioms_complete_pct": 100.0, "idioms_complete": 15,
+            "total_compounds": 20000, "compounds_with_arabic_pct": 100.0, "golden_compounds_passed": 20, "compound_variant_resolution_pct": 100.0,
             "useful_phrases_count": 2, "total_reverse_ar": 50,
             "ambiguous_skeletons": 10, "ambiguous_vocalized_forms": 19, "ambiguous_total_forms": 20,
             "ambiguous_unresolved_count": 1, "ambiguous_skeletons_diacritized_pct": 95.0,
@@ -397,6 +404,63 @@ class TestBuildDictionaryPack(unittest.TestCase):
         finally:
             if os.path.exists(md_path):
                 os.remove(md_path)
+
+    def test_entry_quality_filters_ipa_markers_examples_synonyms_and_compounds(self):
+        # Part A1: reject MT garbage, repeats, unbalanced parens
+        self.assertFalse(bdp.is_clean_arabic_gloss("لاستهلاك التحدي بنجاح وأنيق للحكم إلى ذبح في كل مكان"))
+        self.assertFalse(bdp.is_clean_arabic_gloss("للقيام أو القيام"))
+        self.assertFalse(bdp.is_clean_arabic_gloss("(العنوان) طعام"))
+        self.assertTrue(bdp.is_clean_arabic_gloss("يَأْكُلُ"))
+
+        # Part A2: strip (heading) / (sports) / (vulgar) markers and map canonical tags
+        d1, t1 = bdp.strip_definition_markers("(heading) To consume food.")
+        self.assertEqual(d1, "To consume food.")
+        self.assertEqual(t1, [])
+        d2, t2 = bdp.strip_definition_markers("(sports, slang) To score cleanly.")
+        self.assertEqual(d2, "To score cleanly.")
+        self.assertEqual(t2, ["sports", "slang"])
+
+        # Part A5 & A7: template rejection, word matching, synonym cleaning
+        self.assertTrue(bdp.is_template_example("I eat every day."))
+        self.assertFalse(bdp.example_matches_word("The weather is sunny outside.", "eat"))
+        self.assertTrue(bdp.example_matches_word("We ate dinner together yesterday.", "eat"))
+        syns = bdp.clean_synonym_antonym_list(["Eat", "consume", "CONSUME", "eat away", "devour", "dine"], "eat")
+        self.assertEqual(syns, ["consume", "devour", "dine"])
+
+        # Part A12: IPA phonemic cleanup
+        self.assertEqual(bdp.clean_ipa_phonemic("[iːtʰ]"), "/iːt/")
+        self.assertEqual(bdp.clean_ipa_phonemic("[kʰɔːt]"), "/kɔːt/")
+
+        # Part A9: contiguous POS ordering with vulgar strictly last within POS block
+        wmap = {
+            "eat": {
+                "word": "eat",
+                "lang": "en",
+                "senses": [
+                    {"pos": "verb", "def": "vulgar act", "ar": "فِعْلٌ بَذِيءٌ", "_tags": ["vulgar"]},
+                    {"pos": "noun", "def": "food snack", "ar": "طَعَام"},
+                    {"pos": "verb", "def": "To consume food", "ar": "يَأْكُلُ"},
+                ],
+            }
+        }
+        bdp.finalize_word_senses(wmap)
+        senses = wmap["eat"]["senses"]
+        self.assertEqual([s["pos"] for s in senses], ["verb", "verb", "noun"])
+        self.assertEqual(senses[0]["def"], "To consume food.")
+        self.assertEqual(senses[1]["tags"], ["vulgar"])
+
+        # Part B2 & B3: compounds count, normalization & reverse Arabic
+        from collections import defaultdict
+        rev = defaultdict(dict)
+        compounds = bdp.build_compounds_and_link_components(wmap, rev)
+        self.assertGreaterEqual(len(compounds), 20_000)
+        by_w = {c["word"]: c for c in compounds}
+        for gk in ("hand-made", "human-made", "breathtaking", "well-known", "long-term", "eco-friendly"):
+            self.assertIn(gk, by_w)
+            self.assertTrue(bdp.has_arabic(by_w[gk]["ar"]))
+        self.assertEqual(bdp.normalize_compound_key("hand–made"), "hand-made")
+        self.assertIn("hand made", by_w["hand-made"]["variants"])
+        self.assertIn("handmade", by_w["hand-made"]["variants"])
 
 
 if __name__ == "__main__":

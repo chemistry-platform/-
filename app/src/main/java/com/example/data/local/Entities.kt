@@ -116,6 +116,38 @@ data class PackIdiomEntity(
 )
 
 /**
+ * Compound adjectives, nouns, and verbs imported from pack v3 ("compounds": [...]).
+ */
+@Entity(
+    tableName = "compound_words",
+    indices = [
+        Index(value = ["collapsedKey"]),
+        Index(value = ["normalizedArabic"]),
+        Index(value = ["category"]),
+        Index(value = ["frequencyRank"])
+    ]
+)
+data class CompoundWordEntity(
+    @PrimaryKey val normalizedKey: String,
+    val displayWord: String,
+    val collapsedKey: String,
+    val variantsCsv: String = "",
+    val category: String = "compound adjective",
+    val categoryAr: String = "صفة مركبة",
+    val formula: String = "",
+    val formulaAr: String = "",
+    val partsJson: String = "[]",
+    val arabicMeaning: String = "",
+    val normalizedArabic: String = "",
+    val englishDefinition: String = "",
+    val explanationArabic: String = "",
+    val example: String = "",
+    val exampleArabic: String = "",
+    val frequencyRank: Int = Int.MAX_VALUE,
+    val tokensSearch: String = ""
+)
+
+/**
  * Room-backed cache for ML Kit translations of dictionary senses & example sentences (Section 19.10).
  */
 @Entity(tableName = "translation_cache")

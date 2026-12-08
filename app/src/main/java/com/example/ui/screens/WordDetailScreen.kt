@@ -88,8 +88,11 @@ import com.example.core.Accent
 import com.example.core.AppLanguage
 import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
+import com.example.core.CompoundWordEngine
+import com.example.core.LinguisticRanker
 import com.example.core.OfflinePackState
 import com.example.data.repository.WordLoadState
+import com.example.domain.model.CompoundSummaryItem
 import com.example.domain.model.SenseItem
 import com.example.ui.components.AppIcons
 import com.example.ui.components.ArabicTranslatedText
@@ -98,6 +101,8 @@ import com.example.ui.components.CollapsingHeaderContainer
 import com.example.ui.components.CollapsibleChipsSection
 import com.example.ui.components.CollapsibleSectionCard
 import com.example.ui.components.ColloquialArabicSectionCard
+import com.example.ui.components.CompoundCategorySection
+import com.example.ui.components.CompoundWordHeaderCard
 import com.example.ui.components.ConfusableCategorySection
 import com.example.ui.components.DirectionToggleChip
 import com.example.ui.components.FullWidthSeeMoreFooter
@@ -172,6 +177,7 @@ fun WordDetailScreen(
     val phrasalDetails by viewModel.phrasalDetails.collectAsStateWithLifecycle()
     val phraseSheet by viewModel.phraseSheet.collectAsStateWithLifecycle()
     val showArabicTranslations by viewModel.showArabicTranslations.collectAsStateWithLifecycle()
+    val showVulgarMeanings by viewModel.showVulgarMeanings.collectAsStateWithLifecycle()
     val audioSpeed by viewModel.audioSpeed.collectAsStateWithLifecycle()
     val isDownloadingPack by viewModel.isDownloadingPack.collectAsStateWithLifecycle()
     val showCellularConfirm by viewModel.showCellularConfirm.collectAsStateWithLifecycle()
@@ -205,8 +211,15 @@ fun WordDetailScreen(
 
     LaunchedEffect(Unit) {
         audioManager.prepareTtsCheckIfNeeded()
-        viewModel.openWordEvent.collect { target ->
-            onOpenWord(target, null, null)
+        launch {
+            viewModel.openWordEvent.collect { target ->
+                onOpenWord(target, null, null)
+            }
+        }
+        launch {
+            viewModel.openSentenceEvent.collect { targetSentence ->
+                onOpenSentence(targetSentence)
+            }
         }
     }
 
@@ -288,17 +301,15 @@ fun WordDetailScreen(
                                     val trimmed = inlineQuery.trim()
                                     if (trimmed.isNotEmpty()) {
                                         keyboardController?.hide()
-                                        if (ArabicTextUtils.isMultiWordQuery(trimmed)) {
-                                            onOpenSentence(trimmed)
-                                        } else {
-                                            viewModel.openWordReady(trimmed)
-                                        }
+                                        viewModel.submitInlineDirectSearch(trimmed)
                                     } else {
                                         runCatching { focusRequester.requestFocus() }
                                         keyboardController?.show()
                                     }
                                 },
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("word_detail_search_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
@@ -349,11 +360,7 @@ fun WordDetailScreen(
                                 val trimmed = inlineQuery.trim()
                                 if (trimmed.isNotEmpty()) {
                                     keyboardController?.hide()
-                                    if (ArabicTextUtils.isMultiWordQuery(trimmed)) {
-                                        onOpenSentence(trimmed)
-                                    } else {
-                                        viewModel.openWordReady(trimmed)
-                                    }
+                                    viewModel.submitInlineDirectSearch(trimmed)
                                 }
                             }
                         )
@@ -411,7 +418,10 @@ fun WordDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (inlineQuery.isNotBlank()) {
-                        if (ArabicTextUtils.isMultiWordQuery(inlineQuery.trim())) {
+                        val trimmedInline = inlineQuery.trim()
+                        if (ArabicTextUtils.isMultiWordQuery(trimmedInline) &&
+                            !CompoundWordEngine.isKnownCompoundQuery(trimmedInline)
+                        ) {
                             item(key = "word_direct_sentence_row") {
                                 Surface(
                                     modifier = Modifier
@@ -567,6 +577,9 @@ fun WordDetailScreen(
                         var lookAlikeExpanded by remember(entry.word) { mutableStateOf(false) }
                         var soundAlikeExpanded by remember(entry.word) { mutableStateOf(false) }
                         var compoundsExpanded by remember(entry.word) { mutableStateOf(false) }
+                        var compoundAdjExpanded by remember(entry.word) { mutableStateOf(true) }
+                        var compoundNounExpanded by remember(entry.word) { mutableStateOf(true) }
+                        var compoundVerbExpanded by remember(entry.word) { mutableStateOf(true) }
                         var phrasesExpanded by remember(entry.word, highlightedChip) {
                             mutableStateOf(!highlightedChip.isNullOrBlank())
                         }
@@ -588,6 +601,9 @@ fun WordDetailScreen(
                         var lookAlikeShowAll by remember(entry.word) { mutableStateOf(false) }
                         var soundAlikeShowAll by remember(entry.word) { mutableStateOf(false) }
                         var compoundsShowAll by remember(entry.word) { mutableStateOf(false) }
+                        var compoundAdjShowAll by remember(entry.word) { mutableStateOf(false) }
+                        var compoundNounShowAll by remember(entry.word) { mutableStateOf(false) }
+                        var compoundVerbShowAll by remember(entry.word) { mutableStateOf(false) }
                         var phrasesShowAll by remember(entry.word) { mutableStateOf(false) }
                         var familyShowAll by remember(entry.word) { mutableStateOf(false) }
                         var generalSpecShowAll by remember(entry.word) { mutableStateOf(false) }
@@ -626,20 +642,56 @@ fun WordDetailScreen(
                             entry.compoundExpressions.filter { it.trim().lowercase(Locale.US) !in detailedKeys }
                         }
 
-                        val hasAnyUsageLabels by remember(entry) {
+                        val compoundAdjItems = remember(entry.baseCompoundAdjectives, entry.compoundAdjectives) {
+                            entry.baseCompoundAdjectives.ifEmpty {
+                                entry.compoundAdjectives.map { CompoundSummaryItem(word = it, category = "compound adjective") }
+                            }
+                        }
+                        val compoundNounItems = remember(entry.baseCompoundNouns, entry.compoundNouns) {
+                            entry.baseCompoundNouns.ifEmpty {
+                                entry.compoundNouns.map { CompoundSummaryItem(word = it, category = "compound noun") }
+                            }
+                        }
+                        val compoundVerbItems = remember(entry.baseCompoundVerbs, entry.compoundVerbs) {
+                            entry.baseCompoundVerbs.ifEmpty {
+                                entry.compoundVerbs.map { CompoundSummaryItem(word = it, category = "compound verb") }
+                            }
+                        }
+
+                        val hiddenVulgarCount by remember(entry, showVulgarMeanings) {
                             derivedStateOf {
-                                entry.posGroups.any { g ->
+                                if (showVulgarMeanings) 0
+                                else entry.posGroups.sumOf { g -> g.senses.count { LinguisticRanker.isVulgarOrOffensive(it) } }
+                            }
+                        }
+
+                        val visibleBasePosGroups by remember(entry, showVulgarMeanings) {
+                            derivedStateOf {
+                                if (showVulgarMeanings) {
+                                    entry.posGroups
+                                } else {
+                                    entry.posGroups.mapNotNull { group ->
+                                        val kept = group.senses.filterNot { LinguisticRanker.isVulgarOrOffensive(it) }
+                                        if (kept.isEmpty()) null else group.copy(senses = kept)
+                                    }
+                                }
+                            }
+                        }
+
+                        val hasAnyUsageLabels by remember(visibleBasePosGroups) {
+                            derivedStateOf {
+                                visibleBasePosGroups.any { g ->
                                     g.senses.any { it.usageLabels.isNotEmpty() || it.spellingVariantLabel != null }
                                 }
                             }
                         }
 
-                        val filteredPosGroups by remember(entry, usageFilter) {
+                        val filteredPosGroups by remember(visibleBasePosGroups, usageFilter) {
                             derivedStateOf {
                                 if (usageFilter == UsageFilterOption.ALL) {
-                                    entry.posGroups
+                                    visibleBasePosGroups
                                 } else {
-                                    entry.posGroups.mapNotNull { group ->
+                                    visibleBasePosGroups.mapNotNull { group ->
                                         val kept = group.senses.filter { matchesUsageFilter(it, usageFilter) }
                                         if (kept.isEmpty()) null else group.copy(senses = kept)
                                     }
@@ -676,8 +728,10 @@ fun WordDetailScreen(
                         if (showMissingTtsBanner) curIdx++
                         if (entry.inflectedFormHeader != null) curIdx++
                         curIdx++ // headword
+                        if (entry.compoundInfo != null) curIdx++
                         val reverseGroupsIdx = if (showReverseGroups) curIdx++ else -1
                         if (hasAnyUsageLabels) curIdx++
+                        if (hiddenVulgarCount > 0) curIdx++
                         if (showEmptyFilterNotice) curIdx++
                         val showVerbForms = entry.verbForms.isNotEmpty()
                         val verbFormsIdx = if (showVerbForms) curIdx++ else -1
@@ -695,6 +749,9 @@ fun WordDetailScreen(
                         val lookAlikeIdx = if (lookAlikeCandidates.isNotEmpty()) curIdx++ else -1
                         val soundAlikeIdx = if (soundAlikeCandidates.isNotEmpty()) curIdx++ else -1
                         val compoundsIdx = if (compoundDetailItems.isNotEmpty() || remainingCompoundChips.isNotEmpty()) curIdx++ else -1
+                        val compoundAdjIdx = if (compoundAdjItems.isNotEmpty()) curIdx++ else -1
+                        val compoundNounIdx = if (compoundNounItems.isNotEmpty()) curIdx++ else -1
+                        val compoundVerbIdx = if (compoundVerbItems.isNotEmpty()) curIdx++ else -1
                         val phrasesIdx = if (entry.prepositionsAndPhrases.isNotEmpty()) curIdx++ else -1
                         val familyIdx = if (entry.wordFamily.isNotEmpty()) curIdx++ else -1
                         val genSpecIdx = if (entry.generalTerms.isNotEmpty() || entry.specificTerms.isNotEmpty()) curIdx++ else -1
@@ -769,6 +826,19 @@ fun WordDetailScreen(
                                 )
                             }
 
+                            entry.compoundInfo?.let { compInfo ->
+                                item(key = "compound_header_${entry.word}", contentType = "compound_header") {
+                                    CompoundWordHeaderCard(
+                                        info = compInfo,
+                                        audioManager = audioManager,
+                                        showArabicTranslations = showArabicTranslations,
+                                        playingKey = playingKey,
+                                        onOpenWord = { w -> viewModel.openWordReady(w) },
+                                        onStopAudio = { audioManager.stopPlayback() }
+                                    )
+                                }
+                            }
+
                             if (showReverseGroups) {
                                 item(key = "reverse_arabic_groups_${entry.word}", contentType = "reverse_arabic_groups") {
                                     ReverseArabicGroupsCard(
@@ -811,6 +881,40 @@ fun WordDetailScreen(
                                                 ),
                                                 modifier = Modifier.testTag("usage_filter_${option.name}")
                                             )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (hiddenVulgarCount > 0) {
+                                item(key = "vulgar_hidden_notice", contentType = "notice") {
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("vulgar_hidden_notice"),
+                                        color = colors.surfaceVariant,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, semantic.divider)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                Text(
+                                                    text = "Vulgar or offensive meanings ($hiddenVulgarCount) are hidden. Enable them in More → Audio & Translation.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colors.onSurfaceVariant
+                                                )
+                                            }
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                Text(
+                                                    text = "تم إخفاء المعاني البذيئة أو المسيئة ($hiddenVulgarCount). يمكنك إظهارها من المزيد ← الصوت والترجمة.",
+                                                    style = ArabicSublineStyle,
+                                                    color = colors.onSurfaceVariant,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1392,6 +1496,97 @@ fun WordDetailScreen(
                                             }
                                         }
                                     }
+                                }
+                            }
+
+                            // 9b. Base-word Compound Adjectives / Nouns / Verbs (Rule B3)
+                            if (compoundAdjIdx >= 0) {
+                                item(key = "sec_compound_adjectives", contentType = "compound_category_section") {
+                                    val onCollapse = if (compoundAdjShowAll && compoundAdjItems.size > WORD_DETAIL_INITIAL_VISIBLE) {
+                                        {
+                                            compoundAdjShowAll = false
+                                            coroutineScope.launch { resultListState.animateScrollToItem(compoundAdjIdx) }
+                                            Unit
+                                        }
+                                    } else null
+                                    CompoundCategorySection(
+                                        title = "Compound Adjectives",
+                                        items = compoundAdjItems,
+                                        expanded = compoundAdjExpanded,
+                                        onToggle = { compoundAdjExpanded = !compoundAdjExpanded },
+                                        showAll = compoundAdjShowAll,
+                                        onToggleShowAll = {
+                                            val next = !compoundAdjShowAll
+                                            compoundAdjShowAll = next
+                                            if (!next) coroutineScope.launch { resultListState.animateScrollToItem(compoundAdjIdx) }
+                                        },
+                                        onDoubleCollapse = onCollapse,
+                                        showArabicTranslations = showArabicTranslations,
+                                        audioManager = audioManager,
+                                        onOpenCompound = { w -> viewModel.openWordReady(w) },
+                                        sectionKind = SectionKind.IDIOMS,
+                                        testTagPrefix = "compound_adj"
+                                    )
+                                }
+                            }
+
+                            if (compoundNounIdx >= 0) {
+                                item(key = "sec_compound_nouns", contentType = "compound_category_section") {
+                                    val onCollapse = if (compoundNounShowAll && compoundNounItems.size > WORD_DETAIL_INITIAL_VISIBLE) {
+                                        {
+                                            compoundNounShowAll = false
+                                            coroutineScope.launch { resultListState.animateScrollToItem(compoundNounIdx) }
+                                            Unit
+                                        }
+                                    } else null
+                                    CompoundCategorySection(
+                                        title = "Compound Nouns",
+                                        items = compoundNounItems,
+                                        expanded = compoundNounExpanded,
+                                        onToggle = { compoundNounExpanded = !compoundNounExpanded },
+                                        showAll = compoundNounShowAll,
+                                        onToggleShowAll = {
+                                            val next = !compoundNounShowAll
+                                            compoundNounShowAll = next
+                                            if (!next) coroutineScope.launch { resultListState.animateScrollToItem(compoundNounIdx) }
+                                        },
+                                        onDoubleCollapse = onCollapse,
+                                        showArabicTranslations = showArabicTranslations,
+                                        audioManager = audioManager,
+                                        onOpenCompound = { w -> viewModel.openWordReady(w) },
+                                        sectionKind = SectionKind.COLLOCATIONS,
+                                        testTagPrefix = "compound_noun"
+                                    )
+                                }
+                            }
+
+                            if (compoundVerbIdx >= 0) {
+                                item(key = "sec_compound_verbs", contentType = "compound_category_section") {
+                                    val onCollapse = if (compoundVerbShowAll && compoundVerbItems.size > WORD_DETAIL_INITIAL_VISIBLE) {
+                                        {
+                                            compoundVerbShowAll = false
+                                            coroutineScope.launch { resultListState.animateScrollToItem(compoundVerbIdx) }
+                                            Unit
+                                        }
+                                    } else null
+                                    CompoundCategorySection(
+                                        title = "Compound Verbs",
+                                        items = compoundVerbItems,
+                                        expanded = compoundVerbExpanded,
+                                        onToggle = { compoundVerbExpanded = !compoundVerbExpanded },
+                                        showAll = compoundVerbShowAll,
+                                        onToggleShowAll = {
+                                            val next = !compoundVerbShowAll
+                                            compoundVerbShowAll = next
+                                            if (!next) coroutineScope.launch { resultListState.animateScrollToItem(compoundVerbIdx) }
+                                        },
+                                        onDoubleCollapse = onCollapse,
+                                        showArabicTranslations = showArabicTranslations,
+                                        audioManager = audioManager,
+                                        onOpenCompound = { w -> viewModel.openWordReady(w) },
+                                        sectionKind = SectionKind.PHRASAL_VERBS,
+                                        testTagPrefix = "compound_verb"
+                                    )
                                 }
                             }
 

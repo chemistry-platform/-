@@ -144,10 +144,18 @@ object StaticLabels {
         "passive participle" to "اسم المفعول",
         "root" to "الجذر",
 
-        // Categories & Colloquial sections (Item 2 & 4 & 5)
+        // Categories & Colloquial sections (Item 2 & 4 & 5 & Overhaul A8/A12/B2/B3)
         "compound adjective" to "صفة مركبة",
+        "compound adjectives" to "صفات مركبة",
         "compound noun" to "اسم مركب",
+        "compound nouns" to "أسماء مركبة",
         "compound verb" to "فعل مركب",
+        "compound verbs" to "أفعال مركبة",
+        "compound expression" to "تعبير مركب",
+        "compound expressions" to "التعابير المركبة",
+        "parts" to "الأجزاء",
+        "formula" to "التركيب",
+        "variants" to "أشكال التهجئة",
         "proverb" to "مثل شعبي",
         "prefix" to "سابقة",
         "suffix" to "لاحقة",
@@ -155,6 +163,17 @@ object StaticLabels {
         "slang" to "عامية",
         "informal" to "غير رسمي",
         "colloquial" to "عامي",
+        "vulgar" to "بذيء",
+        "offensive" to "مسيء",
+        "derogatory" to "ازدرائي",
+        "pejorative" to "تحقيري",
+        "dated" to "قديم",
+        "archaic" to "قديم",
+        "rare" to "نادر",
+        "literary" to "أدبي",
+        "sports" to "رياضة",
+        "transitive" to "متعدٍّ",
+        "intransitive" to "لازم",
         "dialectal" to "لهجي",
         "egyptian" to "مصري",
         "egyptian arabic" to "العامية المصرية",
@@ -162,7 +181,8 @@ object StaticLabels {
         "colloquial arabic" to "العامية المصرية والعربية",
         "informal / slang" to "عامية وغير رسمي",
         "other translations" to "ترجمات أخرى",
-        "sentence words" to "كلمات الجملة"
+        "sentence words" to "كلمات الجملة",
+        "show vulgar and offensive meanings" to "إظهار المعاني البذيئة والمسيئة"
     )
 
     fun arabicFor(englishLabel: String): String {

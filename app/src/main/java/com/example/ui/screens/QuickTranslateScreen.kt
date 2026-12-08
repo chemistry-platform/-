@@ -138,8 +138,15 @@ fun QuickTranslateScreen(
 
     LaunchedEffect(Unit) {
         runCatching { focusRequester.requestFocus() }
-        viewModel.openWordEvent.collect { targetWord ->
-            onOpenWord(targetWord)
+        launch {
+            viewModel.openWordEvent.collect { targetWord ->
+                onOpenWord(targetWord)
+            }
+        }
+        launch {
+            viewModel.openSentenceEvent.collect { targetSentence ->
+                onOpenSentence(targetSentence)
+            }
         }
     }
 
@@ -229,9 +236,10 @@ fun QuickTranslateScreen(
                             leadingIcon = {
                                 IconButton(
                                     onClick = {
-                                        if (query.isNotBlank()) {
-                                            viewModel.submitSearch()
+                                        val trimmed = query.trim()
+                                        if (trimmed.isNotEmpty()) {
                                             keyboardController?.hide()
+                                            viewModel.submitDirectSearch(trimmed)
                                         } else {
                                             runCatching { focusRequester.requestFocus() }
                                             keyboardController?.show()
@@ -288,14 +296,8 @@ fun QuickTranslateScreen(
                                 onSearch = {
                                     val trimmed = query.trim()
                                     if (trimmed.isNotEmpty()) {
-                                        if (!isSearchSubmitted) {
-                                            viewModel.submitSearch()
-                                            keyboardController?.hide()
-                                        } else if (ArabicTextUtils.isMultiWordQuery(trimmed)) {
-                                            onOpenSentence(trimmed)
-                                        } else {
-                                            viewModel.openWordReady(trimmed)
-                                        }
+                                        keyboardController?.hide()
+                                        viewModel.submitDirectSearch(trimmed)
                                     }
                                 }
                             )
@@ -399,11 +401,7 @@ fun QuickTranslateScreen(
                                             audioManager = audioManager,
                                             playingKey = playingKey,
                                             onOpenFull = {
-                                                if (ArabicTextUtils.isMultiWordQuery(instant.query)) {
-                                                    onOpenSentence(instant.query)
-                                                } else {
-                                                    viewModel.openWordReady(instant.query)
-                                                }
+                                                viewModel.submitDirectSearch(instant.query)
                                             }
                                         )
                                     }
@@ -420,8 +418,7 @@ fun QuickTranslateScreen(
                                                 interactionSource = lookupInteraction,
                                                 indication = null
                                             ) {
-                                                if (isSentence) onOpenSentence(trimmedQuery)
-                                                else viewModel.openWordReady(trimmedQuery)
+                                                viewModel.submitDirectSearch(trimmedQuery)
                                             }
                                             .testTag("direct_lookup_button"),
                                         color = colors.surfaceVariant,

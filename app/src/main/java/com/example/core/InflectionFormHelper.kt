@@ -117,15 +117,13 @@ object InflectionFormHelper {
     )
 
     private val KNOWN_IRREGULAR_VERB_INFLECTIONS: Map<String, ParsedFormOf> = buildMap {
-        val bases = listOf(
-            "eat", "run", "go", "write", "see", "take", "give", "make", "come", "know",
-            "think", "say", "get", "find", "tell", "speak", "read", "buy", "put", "cut",
-            "do", "have", "be", "break", "bring", "begin", "drink", "drive", "fall", "feel",
-            "forget", "keep", "leave", "lose", "meet", "pay", "send", "sit", "sleep",
-            "stand", "swim", "teach", "understand", "win"
-        )
+        val bases = VerbFormsGenerator.allIrregularBases()
         for (base in bases) {
             val forms = VerbFormsGenerator.generateEnglishVerbForms(base)
+            val v2Tokens = forms.firstOrNull { it.formName.contains("Past simple", ignoreCase = true) }
+                ?.wordForm?.split('/')?.map { it.trim().lowercase(Locale.US) }?.toSet().orEmpty()
+            val v3Tokens = forms.firstOrNull { it.formName.contains("Past participle", ignoreCase = true) }
+                ?.wordForm?.split('/')?.map { it.trim().lowercase(Locale.US) }?.toSet().orEmpty()
             forms.forEach { f ->
                 val kind = when {
                     f.formName.contains("Third person", ignoreCase = true) -> InflectionKind.THIRD_PERSON_SINGULAR
@@ -137,14 +135,24 @@ object InflectionFormHelper {
 
                 f.wordForm.split('/').map { it.trim().lowercase(Locale.US) }.forEach { token ->
                     if (token.isNotBlank() && !token.contains(' ') && token != base) {
-                        // Prefer PAST_SIMPLE if shared V2/V3 like "made" / "bought"
                         if (!containsKey(token)) {
+                            val isBothV2AndV3 = token in v2Tokens && token in v3Tokens
+                            val labelEn = if (isBothV2AndV3) {
+                                "Past tense & past participle of \"$base\""
+                            } else {
+                                "${kind.enBadge} of \"$base\""
+                            }
+                            val labelAr = if (isBothV2AndV3) {
+                                "الماضي والتصريف الثالث من «$base»"
+                            } else {
+                                "${kind.arBadge} من «$base»"
+                            }
                             put(
                                 token,
                                 ParsedFormOf(
                                     baseWord = base,
-                                    labelEn = "${kind.enBadge} of \"$base\"",
-                                    labelAr = "${kind.arBadge} من «$base»",
+                                    labelEn = labelEn,
+                                    labelAr = labelAr,
                                     kind = kind,
                                     arabicFormMeaning = f.arabicMeaning
                                 )

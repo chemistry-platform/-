@@ -67,6 +67,11 @@ class UserSettingsPreferences(context: Context) {
     )
     val autoDownloadPacksOnWifi: StateFlow<Boolean> = _autoDownloadPacksOnWifi.asStateFlow()
 
+    private val _showVulgarMeanings = MutableStateFlow(
+        prefs.getBoolean(KEY_SHOW_VULGAR_MEANINGS, false)
+    )
+    val showVulgarMeanings: StateFlow<Boolean> = _showVulgarMeanings.asStateFlow()
+
     fun setAudioSpeed(speed: Float) {
         val valid = AudioSpeedOptions.sanitize(speed)
         prefs.edit().putFloat(KEY_AUDIO_SPEED, valid).apply()
@@ -103,6 +108,11 @@ class UserSettingsPreferences(context: Context) {
         _autoDownloadPacksOnWifi.value = enabled
     }
 
+    fun setShowVulgarMeanings(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_VULGAR_MEANINGS, enabled).apply()
+        _showVulgarMeanings.value = enabled
+    }
+
     private companion object {
         const val KEY_AUDIO_SPEED = "audio_speed"
         const val KEY_SENTENCE_ACCENT = "sentence_accent"
@@ -111,5 +121,6 @@ class UserSettingsPreferences(context: Context) {
         const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
         const val KEY_AUTO_DOWNLOAD_PACKS_WIFI = "auto_download_packs_wifi"
+        const val KEY_SHOW_VULGAR_MEANINGS = "show_vulgar_meanings"
     }
 }

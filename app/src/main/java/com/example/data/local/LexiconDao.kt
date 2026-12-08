@@ -355,11 +355,55 @@ interface LexiconDao {
     @Query("DELETE FROM pack_idioms")
     suspend fun clearPackIdioms()
 
+    // --- Compound Words (v3 pack) ---
+    @Query("SELECT * FROM compound_words WHERE normalizedKey = :key OR collapsedKey = :collapsed LIMIT 1")
+    suspend fun getCompoundByKeyOrCollapsed(key: String, collapsed: String): CompoundWordEntity?
+
+    @Query(
+        "SELECT * FROM compound_words " +
+            "WHERE normalizedKey >= :prefix AND normalizedKey < :prefixEnd " +
+            "ORDER BY CASE WHEN normalizedKey = :prefix THEN 0 ELSE 1 END, frequencyRank ASC " +
+            "LIMIT :limit"
+    )
+    suspend fun searchCompoundsByPrefix(prefix: String, prefixEnd: String, limit: Int = 15): List<CompoundWordEntity>
+
+    @Query(
+        "SELECT * FROM compound_words " +
+            "WHERE collapsedKey LIKE :collapsed || '%' OR variantsCsv LIKE '%' || :query || '%' " +
+            "ORDER BY frequencyRank ASC LIMIT :limit"
+    )
+    suspend fun searchCompoundsByVariantOrCollapsed(query: String, collapsed: String, limit: Int = 15): List<CompoundWordEntity>
+
+    @Query(
+        "SELECT * FROM compound_words " +
+            "WHERE normalizedArabic = :normAr OR normalizedArabic LIKE '%' || :normAr || '%' " +
+            "ORDER BY CASE WHEN normalizedArabic = :normAr THEN 0 ELSE 1 END, frequencyRank ASC " +
+            "LIMIT :limit"
+    )
+    suspend fun searchCompoundsByArabic(normAr: String, limit: Int = 15): List<CompoundWordEntity>
+
+    @Query(
+        "SELECT * FROM compound_words " +
+            "WHERE tokensSearch LIKE '% ' || :baseLower || ' %' " +
+            "ORDER BY frequencyRank ASC LIMIT :limit"
+    )
+    suspend fun findCompoundsForBasePart(baseLower: String, limit: Int = 60): List<CompoundWordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCompoundsBatch(items: List<CompoundWordEntity>)
+
+    @Query("SELECT COUNT(*) FROM compound_words")
+    suspend fun getCompoundCount(): Int
+
+    @Query("DELETE FROM compound_words")
+    suspend fun clearCompounds()
+
     @Transaction
     suspend fun clearAllOfflinePackData() {
         clearOfflinePack()
         clearPackIdioms()
         clearReverseArabicIndex()
+        clearCompounds()
     }
 
     // --- Room Sense/Example Translation Cache (Section 19.10) ---

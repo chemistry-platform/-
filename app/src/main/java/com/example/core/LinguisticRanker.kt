@@ -59,7 +59,22 @@ object LinguisticRanker {
     )
 
     private val FIGURATIVE_LABELS = setOf("مجازي", "اصطلاحي")
-    private val ARCHAIC_OR_RARE_LABELS = setOf("قديم", "نادر", "مسيء", "بذيء")
+    private val ARCHAIC_OR_RARE_LABELS = setOf("قديم", "نادر")
+    private val VULGAR_OFFENSIVE_LABELS = setOf(
+        "بذيء", "مبتذل", "مسيء", "ازدرائي", "نابي", "تحقيري",
+        "vulgar", "offensive", "derogatory", "pejorative", "slur", "profanity"
+    )
+    private val VULGAR_DEF_REGEX = Regex(
+        "\\((?:vulgar|offensive|derogatory|pejorative|slang,\\s*vulgar|taboo|profanity)\\)|\\b(?:ethnic slur|vulgar slang|offensive slang)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun isVulgarOrOffensive(sense: SenseItem): Boolean {
+        if (sense.usageLabels.any { it.trim().lowercase(Locale.US) in VULGAR_OFFENSIVE_LABELS || it.trim() in VULGAR_OFFENSIVE_LABELS }) {
+            return true
+        }
+        return VULGAR_DEF_REGEX.containsMatchIn(sense.definition)
+    }
 
     fun posPriority(pos: String): Int =
         POS_PRIORITY[pos.trim().lowercase(Locale.US)] ?: 50
@@ -172,6 +187,9 @@ object LinguisticRanker {
             val inner = leadingParen.groupValues[1].lowercase(Locale.US)
             if (inner.contains("figurative")) labels.add("مجازي")
             if (inner.contains("idiomatic")) labels.add("اصطلاحي")
+            if (inner.contains("vulgar")) labels.add("بذيء")
+            if (inner.contains("offensive") || inner.contains("derogatory") || inner.contains("pejorative") || inner.contains("slur")) labels.add("مسيء")
+            if (inner.contains("slang")) labels.add("عامية")
             if (inner.contains("comput") || inner.contains("software") || inner.contains("programming")) labels.add("حوسبة")
             if (inner.contains("finance") || inner.contains("business") || inner.contains("economics")) labels.add("أعمال ومالية")
             if (inner.contains("law") || inner.contains("legal")) labels.add("قانون")
@@ -206,6 +224,7 @@ object LinguisticRanker {
     ): String? {
         val techDomains = labels.filter { it in TECHNICAL_LABELS }
         return when {
+            labels.any { it in VULGAR_OFFENSIVE_LABELS } -> "تعبير بذيء أو مسيء يُنصح بتجنبه في السياقات الرسمية"
             isFigurative && techDomains.isNotEmpty() -> "استخدام مجازي ضمن مجال: ${techDomains.joinToString("، ")}"
             techDomains.isNotEmpty() -> "مصطلح متخصص (${techDomains.joinToString("، ")})"
             isFigurative -> "معنى مجازي أو اصطلاحي يختلف عن المعنى الحرفي"
@@ -322,10 +341,13 @@ object LinguisticRanker {
         val mergedSyns = (primary.synonyms + secondary.synonyms).distinct().take(50)
         val mergedAnts = (primary.antonyms + secondary.antonyms).distinct().take(50)
         val mergedLabels = (primary.usageLabels + secondary.usageLabels).distinct()
+        val bestExpAr = primary.explanationArabic?.takeIf { it.isNotBlank() }
+            ?: secondary.explanationArabic?.takeIf { it.isNotBlank() }
 
         return primary.copy(
             definition = if (keepPrimaryDef) primary.definition else secondary.definition,
             definitionArabic = bestArabic,
+            explanationArabic = bestExpAr,
             definitionArabicIsMachine = bestArabicIsMachine,
             examples = mergedExamples,
             exampleTranslations = mergedExTrans,
@@ -360,10 +382,11 @@ object LinguisticRanker {
         if (sense.examples.isNotEmpty()) score += 10
         if (sense.synonyms.isNotEmpty()) score += 6
 
-        // Ranking order: everyday (0 penalty) > contextual > figurative (-18) > technical (-28) > archaic/rare (-60)
+        // Ranking order: everyday (0 penalty) > contextual > figurative (-18) > technical (-28) > archaic/rare (-60) > vulgar/offensive (-500)
         if (sense.isFigurative) score -= 18
         if (sense.isTechnical) score -= 28
         if (sense.usageLabels.any { it in ARCHAIC_OR_RARE_LABELS }) score -= 60
+        if (isVulgarOrOffensive(sense)) score -= 500
         if (sense.spellingVariantLabel != null) score -= 50
 
         // Penalize very long esoteric glosses or cross-references ("Alternative form of...")
@@ -719,7 +742,7 @@ object LinguisticRanker {
                     if (parenDepth > 0) parenDepth--
                     current.append(ch)
                 }
-                ';', '؛', '،' -> {
+                ';', '؛' -> {
                     if (parenDepth == 0) {
                         val candidate = current.toString().trim().trim('.', ',', '،', ';', '؛')
                         if (candidate.length >= 2) parts.add(candidate)
@@ -728,7 +751,7 @@ object LinguisticRanker {
                         current.append(ch)
                     }
                 }
-                ',' -> {
+                ',', '،' -> {
                     if (parenDepth == 0 && !isTargetArabic) {
                         val candidate = current.toString().trim().trim('.', ',', '،', ';', '؛')
                         if (candidate.length >= 2) parts.add(candidate)

@@ -81,6 +81,9 @@ class QuickTranslateViewModel(
     private val _openWordEvent = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val openWordEvent: SharedFlow<String> = _openWordEvent.asSharedFlow()
 
+    private val _openSentenceEvent = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val openSentenceEvent: SharedFlow<String> = _openSentenceEvent.asSharedFlow()
+
     private var openWordJob: Job? = null
 
     private val _submittedQuery = MutableStateFlow<String?>(null)
@@ -171,6 +174,20 @@ class QuickTranslateViewModel(
         openWordJob = viewModelScope.launch {
             repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)
             _openWordEvent.emit(cleaned)
+        }
+    }
+
+    fun submitDirectSearch(rawQuery: String = _query.value) {
+        val cleaned = rawQuery.trim()
+        if (cleaned.isEmpty()) return
+        openWordJob?.cancel()
+        openWordJob = viewModelScope.launch {
+            if (repository.isDirectDictionaryOrCompoundQuery(cleaned)) {
+                repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)
+                _openWordEvent.emit(cleaned)
+            } else {
+                _openSentenceEvent.emit(cleaned)
+            }
         }
     }
 

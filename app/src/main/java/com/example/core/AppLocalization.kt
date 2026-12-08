@@ -53,6 +53,11 @@ object LocalizedLabels {
             "نادر" -> "Rare"
             "مسيء" -> "Offensive"
             "بذيء" -> "Vulgar"
+            "ازدرائي" -> "Derogatory"
+            "مبتذل" -> "Vulgar"
+            "نابي" -> "Profane"
+            "متعدٍّ" -> "Transitive"
+            "لازم" -> "Intransitive"
             "عامية" -> "Slang"
             "مصري / عامي" -> "Egyptian"
             "مصري" -> "Egyptian"
@@ -115,6 +120,8 @@ object LocalizedLabels {
                 "Archaic or uncommon modern usage"
             trimmed == "تعبير عامي شائع في المحادثات غير الرسمية" ->
                 "Colloquial expression common in informal conversation"
+            trimmed == "تعبير بذيء أو مسيء يُنصح بتجنبه في السياقات الرسمية" ->
+                "Vulgar or offensive usage; avoid in formal contexts"
             else -> raw
         }
     }

@@ -75,6 +75,7 @@ import com.example.core.Accent
 import com.example.core.ArabicDiacritizer
 import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
+import com.example.core.CompoundWordEngine
 import com.example.core.StaticLabels
 import com.example.ui.components.ArabicTranslatedText
 import com.example.ui.components.AudioSpeedSelector
@@ -232,17 +233,15 @@ fun SentenceLookupScreen(
                                 val trimmed = inlineQuery.trim()
                                 if (trimmed.isNotEmpty()) {
                                     keyboardController?.hide()
-                                    if (ArabicTextUtils.isMultiWordQuery(trimmed)) {
-                                        viewModel.lookupSentence(trimmed)
-                                    } else {
-                                        viewModel.openWordReady(trimmed)
-                                    }
+                                    viewModel.submitInlineDirectSearch(trimmed)
                                 } else {
                                     runCatching { focusRequester.requestFocus() }
                                     keyboardController?.show()
                                 }
                             },
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("sentence_lookup_search_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
@@ -293,11 +292,7 @@ fun SentenceLookupScreen(
                             val trimmed = inlineQuery.trim()
                             if (trimmed.isNotEmpty()) {
                                 keyboardController?.hide()
-                                if (ArabicTextUtils.isMultiWordQuery(trimmed)) {
-                                    viewModel.lookupSentence(trimmed)
-                                } else {
-                                    viewModel.openWordReady(trimmed)
-                                }
+                                viewModel.submitInlineDirectSearch(trimmed)
                             }
                         }
                     )
@@ -341,7 +336,10 @@ fun SentenceLookupScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (inlineQuery.isNotBlank()) {
-                        if (ArabicTextUtils.isMultiWordQuery(inlineQuery.trim())) {
+                        val trimmedInline = inlineQuery.trim()
+                        if (ArabicTextUtils.isMultiWordQuery(trimmedInline) &&
+                            !CompoundWordEngine.isKnownCompoundQuery(trimmedInline)
+                        ) {
                             item(key = "sentence_direct_translate_row") {
                                 Surface(
                                     modifier = Modifier

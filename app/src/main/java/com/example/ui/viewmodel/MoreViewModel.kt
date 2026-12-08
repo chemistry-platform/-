@@ -76,6 +76,7 @@ class MoreViewModel(
     val sentenceAccent: StateFlow<Accent> = settingsPreferences.sentenceAccent
     val showArabicTranslations: StateFlow<Boolean> = settingsPreferences.showArabicTranslations
     val literalTranslation: StateFlow<Boolean> = settingsPreferences.literalTranslation
+    val showVulgarMeanings: StateFlow<Boolean> = settingsPreferences.showVulgarMeanings
     val autoDownloadPacksOnWifi: StateFlow<Boolean> = settingsPreferences.autoDownloadPacksOnWifi
 
     val accountSession: StateFlow<AccountSession?> = accountRepository.session
@@ -115,6 +116,10 @@ class MoreViewModel(
 
     fun setLiteralTranslation(literal: Boolean) {
         settingsPreferences.setLiteralTranslation(literal)
+    }
+
+    fun setShowVulgarMeanings(show: Boolean) {
+        settingsPreferences.setShowVulgarMeanings(show)
     }
 
     fun setAutoDownloadPacksOnWifi(enabled: Boolean) {

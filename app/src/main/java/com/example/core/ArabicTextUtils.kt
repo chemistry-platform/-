@@ -303,4 +303,69 @@ object ArabicTextUtils {
             else -> null
         }
     }
+
+    private val HTML_TAG_CLEANUP_REGEX = Regex("<[^>]+>")
+    private val HEADING_MARKER_REGEX = Regex("\\(heading\\)|\\[heading\\]", RegexOption.IGNORE_CASE)
+    private val TRAILING_PARENS_REGEX = Regex("\\s*\\(([^)]{1,64})\\)\\s*$")
+
+    /**
+     * Rule A6: Cleans IPA strings to valid single-slash phonemic notation `/.../`,
+     * rejecting HTML artifacts or malformed brackets.
+     */
+    fun cleanIpaPhonemic(raw: String): String {
+        val noHtml = HTML_TAG_CLEANUP_REGEX.replace(raw, "").trim()
+        if (noHtml.isBlank()) return ""
+        val collapsed = noHtml
+            .replace("///", "/")
+            .replace("//", "/")
+            .replace(MULTI_SPACE_REGEX, " ")
+            .trim()
+        val inner = collapsed.trim('/', '[', ']', ' ')
+        if (inner.length < 2 || inner.length > 64) return ""
+        if (inner.any { it == '<' || it == '>' || it == '{' || it == '}' }) return ""
+        if (inner.contains("http", ignoreCase = true) || inner.contains("wiki", ignoreCase = true)) return ""
+        return "/$inner/"
+    }
+
+    /**
+     * Rule A5: Strips `(heading)` markers and pure-label leading/trailing parenthetical tags from definitions,
+     * returning the cleaned definition alongside extracted Arabic labels.
+     */
+    fun stripDefinitionMarkers(rawDef: String): Pair<String, List<String>> {
+        var def = HEADING_MARKER_REGEX.replace(rawDef, "").replace(MULTI_SPACE_REGEX, " ").trim()
+        val extracted = LinkedHashSet<String>()
+
+        var changed = true
+        while (changed) {
+            changed = false
+            val lead = LEADING_PARENS_REGEX.find(def)
+            if (lead != null) {
+                val parts = lead.groupValues[1].split(Regex("[,;/]")).map { it.trim() }.filter { it.isNotEmpty() }
+                val mapped = parts.mapNotNull { mapTokenToArabicLabel(it) }
+                if (parts.isNotEmpty() && mapped.size == parts.size) {
+                    extracted.addAll(mapped)
+                    def = def.removeRange(lead.range).trim()
+                    changed = true
+                }
+            }
+            val trail = TRAILING_PARENS_REGEX.find(def)
+            if (trail != null) {
+                val parts = trail.groupValues[1].split(Regex("[,;/]")).map { it.trim() }.filter { it.isNotEmpty() }
+                val mapped = parts.mapNotNull { mapTokenToArabicLabel(it) }
+                if (parts.isNotEmpty() && mapped.size == parts.size) {
+                    extracted.addAll(mapped)
+                    def = def.removeRange(trail.range).trim()
+                    changed = true
+                }
+            }
+        }
+        return def.replace(MULTI_SPACE_REGEX, " ").trim() to extracted.toList()
+    }
+
+    /**
+     * Rule A9: Isolates `#Top N` rank badge with LTR directional isolates so it never reverses in RTL.
+     */
+    fun formatTopRankBadge(rank: Int): String {
+        return "\u2066#Top $rank\u2069"
+    }
 }

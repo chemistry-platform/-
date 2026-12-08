@@ -443,6 +443,20 @@ class SentenceLookupViewModel(
         }
     }
 
+    fun submitInlineDirectSearch(rawQuery: String = _inlineQuery.value) {
+        val cleaned = rawQuery.trim()
+        if (cleaned.isEmpty()) return
+        chipTapJob?.cancel()
+        chipTapJob = viewModelScope.launch {
+            if (repository.isDirectDictionaryOrCompoundQuery(cleaned)) {
+                repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)
+                _openWordEvent.emit(SentenceWordOpenRequest(cleaned))
+            } else {
+                lookupSentence(cleaned)
+            }
+        }
+    }
+
     fun dismissPhraseSheet() {
         chipTapJob?.cancel()
         _phraseSheet.value = null

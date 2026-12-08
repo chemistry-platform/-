@@ -14,6 +14,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.example.BuildConfig
+import com.example.data.local.CompoundWordEntity
 import com.example.data.local.LexiconDao
 import com.example.data.local.OfflinePackWordEntity
 import com.example.data.local.PackIdiomEntity
@@ -447,6 +448,7 @@ class OfflinePackManager(
 
         val wordBatch = ArrayList<OfflinePackWordEntity>(350)
         val idiomBatch = ArrayList<PackIdiomEntity>(350)
+        val compoundBatch = ArrayList<CompoundWordEntity>(350)
         val explicitReverseBatch = ArrayList<ReverseArabicEntryEntity>(500)
         val derivedReverseBatch = ArrayList<ReverseArabicEntryEntity>(500)
         val seenDerivedReverse = HashSet<String>(4096)
@@ -465,6 +467,15 @@ class OfflinePackManager(
                 dao.upsertPackIdiomsBatch(idiomBatch.toList())
                 totalEntries += idiomBatch.size
                 idiomBatch.clear()
+                onProgress?.invoke(totalEntries)
+            }
+        }
+
+        suspend fun flushCompounds() {
+            if (compoundBatch.isNotEmpty()) {
+                dao.upsertCompoundsBatch(compoundBatch.toList())
+                totalEntries += compoundBatch.size
+                compoundBatch.clear()
                 onProgress?.invoke(totalEntries)
             }
         }
@@ -558,6 +569,24 @@ class OfflinePackManager(
                                     reader.skipValue()
                                 }
                             }
+                            "compounds" -> {
+                                handledAsContainer = true
+                                if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+                                    reader.beginArray()
+                                    while (reader.hasNext()) {
+                                        coroutineContext.ensureActive()
+                                        val comp = readCompoundWordObject(reader)
+                                        if (comp != null) {
+                                            totalJsonBytes += comp.englishDefinition.length + comp.arabicMeaning.length
+                                            compoundBatch.add(comp)
+                                            if (compoundBatch.size >= 350) flushCompounds()
+                                        }
+                                    }
+                                    reader.endArray()
+                                } else {
+                                    reader.skipValue()
+                                }
+                            }
                             "reverse_ar" -> {
                                 handledAsContainer = true
                                 if (reader.peek() == JsonToken.BEGIN_ARRAY) {
@@ -616,6 +645,7 @@ class OfflinePackManager(
 
         flushWords()
         flushIdioms()
+        flushCompounds()
         if (hasExplicitReverseAr) {
             flushExplicitReverse()
         } else {
@@ -703,12 +733,14 @@ class OfflinePackManager(
                     if (lang.isNotEmpty()) root.put("lang", lang)
                 }
                 "phonetic", "usIpa" -> {
-                    phonetic = readStringOrNull(reader).orEmpty().trim()
-                    if (phonetic.isNotEmpty()) root.put("phonetic", phonetic)
+                    val cleaned = ArabicTextUtils.cleanIpaPhonemic(readStringOrNull(reader).orEmpty())
+                    phonetic = cleaned
+                    if (cleaned.isNotEmpty()) root.put("phonetic", cleaned)
                 }
                 "ukIpa" -> {
-                    ukPhonetic = readStringOrNull(reader).orEmpty().trim()
-                    if (ukPhonetic.isNotEmpty()) root.put("ukIpa", ukPhonetic)
+                    val cleaned = ArabicTextUtils.cleanIpaPhonemic(readStringOrNull(reader).orEmpty())
+                    ukPhonetic = cleaned
+                    if (cleaned.isNotEmpty()) root.put("ukIpa", cleaned)
                 }
                 "rank", "frequencyRank" -> {
                     freqRank = readIntOrDefault(reader, Int.MAX_VALUE)
@@ -726,6 +758,9 @@ class OfflinePackManager(
                         if (tag.isNotEmpty()) tagsList.add(tag)
                     }
                 }
+                "inflectionOf" -> {
+                    readSingleObject(reader)?.let { root.put("inflectionOf", it) }
+                }
                 "senses" -> {
                     val arr = readSensesArray(reader)
                     sensesArr = arr
@@ -737,7 +772,8 @@ class OfflinePackManager(
                 "collocations", "phrases", "idioms", "family", "confusables", "synonyms", "antonyms" -> {
                     root.put(name, readStringArray(reader))
                 }
-                "colloquialArabic", "informalSlang", "usefulPhrases" -> {
+                "colloquialArabic", "informalSlang", "usefulPhrases",
+                "compoundAdjectives", "compoundNouns", "compoundVerbs" -> {
                     root.put(name, readObjectArray(reader))
                 }
                 "forms" -> {
@@ -785,7 +821,7 @@ class OfflinePackManager(
 
                 if (resolvedLang == "en" && arDef.isNotBlank()) {
                     val bucket = groupedGlosses.getOrPut(abbr) { LinkedHashMap() }
-                    val glosses = arDef.split('؛', ';', '،')
+                    val glosses = arDef.split('؛', ';')
                         .map { it.trim() }
                         .filter { it.isNotEmpty() && ArabicTextUtils.containsArabicLetters(it) }
                     for (g in glosses) {
@@ -1037,6 +1073,10 @@ class OfflinePackManager(
                         val ar = readStringOrNull(reader).orEmpty().trim()
                         if (ar.isNotEmpty()) obj.put("definitionArabic", ar)
                     }
+                    "expAr", "explanationArabic" -> {
+                        val exp = readStringOrNull(reader).orEmpty().trim()
+                        if (exp.isNotEmpty()) obj.put("expAr", exp)
+                    }
                     "examples" -> obj.put("examples", readStringArray(reader))
                     "synonyms" -> obj.put("synonyms", readStringArray(reader))
                     "antonyms" -> obj.put("antonyms", readStringArray(reader))
@@ -1049,6 +1089,107 @@ class OfflinePackManager(
         }
         reader.endArray()
         return array
+    }
+
+    private fun readSingleObject(reader: JsonReader): JSONObject? {
+        if (reader.peek() == JsonToken.NULL) {
+            reader.nextNull()
+            return null
+        }
+        if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+            reader.skipValue()
+            return null
+        }
+        reader.beginObject()
+        val obj = JSONObject()
+        while (reader.hasNext()) {
+            val key = reader.nextName()
+            when (reader.peek()) {
+                JsonToken.STRING, JsonToken.NUMBER, JsonToken.BOOLEAN -> {
+                    readStringOrNull(reader)?.let { obj.put(key, it) }
+                }
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        return obj
+    }
+
+    private fun readCompoundWordObject(reader: JsonReader): CompoundWordEntity? {
+        if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+            reader.skipValue()
+            return null
+        }
+        reader.beginObject()
+        var word = ""
+        val variants = ArrayList<String>()
+        var category = "compound adjective"
+        var categoryAr = "صفة مركبة"
+        var formula = ""
+        var formulaAr = ""
+        var partsArr = JSONArray()
+        var arMeaning = ""
+        var engDef = ""
+        var expAr = ""
+        var ex = ""
+        var exAr = ""
+        var rank = Int.MAX_VALUE
+        try {
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "word" -> word = readStringOrNull(reader).orEmpty().trim()
+                    "variants" -> {
+                        val arr = readStringArray(reader)
+                        for (i in 0 until arr.length()) {
+                            arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { variants.add(it) }
+                        }
+                    }
+                    "category" -> category = readStringOrNull(reader).orEmpty().trim().ifBlank { "compound adjective" }
+                    "categoryAr" -> categoryAr = readStringOrNull(reader).orEmpty().trim().ifBlank { "صفة مركبة" }
+                    "formula" -> formula = readStringOrNull(reader).orEmpty().trim()
+                    "formulaAr" -> formulaAr = readStringOrNull(reader).orEmpty().trim()
+                    "parts" -> partsArr = readObjectArray(reader)
+                    "ar", "arabicMeaning" -> arMeaning = readStringOrNull(reader).orEmpty().trim()
+                    "def", "englishDefinition" -> engDef = readStringOrNull(reader).orEmpty().trim()
+                    "expAr", "explanationArabic" -> expAr = readStringOrNull(reader).orEmpty().trim()
+                    "ex", "example" -> ex = readStringOrNull(reader).orEmpty().trim()
+                    "exAr", "exampleArabic" -> exAr = readStringOrNull(reader).orEmpty().trim()
+                    "rank", "frequencyRank" -> rank = readIntOrDefault(reader, Int.MAX_VALUE)
+                    else -> reader.skipValue()
+                }
+            }
+        } finally {
+            reader.endObject()
+        }
+        val normKey = CompoundWordEngine.normalizeCompoundKey(word)
+        if (normKey.isBlank() || (engDef.isBlank() && arMeaning.isBlank())) return null
+        val collapsedKey = CompoundWordEngine.collapseCompoundKey(normKey)
+        val tokensSet = LinkedHashSet<String>()
+        normKey.split('-', ' ').map { it.trim() }.filter { it.isNotBlank() }.forEach { tokensSet.add(it) }
+        for (i in 0 until partsArr.length()) {
+            partsArr.optJSONObject(i)?.optString("text")?.trim()?.lowercase(Locale.US)
+                ?.takeIf { it.isNotBlank() }?.let { tokensSet.add(it) }
+        }
+        val tokensSearch = if (tokensSet.isNotEmpty()) " ${tokensSet.joinToString(" ")} " else ""
+        return CompoundWordEntity(
+            normalizedKey = normKey,
+            displayWord = word.trim(),
+            collapsedKey = collapsedKey,
+            variantsCsv = variants.joinToString(",") { CompoundWordEngine.normalizeCompoundKey(it) },
+            category = category,
+            categoryAr = categoryAr,
+            formula = formula,
+            formulaAr = formulaAr,
+            partsJson = partsArr.toString(),
+            arabicMeaning = arMeaning,
+            normalizedArabic = ArabicTextUtils.normalizeArabicForMatching(arMeaning),
+            englishDefinition = engDef,
+            explanationArabic = expAr,
+            example = ex,
+            exampleArabic = exAr,
+            frequencyRank = rank,
+            tokensSearch = tokensSearch
+        )
     }
 
     private fun readObjectArray(reader: JsonReader): JSONArray {

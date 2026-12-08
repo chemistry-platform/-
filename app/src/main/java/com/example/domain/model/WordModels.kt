@@ -25,6 +25,7 @@ data class SenseItem(
     val partOfSpeechArabic: String,
     val definition: String,
     val definitionArabic: String? = null,
+    val explanationArabic: String? = null,
     val definitionArabicIsMachine: Boolean = false,
     val examples: List<String> = emptyList(),
     val exampleTranslations: Map<String, String> = emptyMap(),
@@ -224,6 +225,40 @@ data class InformalSlangItem(
 
 @Immutable
 @Serializable
+data class CompoundPart(
+    val text: String,
+    val arabicMeaning: String = "",
+    val role: String = ""
+)
+
+@Immutable
+@Serializable
+data class CompoundSummaryItem(
+    val word: String,
+    val arabicMeaning: String = "",
+    val englishDefinition: String = "",
+    val category: String = "compound adjective"
+)
+
+@Immutable
+@Serializable
+data class CompoundWordInfo(
+    val word: String,
+    val variants: List<String> = emptyList(),
+    val category: String = "compound adjective",
+    val categoryAr: String = "صفة مركبة",
+    val formula: String = "",
+    val formulaAr: String = "",
+    val parts: List<CompoundPart> = emptyList(),
+    val arabicMeaning: String = "",
+    val englishDefinition: String = "",
+    val explanationArabic: String = "",
+    val example: String = "",
+    val exampleArabic: String = ""
+)
+
+@Immutable
+@Serializable
 data class WordEntry(
     val word: String,
     val displayWord: String = word,
@@ -260,9 +295,13 @@ data class WordEntry(
     val verbForms: List<VerbFormDetail> = emptyList(),
     val derivativeOfBaseWord: String? = null,
     val inflectedFormHeader: InflectedFormHeader? = null,
+    val compoundInfo: CompoundWordInfo? = null,
     val compoundAdjectives: List<String> = emptyList(),
     val compoundNouns: List<String> = emptyList(),
     val compoundVerbs: List<String> = emptyList(),
+    val baseCompoundAdjectives: List<CompoundSummaryItem> = emptyList(),
+    val baseCompoundNouns: List<CompoundSummaryItem> = emptyList(),
+    val baseCompoundVerbs: List<CompoundSummaryItem> = emptyList(),
     val colloquialArabic: List<ColloquialArabicVariant> = emptyList(),
     val informalSlang: List<InformalSlangItem> = emptyList(),
     val usefulPhrases: List<PhraseDetailItem> = emptyList(),

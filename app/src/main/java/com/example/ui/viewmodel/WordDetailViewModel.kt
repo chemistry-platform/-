@@ -153,6 +153,9 @@ class WordDetailViewModel(
     private val _openWordEvent = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val openWordEvent: SharedFlow<String> = _openWordEvent.asSharedFlow()
 
+    private val _openSentenceEvent = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val openSentenceEvent: SharedFlow<String> = _openSentenceEvent.asSharedFlow()
+
     val inlineTranslation: StateFlow<InstantTranslationResult?> = flowOf(null)
         .stateIn(
             scope = viewModelScope,
@@ -161,6 +164,7 @@ class WordDetailViewModel(
         )
 
     val showArabicTranslations: StateFlow<Boolean> = settingsPreferences.showArabicTranslations
+    val showVulgarMeanings: StateFlow<Boolean> = settingsPreferences.showVulgarMeanings
     val audioSpeed: StateFlow<Float> = settingsPreferences.audioSpeed
 
     private val _isDownloadingPack = MutableStateFlow(false)
@@ -462,6 +466,20 @@ class WordDetailViewModel(
         openWordJob = viewModelScope.launch {
             repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)
             loadWord(cleaned)
+        }
+    }
+
+    fun submitInlineDirectSearch(rawQuery: String = _inlineQuery.value) {
+        val cleaned = rawQuery.trim()
+        if (cleaned.isEmpty()) return
+        openWordJob?.cancel()
+        openWordJob = viewModelScope.launch {
+            if (repository.isDirectDictionaryOrCompoundQuery(cleaned)) {
+                repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)
+                loadWord(cleaned)
+            } else {
+                _openSentenceEvent.emit(cleaned)
+            }
         }
     }
 

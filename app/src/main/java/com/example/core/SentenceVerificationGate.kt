@@ -174,4 +174,110 @@ object SentenceVerificationGate {
         }
         return t
     }
+
+    private val GENERIC_TEMPLATE_EXAMPLE_PATTERNS = listOf(
+        Regex("^I [a-z]+ every day\\.$", RegexOption.IGNORE_CASE),
+        Regex("^He [a-z]+ regularly\\.$", RegexOption.IGNORE_CASE),
+        Regex("^She [a-z]+ yesterday\\.$", RegexOption.IGNORE_CASE),
+        Regex("^It has been [a-z]+\\.$", RegexOption.IGNORE_CASE),
+        Regex("^They are [a-z]+ now\\.$", RegexOption.IGNORE_CASE),
+        Regex("^(?:أقوم|يفعل|فعلت|هم يفعلون) ذلك \\(", RegexOption.IGNORE_CASE),
+        Regex("^Eat bread\\.?$", RegexOption.IGNORE_CASE),
+        Regex("^Example sentence for\\b", RegexOption.IGNORE_CASE)
+    )
+
+    private fun normalizeArabicContentStem(rawToken: String): String {
+        val norm = ArabicTextUtils.normalizeArabicForMatching(rawToken).trim()
+        if (norm.isEmpty() || norm in AR_STOPWORDS) return ""
+        for (pref in listOf("وال", "بال", "كال", "فال", "لل", "ال")) {
+            if (norm.startsWith(pref) && norm.length - pref.length >= 3) {
+                return norm.substring(pref.length)
+            }
+        }
+        if (norm.length >= 4 && norm[0] in charArrayOf('و', 'ل', 'ب', 'ك', 'ف')) {
+            return norm.substring(1)
+        }
+        return norm
+    }
+
+    fun hasRepeatedArabicTokens(text: String): Boolean {
+        val rawTokens = Regex("[\\u0600-\\u06FF]+")
+            .findAll(text)
+            .map { it.value }
+            .toList()
+        if (rawTokens.size < 2) return false
+        val stems = rawTokens
+            .map { normalizeArabicContentStem(it) }
+            .filter { it.length >= 3 }
+        for (i in stems.indices) {
+            val end = minOf(stems.size, i + 1 + 5)
+            for (j in (i + 1) until end) {
+                if (stems[i] == stems[j]) return true
+            }
+        }
+        return false
+    }
+
+    fun isCleanArabicGloss(text: String, maxWords: Int = 8): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return false
+        if (!ArabicTextUtils.containsArabicLetters(trimmed)) return false
+        if (hasRepeatedArabicTokens(trimmed)) return false
+        val wordCount = trimmed.split(Regex("\\s+")).count { it.isNotBlank() }
+        if (wordCount > maxWords) return false
+        return true
+    }
+
+    fun isCleanArabicExplanation(text: String, maxWords: Int = 38): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return false
+        if (!ArabicTextUtils.containsArabicLetters(trimmed)) return false
+        if (hasRepeatedArabicTokens(trimmed)) return false
+        val wordCount = trimmed.split(Regex("\\s+")).count { it.isNotBlank() }
+        return wordCount in 1..maxWords
+    }
+
+    fun isTemplateExample(example: String): Boolean {
+        val clean = example.trim()
+        if (clean.length < 6) return true
+        return GENERIC_TEMPLATE_EXAMPLE_PATTERNS.any { it.containsMatchIn(clean) }
+    }
+
+    fun exampleMatchesWord(example: String, targetWord: String): Boolean {
+        val cleanEx = example.trim()
+        val cleanTarget = targetWord.trim().lowercase(Locale.US)
+        if (cleanEx.isEmpty() || isTemplateExample(cleanEx)) return false
+        if (cleanTarget.isEmpty()) return true
+        if (ArabicTextUtils.containsArabicLetters(cleanTarget)) {
+            val normEx = ArabicTextUtils.normalizeArabicForMatching(cleanEx)
+            val normTgt = ArabicTextUtils.normalizeArabicForMatching(cleanTarget)
+            return normEx.contains(normTgt)
+        }
+        val lowerEx = cleanEx.lowercase(Locale.US)
+        val stem = if (cleanTarget.length >= 4) cleanTarget.dropLast(1) else cleanTarget
+        return lowerEx.contains(cleanTarget) || (stem.length >= 3 && Regex("\\b${Regex.escape(stem)}[a-z'-]*\\b").containsMatchIn(lowerEx))
+    }
+
+    fun cleanSynonymList(
+        items: List<String>,
+        headword: String,
+        maxCount: Int = 25
+    ): List<String> {
+        val headNorm = ArabicTextUtils.normalizeForKey(headword)
+        val seen = LinkedHashSet<String>()
+        val out = ArrayList<String>(minOf(items.size, maxCount))
+        for (raw in items) {
+            val cleaned = raw.trim().trim('.', ',', ';', ':', '!', '?', '"', '\'', '(', ')')
+            if (cleaned.length < 2 || cleaned.length > 48) continue
+            if (cleaned.contains('\n') || cleaned.count { it == ' ' } >= 4) continue
+            if (cleaned.startsWith("(") || cleaned.contains("http", ignoreCase = true)) continue
+            val norm = ArabicTextUtils.normalizeForKey(cleaned)
+            if (norm.isEmpty() || norm == headNorm) continue
+            if (seen.add(norm)) {
+                out.add(cleaned)
+                if (out.size >= maxCount) break
+            }
+        }
+        return out
+    }
 }

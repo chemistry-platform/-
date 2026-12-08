@@ -479,13 +479,14 @@ class DictionaryPackAndSearchTest {
             initialDirection = LanguageDirection.EN_TO_AR
         )
 
+        var openedWord: String? = null
         composeRule.setContent {
             AlMakhzanjiTheme(themeMode = ThemeMode.LIGHT) {
                 QuickTranslateScreen(
                     viewModel = viewModel,
                     audioManager = audioManager,
                     onBack = {},
-                    onOpenWord = {},
+                    onOpenWord = { openedWord = it },
                     onOpenSentence = {}
                 )
             }
@@ -507,7 +508,7 @@ class DictionaryPackAndSearchTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("quick_translate_clear").assertIsDisplayed()
-        // Instant box & direct_lookup must NOT appear while typing before clicking Search icon
+        // Instant box & direct_lookup must NOT appear while typing
         assertEquals(0, composeRule.onAllNodesWithTag("instant_translation_card").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("direct_lookup_button").fetchSemanticsNodes().size)
 
@@ -527,30 +528,24 @@ class DictionaryPackAndSearchTest {
             .performScrollToNode(hasTestTag("suggestion_concept"))
         composeRule.onNodeWithTag("suggestion_concept").assertIsDisplayed()
 
-        // Pressing the search icon reveals the instant box below the search bar
+        // Rule B1: Pressing the search icon navigates directly in 1 tap (no second preview screen)
         composeRule.onNodeWithTag("quick_translate_search_button").performClick()
         composeRule.waitForIdle()
         org.robolectric.shadows.ShadowLooper.shadowMainLooper().idleFor(200, TimeUnit.MILLISECONDS)
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             org.robolectric.shadows.ShadowLooper.shadowMainLooper().idleFor(50, TimeUnit.MILLISECONDS)
             composeRule.mainClock.advanceTimeByFrame()
-            viewModel.isSearchSubmitted.value && viewModel.instantTranslation.value != null
+            openedWord == "conc"
         }
-        composeRule.onNodeWithTag("quick_translate_list")
-            .performScrollToNode(hasTestTag("instant_translation_card"))
-        composeRule.onNodeWithTag("instant_translation_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("quick_translate_list")
-            .performScrollToNode(hasTestTag("direct_lookup_button"))
-        composeRule.onNodeWithTag("direct_lookup_button").assertIsDisplayed()
+        assertEquals("conc", openedWord)
 
-        // Tap X clear button: field becomes empty, results & box reset, focus remains on input
+        // Tap X clear button: field becomes empty, results reset, focus remains on input
         composeRule.onNodeWithTag("quick_translate_clear").performClick()
         composeRule.waitForIdle()
 
         assertEquals("", viewModel.query.value)
         assertTrue(viewModel.suggestions.value.isEmpty())
         assertEquals(0, composeRule.onAllNodesWithTag("quick_translate_clear").fetchSemanticsNodes().size)
-        assertEquals(0, composeRule.onAllNodesWithTag("instant_translation_card").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("suggestion_concern").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("quick_translate_input").assertIsFocused()
 

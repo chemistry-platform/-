@@ -119,6 +119,7 @@ fun MoreScreen(
     val sentenceAccent by viewModel.sentenceAccent.collectAsStateWithLifecycle()
     val showArabicTranslations by viewModel.showArabicTranslations.collectAsStateWithLifecycle()
     val literalTranslation by viewModel.literalTranslation.collectAsStateWithLifecycle()
+    val showVulgarMeanings by viewModel.showVulgarMeanings.collectAsStateWithLifecycle()
     val autoDownloadPacksOnWifi by viewModel.autoDownloadPacksOnWifi.collectAsStateWithLifecycle()
     val accountSession by viewModel.accountSession.collectAsStateWithLifecycle()
     val isDeletingAccount by viewModel.isDeletingAccount.collectAsStateWithLifecycle()
@@ -823,6 +824,38 @@ fun MoreScreen(
                                 onCheckedChange = { viewModel.setLiteralTranslation(it) },
                                 colors = SwitchDefaults.colors(checkedTrackColor = colors.primary),
                                 modifier = Modifier.testTag("setting_literal_translation_switch")
+                            )
+                        }
+
+                        HorizontalDivider(color = semantic.divider)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Show vulgar and offensive meanings",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurface
+                                )
+                                Text(
+                                    text = StaticLabels.arabicFor("Show vulgar and offensive meanings"),
+                                    style = ArabicSublineStyle,
+                                    color = semantic.arabicText
+                                )
+                                Text(
+                                    text = "Hidden by default for safer reading (default OFF)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = showVulgarMeanings,
+                                onCheckedChange = { viewModel.setShowVulgarMeanings(it) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = colors.primary),
+                                modifier = Modifier.testTag("setting_show_vulgar_switch")
                             )
                         }
                     }
