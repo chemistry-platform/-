@@ -37,6 +37,56 @@ jobs:
           java-version: 17
           cache: gradle
 
+      - name: Cache Robolectric Maven artifacts (~/.m2)
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: robolectric-sdk34-m2-${{ runner.os }}
+          restore-keys: |
+            robolectric-sdk34-m2-
+
+      - name: Generate debug.keystore for debug signing
+        run: |
+          if [ ! -f "${{ github.workspace }}/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "${{ github.workspace }}/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Pre-fetch Robolectric SDK 34 instrumented jar (with mirror fallback)
+        run: |
+          BASE_PATH="org/robolectric/android-all-instrumented/14-robolectric-10818077-i7"
+          DEST="$HOME/.m2/repository/$BASE_PATH"
+          mkdir -p "$DEST"
+          for EXT in pom jar; do
+            FILE="android-all-instrumented-14-robolectric-10818077-i7.$EXT"
+            if [ -s "$DEST/$FILE" ]; then
+              echo "Cached $FILE already present."
+              continue
+            fi
+            OK=0
+            for URL in \
+              "https://repo1.maven.org/maven2/$BASE_PATH/$FILE" \
+              "https://repo.maven.apache.org/maven2/$BASE_PATH/$FILE"; do
+              echo "Fetching $URL ..."
+              if curl -fL --retry 4 --retry-delay 5 --retry-all-errors -A "GitHubActions-Robolectric/1.0" -o "$DEST/$FILE.tmp" "$URL"; then
+                mv "$DEST/$FILE.tmp" "$DEST/$FILE"
+                OK=1
+                break
+              fi
+            done
+            if [ "$OK" -ne 1 ]; then
+              rm -f "$DEST/$FILE.tmp"
+              echo "::warning::Mirror pre-fetch failed for $FILE; Gradle/Robolectric will attempt download."
+            fi
+          done
+
       - name: Grant execute permission for Gradle
         run: |
           if [ ! -f "./gradlew" ]; then
@@ -45,7 +95,19 @@ jobs:
           chmod +x ./gradlew
 
       - name: Run Android unit & Robolectric Compose UI tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: |
+          for attempt in 1 2 3; do
+            echo "Running :app:testDebugUnitTest (attempt $attempt/3)..."
+            if ./gradlew :app:testDebugUnitTest \
+              -Drobolectric.offline=false \
+              -Drobolectric.dependency.repo.url=https://repo1.maven.org/maven2 \
+              --no-daemon; then
+              exit 0
+            fi
+            echo "Attempt $attempt failed; retrying in 10s..."
+            sleep 10
+          done
+          exit 1
 
       - name: Compile instrumented Compose UI tests
         run: ./gradlew :app:compileDebugAndroidTestKotlin --no-daemon
@@ -73,6 +135,20 @@ jobs:
           java-version: 17
           cache: gradle
 
+      - name: Generate debug.keystore for debug signing
+        run: |
+          if [ ! -f "${{ github.workspace }}/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "${{ github.workspace }}/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Enable KVM for Android emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -93,6 +169,21 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.SearchFlowInstrumentedTest --no-daemon
+
+      - name: Print connected Android test summary
+        if: always()
+        run: |
+          python3 - << 'PYEOF'
+          import glob, xml.etree.ElementTree as ET
+          files = sorted(glob.glob("app/build/outputs/androidTest-results/connected/**/TEST-*.xml", recursive=True))
+          print(f"Found {len(files)} connected test XML result file(s).")
+          for f in files:
+              root = ET.parse(f).getroot()
+              print(f"Suite {root.attrib.get('name')}: tests={root.attrib.get('tests')}, failures={root.attrib.get('failures')}, errors={root.attrib.get('errors')}, skipped={root.attrib.get('skipped')}")
+              for tc in root.findall("testcase"):
+                  status = "FAIL" if (tc.find("failure") is not None or tc.find("error") is not None) else "PASS"
+                  print(f"  [{status}] {tc.attrib.get('classname')}.{tc.attrib.get('name')} ({tc.attrib.get('time')}s)")
+          PYEOF
 
       - name: Upload instrumented test report
         if: always()

@@ -20,19 +20,39 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Cache dictionary dumps, OPUS-MT round-trip cache & Argos models
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/lexicon_build_cache
+            ~/.local/share/argos-translate
+          key: lexicon-pack-cache-v4-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            lexicon-pack-cache-v4-${{ runner.os }}-
+
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install --extra-index-url https://download.pytorch.org/whl/cpu torch
           pip install nltk wordfreq argostranslate
 
+      - name: Snapshot previous good dictionary-pack release (fallback check)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p prev_pack
+          gh release download dictionary-pack \
+            --repo "${{ github.repository }}" \
+            -p "dictionary-pack.json.gz" \
+            -D prev_pack || echo "No previous dictionary-pack release found (first run)."
+
       - name: Build dictionary-pack.json.gz (< 80 MB)
         run: |
           python3 .github/scripts/build_dictionary_pack.py \
             --out dictionary-pack.json.gz \
-            --fail-on-gate \
-            --report-out pack_quality_report.json \
-            --markdown-report pack_quality_report.md
+            --cache-dir "$HOME/.cache/lexicon_build_cache" \
+            --skip-gate-report \
+            --report-out pack_quality_report.json
 
       - name: Verify pack size, golden gates, and Arabic collision stats
         if: always()
@@ -56,6 +76,10 @@ jobs:
           if [ "$SIZE" -ge 83886080 ]; then
             echo "::error::dictionary-pack.json.gz is >= 80 MB ($SIZE bytes)."
             exit 1
+          fi
+          if [ "$GATE_RC" -ne 0 ] && [ -f prev_pack/dictionary-pack.json.gz ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY" || true
+            echo "> **Fallback active:** Quality gates failed on the new build. The existing \`dictionary-pack\` release asset was preserved unchanged." >> "$GITHUB_STEP_SUMMARY" || true
           fi
           python -c "import gzip,json; s=json.load(gzip.open('dictionary-pack.json.gz','rt',encoding='utf-8'))['stats']; print('Pack stats:', s); assert s.get('ambiguous_skeletons',0)>0"
           exit $GATE_RC

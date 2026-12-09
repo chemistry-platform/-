@@ -2460,14 +2460,13 @@ class LexiconRepository(
         val online = networkMonitor.isOnline()
         val mtHeadwordResult: Pair<List<String>, Boolean> = when {
             compoundInfo != null -> {
-                val ar = compoundInfo!!.arabicMeaning
+                val ar = compoundInfo.arabicMeaning
                 (if (ar.isNotBlank()) listOf(ar) else emptyList()) to false
             }
             curatedIdiom != null -> listOf(curatedIdiom.arabicMeaning) to false
             exactPackIdiom != null -> {
-                val p = exactPackIdiom!!
-                val ar = p.arabicMeaning.takeIf { it.isNotBlank() }
-                    ?: if (p.englishDefinition.isNotBlank()) translateDefinitionOnlyToArabic(p.englishDefinition) else null
+                val ar = exactPackIdiom.arabicMeaning.takeIf { it.isNotBlank() }
+                    ?: if (exactPackIdiom.englishDefinition.isNotBlank()) translateDefinitionOnlyToArabic(exactPackIdiom.englishDefinition) else null
                 (if (!ar.isNullOrBlank()) listOf(ar) else emptyList()) to false
             }
             isMultiWord -> {
@@ -2493,7 +2492,7 @@ class LexiconRepository(
             }
         }
 
-        val cachedMissingAudio = (freeDictPayload?.usAudioUrl.isNullOrBlank() || freeDictPayload?.ukAudioUrl.isNullOrBlank())
+        val cachedMissingAudio = freeDictPayload?.let { it.usAudioUrl.isNullOrBlank() || it.ukAudioUrl.isNullOrBlank() } ?: true
         val shouldTryWikimedia = online && wikimediaCommonsApi != null && needWikimediaAudio && (needFreeDict || cachedMissingAudio)
         val anyRemoteNeeded = online && (needFreeDict || needWiktionary || needDatamuse || needTatoeba || shouldTryWikimedia)
 

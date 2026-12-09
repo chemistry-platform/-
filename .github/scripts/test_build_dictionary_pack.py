@@ -520,6 +520,129 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertTrue(changed)
         self.assertEqual(repaired, "للقيام")
 
+    def test_ci_hard_gate_fixes_and_cached_mt_coverage(self):
+        from collections import defaultdict
+
+        # 1) Extended form-of detection (paren markers, "past of", bare "of <word>", p.t./pa.t.)
+        self.assertEqual(bdp.extract_form_of_info("(archaic) past tense of cleave.", None)[0], True)
+        self.assertEqual(bdp.extract_form_of_info("past of run.", None), (True, "pa. t.", "run"))
+        self.assertEqual(bdp.extract_form_of_info("of walk", None), (True, "form", "walk"))
+        self.assertEqual(bdp.extract_form_of_info("(dated) pa. t. of bind.", None), (True, "pa. t.", "bind"))
+        self.assertFalse(bdp.extract_form_of_info("of course", None)[0])
+        self.assertFalse(bdp.extract_form_of_info("of metal or wood", None)[0])
+
+        # 2) Lemma hijack resolution on frequent words with own senses (rent->rend, bad->bide) vs legitimate irregulars
+        words_map = {
+            "rend": {"word": "rend", "lang": "en", "rank": 15000, "senses": [{"pos": "verb", "def": "tear apart", "ar": "يُمَزِّقُ"}]},
+            "rent": {
+                "word": "rent",
+                "lang": "en",
+                "rank": 700,
+                "senses": [{"pos": "noun", "def": "payment for property", "ar": "إِيجَار"}],
+                "inflectionOf": {"base": "rend", "label": "Past simple", "pos": "verb"},
+            },
+            "bad": {
+                "word": "bad",
+                "lang": "en",
+                "rank": 150,
+                "senses": [{"pos": "adjective", "def": "of poor quality", "ar": "سَيِّئ"}],
+                "inflectionOf": {"base": "bide", "label": "Past simple", "pos": "verb"},
+            },
+            "catch": {"word": "catch", "lang": "en", "rank": 400, "senses": [{"pos": "verb", "def": "seize", "ar": "يُمْسِكُ"}]},
+            "caught": {
+                "word": "caught",
+                "lang": "en",
+                "rank": 600,
+                "senses": [],
+                "inflectionOf": {"base": "catch", "label": "Past participle", "pos": "verb"},
+            },
+        }
+        rev = defaultdict(dict)
+        bdp.resolve_inflection_links_and_inherit_base(words_map, rev, freq_ranks={"rent": 700, "rend": 15000, "bad": 150, "bide": 9000})
+        self.assertNotIn("inflectionOf", words_map["rent"])
+        self.assertNotIn("inflectionOf", words_map["bad"])
+        self.assertEqual(words_map["caught"]["inflectionOf"]["base"], "catch")
+        self.assertTrue(words_map["caught"]["senses"])
+
+        # 3) "human" relatedTerms keeps golden 3 items even when >10 other terms pre-exist and removes from idioms_map
+        words_map["human"] = {
+            "word": "human",
+            "lang": "en",
+            "rank": 350,
+            "senses": [{"pos": "noun", "def": "person", "ar": "إِنْسَان"}],
+            "relatedTerms": [{"term": f"human term {i}", "ar": "مُصْطَلَح"} for i in range(12)],
+        }
+        idioms_map = {
+            "human immunodeficiency virus": {
+                "phrase": "human immunodeficiency virus",
+                "def": "virus",
+                "defAr": "فيروس",
+                "ar": "فيروس",
+                "ex": "HIV is human immunodeficiency virus.",
+                "exAr": "مثال",
+                "pos": "noun",
+            },
+            "dirty idiom": {
+                "phrase": "dirty idiom",
+                "def": "something odd",
+                "defAr": "تَعْبِير تَعْبِير",
+                "ar": "12345 bad",
+                "ex": "This is a dirty idiom test.",
+                "exAr": "هَذَا مِثَالٌ.",
+                "cat": "PHRASE",
+            },
+        }
+        bdp.apply_curated_core_words(words_map, rev, idioms_map=idioms_map)
+        human_rts = {rt["term"].lower() for rt in words_map["human"]["relatedTerms"]}
+        self.assertTrue({"human immunodeficiency virus", "human flesh search engine", "european early modern human"} <= human_rts)
+        self.assertNotIn("human immunodeficiency virus", idioms_map)
+
+        # 4) Unverified Arabic idiom is strictly removed in vocalize_pack_and_reconcile_reverse
+        bdp.vocalize_pack_and_reconcile_reverse(words_map, idioms_map, rev)
+        self.assertNotIn("dirty idiom", idioms_map)
+
+        # 5) Concise Arabic gloss extractor & cached round-trip MT reuse
+        self.assertEqual(bdp._extract_concise_arabic_gloss("يُسَافِرُ إِلَى"), "يُسَافِرُ")
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".json.gz", delete=False) as tf:
+            cache_p = tf.name
+        try:
+            t1 = bdp.LocalRoundTripTranslator(enable_mt=False, cache_path=cache_p)
+            t1.cache["|To travel by air."] = "يُسَافِرُ جَوّاً"
+            t1._dirty_writes = 1
+            t1.save_cache()
+            t2 = bdp.LocalRoundTripTranslator(enable_mt=False, cache_path=cache_p)
+            exp_ar, gloss_ar = t2.translate_definition_and_gloss_verified("To travel by air.")
+            self.assertIn("يُسَافِرُ", exp_ar)
+            self.assertEqual(gloss_ar, "يُسَافِرُ جَوّاً")
+        finally:
+            if os.path.exists(cache_p):
+                os.remove(cache_p)
+
+        # 6) First-50 diagnostics output on failed hard gates
+        diag_rep = {
+            "form_of_leaks": 1,
+            "form_of_leak_samples": ["run: past of rin"],
+            "lemma_hijack_cases": 1,
+            "lemma_hijack_samples": ["rent->rend"],
+            "idioms_with_unverified_arabic": 1,
+            "idioms_with_unverified_arabic_samples": ["bad idiom | ar='' | defAr='' | exAr=''"],
+            "golden_related_terms_ok": False,
+            "golden_related_terms_details": {"missing_from_human": ["human flesh search engine"], "present_in_idioms": [], "human_related_terms": []},
+            "gates": [{"name": "form_of_leaks", "value": "1", "threshold": "== 0", "passed": False, "hard": True}],
+            "passed": False,
+        }
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            bdp.print_gate_diagnostics(diag_rep)
+        out_txt = buf.getvalue()
+        self.assertIn("FORM-OF LEAKS DIAGNOSTIC", out_txt)
+        self.assertIn("LEMMA HIJACK DIAGNOSTIC", out_txt)
+        self.assertIn("IDIOMS WITH UNVERIFIED ARABIC DIAGNOSTIC", out_txt)
+        self.assertIn("GOLDEN RELATED TERMS DIAGNOSTIC", out_txt)
+
 
 if __name__ == "__main__":
     unittest.main()

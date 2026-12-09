@@ -60,7 +60,7 @@ import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class DictionaryPackAndSearchTest {
 
     @get:Rule
