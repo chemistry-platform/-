@@ -237,6 +237,58 @@ object SentenceVerificationGate {
         return wordCount in 1..maxWords
     }
 
+    private fun dedupRepeatedArabicTokensInSegment(segment: String, window: Int = 5): String {
+        val tokens = segment.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (tokens.size < 2) return segment.trim()
+        val kept = ArrayList<String>(tokens.size)
+        val recentStems = ArrayList<String>(window)
+        for (tok in tokens) {
+            val stem = normalizeArabicContentStem(tok)
+            if (stem.length >= 3 && stem in recentStems) {
+                continue
+            }
+            kept.add(tok)
+            if (stem.length >= 3) {
+                recentStems.add(stem)
+                if (recentStems.size > window) recentStems.removeAt(0)
+            }
+        }
+        return kept.joinToString(" ").trim(' ', '؛', ';', '،', ',')
+    }
+
+    fun repairArabicGloss(raw: String, maxItems: Int = 6): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || !ArabicTextUtils.containsArabicLetters(trimmed)) return null
+        val seen = LinkedHashSet<String>()
+        val cleanParts = ArrayList<String>()
+        for (seg in trimmed.split('؛', ';')) {
+            var s = seg.trim()
+                .replace(Regex("\\s*\\([A-Za-z0-9\\s.,'-]+\\)"), "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            if (s.isEmpty()) continue
+            if (hasRepeatedArabicTokens(s)) {
+                s = dedupRepeatedArabicTokensInSegment(s, window = 5)
+            }
+            if (s.isEmpty() || !isCleanArabicGloss(s, maxWords = 8)) continue
+            val norm = ArabicTextUtils.normalizeArabicForMatching(s)
+            if (norm.isNotEmpty() && seen.add(norm)) {
+                cleanParts.add(s)
+                if (cleanParts.size >= maxItems) break
+            }
+        }
+        return cleanParts.takeIf { it.isNotEmpty() }?.joinToString("؛ ")
+    }
+
+    fun repairArabicExplanation(raw: String, maxWords: Int = 38): String? {
+        var s = raw.trim().replace(Regex("\\s+"), " ")
+        if (s.isEmpty() || !ArabicTextUtils.containsArabicLetters(s)) return null
+        if (hasRepeatedArabicTokens(s)) {
+            s = dedupRepeatedArabicTokensInSegment(s, window = 5)
+        }
+        return s.takeIf { isCleanArabicExplanation(it, maxWords = maxWords) }
+    }
+
     fun isTemplateExample(example: String): Boolean {
         val clean = example.trim()
         if (clean.length < 6) return true

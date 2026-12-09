@@ -607,7 +607,7 @@ object VerbFormsGenerator {
                 VerbFormDetail("Third person singular", "المفرد الغائب", spec.v3s, spec.arV1, "Present simple", spec.exV3s, spec.exV3sAr),
                 VerbFormDetail("Past simple (V2)", "الماضي البسيط", spec.v2, spec.arV2, "Past simple", spec.exV2, spec.exV2Ar),
                 VerbFormDetail("Past participle (V3)", "التصريف الثالث", spec.v3, spec.arV3, "Present perfect / Passive", spec.exV3, spec.exV3Ar),
-                VerbFormDetail("Present participle (V-ing)", "اسم الفاعل / المستمر", spec.ving, spec.arV1, "Present continuous", spec.exVing, spec.exVingAr)
+                VerbFormDetail("Present participle (V-ing)", "المضارع المستمر (V-ing)", spec.ving, spec.arV1, "Present continuous", spec.exVing, spec.exVingAr)
             )
         }
 
@@ -636,7 +636,7 @@ object VerbFormsGenerator {
             VerbFormDetail("Third person singular", "المفرد الغائب", sForm, arGloss, "Present simple", "", ""),
             VerbFormDetail("Past simple (V2)", "الماضي البسيط", edForm, "$arGloss (ماضٍ)", "Past simple", "", ""),
             VerbFormDetail("Past participle (V3)", "التصريف الثالث", edForm, "$arGloss (اسم مفعول)", "Present perfect / Passive", "", ""),
-            VerbFormDetail("Present participle (V-ing)", "اسم الفاعل / المستمر", ingForm, "$arGloss (مستمر)", "Present continuous", "", "")
+            VerbFormDetail("Present participle (V-ing)", "المضارع المستمر (V-ing)", ingForm, "$arGloss (مستمر)", "Present continuous", "", "")
         )
     }
 

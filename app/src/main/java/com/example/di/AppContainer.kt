@@ -161,7 +161,8 @@ class AppContainer(context: Context) {
             context = appContext,
             dao = database.lexiconDao(),
             okHttpClient = okHttpClient,
-            networkMonitor = networkMonitor
+            networkMonitor = networkMonitor,
+            onPackCacheInvalidated = { repository.clearMemoryCaches() }
         )
     }
 

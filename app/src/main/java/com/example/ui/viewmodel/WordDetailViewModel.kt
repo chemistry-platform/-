@@ -7,6 +7,7 @@ import com.example.core.ArabicTextUtils
 import com.example.core.ContextualTranslationAnalyzer
 import com.example.core.OfflinePackManager
 import com.example.core.OfflinePackState
+import com.example.core.SearchTraceLogger
 import com.example.core.TranslationManager
 import com.example.core.UserSettingsPreferences
 import com.example.data.repository.LexiconRepository
@@ -42,6 +43,12 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 import com.example.core.AppLanguage
+
+enum class SearchScreenMode {
+    TYPING,
+    LOADING_ENTRY,
+    SHOWING_ENTRY
+}
 
 enum class UsageFilterOption(val labelAr: String, val labelEn: String) {
     ALL("الكل", "All"),
@@ -91,6 +98,9 @@ class WordDetailViewModel(
 
     private val _isSearchingInline = MutableStateFlow(false)
     val isSearchingInline: StateFlow<Boolean> = _isSearchingInline.asStateFlow()
+
+    private val _searchMode = MutableStateFlow(SearchScreenMode.SHOWING_ENTRY)
+    val searchMode: StateFlow<SearchScreenMode> = _searchMode.asStateFlow()
 
     private val _isLoadingInline = MutableStateFlow(false)
     val isLoadingInline: StateFlow<Boolean> = _isLoadingInline.asStateFlow()
@@ -269,13 +279,19 @@ class WordDetailViewModel(
         val changed = value != _inlineQuery.value
         _inlineQuery.value = value
         if (changed) {
+            openWordJob?.cancel()
+            loadJob?.cancel()
             _isSearchingInline.value = true
+            _searchMode.value = SearchScreenMode.TYPING
+            _activeEntryWord.value = ""
+            _uiState.value = WordLoadState.Loading
             _inlineSuggestions.value = emptyList()
             _hasMoreInlineSuggestions.value = false
             _isExpandedAllInline.value = false
             _isLoadingMoreInline.value = false
             cachedFullInlineQuery = ""
             cachedFullInlineSuggestions = emptyList()
+            SearchTraceLogger.log("WordDetail", "keystroke", "query='$value'")
             if (value.isNotBlank()) {
                 _direction.value = if (ArabicTextUtils.containsArabicLetters(value)) {
                     LanguageDirection.AR_TO_EN
@@ -289,8 +305,13 @@ class WordDetailViewModel(
     }
 
     fun clearInlineSearch() {
+        openWordJob?.cancel()
+        loadJob?.cancel()
         _inlineQuery.value = ""
         _isSearchingInline.value = true
+        _searchMode.value = SearchScreenMode.TYPING
+        _activeEntryWord.value = ""
+        _uiState.value = WordLoadState.Loading
         _inlineSuggestions.value = emptyList()
         _hasMoreInlineSuggestions.value = false
         _isExpandedAllInline.value = false
@@ -298,6 +319,7 @@ class WordDetailViewModel(
         _isLoadingMoreInline.value = false
         cachedFullInlineQuery = ""
         cachedFullInlineSuggestions = emptyList()
+        SearchTraceLogger.log("WordDetail", "clear", "")
     }
 
     fun expandAllInlineSuggestions() {
@@ -366,6 +388,7 @@ class WordDetailViewModel(
         if (cleaned.isEmpty()) return
         _preferredSense.value = preferredSense
         _isSearchingInline.value = false
+        _searchMode.value = SearchScreenMode.LOADING_ENTRY
         _inlineSuggestions.value = emptyList()
         _hasMoreInlineSuggestions.value = false
         _isExpandedAllInline.value = false
@@ -373,6 +396,12 @@ class WordDetailViewModel(
         _isLoadingMoreInline.value = false
         _currentQuery.value = cleaned
         _inlineQuery.value = cleaned
+        _uiState.value = repository.peekReadyEntry(cleaned)?.let { cached ->
+            WordLoadState.Success(reorderEntryByPreferredSense(cached, preferredSense), isUpdating = false)
+        } ?: WordLoadState.Loading
+        if (_uiState.value is WordLoadState.Success) {
+            _searchMode.value = SearchScreenMode.SHOWING_ENTRY
+        }
         _direction.value = if (ArabicTextUtils.containsArabicLetters(cleaned)) {
             LanguageDirection.AR_TO_EN
         } else {
@@ -390,6 +419,7 @@ class WordDetailViewModel(
         confusablePrefetchedForWord = null
         chipMeaningsLoadedForWord = null
         phrasalsLoadedForWord = null
+        SearchTraceLogger.log("WordDetail", "load_start", "query='$cleaned'")
 
         loadJob?.cancel()
         chipMeaningsJob?.cancel()
@@ -397,6 +427,9 @@ class WordDetailViewModel(
         loadJob = viewModelScope.launch {
             var switchedToFallback = false
             repository.observeWordEntry(cleaned, forceRefresh = forceRefresh).collect { state ->
+                if (_searchMode.value == SearchScreenMode.TYPING || _currentQuery.value != cleaned && !switchedToFallback) {
+                    return@collect
+                }
                 when (state) {
                     is WordLoadState.Loading -> {
                         // Hold screen silently without displaying a loading state
@@ -405,6 +438,12 @@ class WordDetailViewModel(
                         val orderedEntry = reorderEntryByPreferredSense(state.entry, preferredSense)
                         _activeEntryWord.value = orderedEntry.displayWord
                         _uiState.value = WordLoadState.Success(orderedEntry, isUpdating = false)
+                        _searchMode.value = SearchScreenMode.SHOWING_ENTRY
+                        SearchTraceLogger.log(
+                            "WordDetail",
+                            "commit_entry",
+                            "word='${orderedEntry.word}' senses=${orderedEntry.posGroups.sumOf { it.senses.size }}"
+                        )
                         populateChipMeanings(orderedEntry, fetchMissing = true)
                         if (orderedEntry.confusableCandidates.isNotEmpty() &&
                             confusablePrefetchedForWord != orderedEntry.word
@@ -429,6 +468,7 @@ class WordDetailViewModel(
                             _inlineQuery.value = fallbackWord
                             repository.observeWordEntry(fallbackWord, forceRefresh = false)
                                 .collect { fbState ->
+                                    if (_searchMode.value == SearchScreenMode.TYPING) return@collect
                                     when (fbState) {
                                         is WordLoadState.Loading -> Unit
                                         is WordLoadState.Success -> {
@@ -444,14 +484,20 @@ class WordDetailViewModel(
                                                 loadPhrasalsForEntry(orderedFb)
                                             }
                                             _uiState.value = WordLoadState.Success(orderedFb, isUpdating = false)
+                                            _searchMode.value = SearchScreenMode.SHOWING_ENTRY
+                                            SearchTraceLogger.log("WordDetail", "commit_fallback", "word='${orderedFb.word}'")
                                         }
                                         is WordLoadState.Error -> {
                                             _uiState.value = fbState
+                                            _searchMode.value = SearchScreenMode.SHOWING_ENTRY
+                                            SearchTraceLogger.log("WordDetail", "error", "word='$fallbackWord' msg='${fbState.message}'")
                                         }
                                     }
                                 }
                         } else {
                             _uiState.value = state
+                            _searchMode.value = SearchScreenMode.SHOWING_ENTRY
+                            SearchTraceLogger.log("WordDetail", "error", "word='$cleaned' msg='${state.message}'")
                         }
                     }
                 }
@@ -463,16 +509,26 @@ class WordDetailViewModel(
         val cleaned = word.trim()
         if (cleaned.isEmpty()) return
         openWordJob?.cancel()
+        loadJob?.cancel()
+        _isSearchingInline.value = false
+        _searchMode.value = SearchScreenMode.LOADING_ENTRY
+        _uiState.value = WordLoadState.Loading
+        SearchTraceLogger.log("WordDetail", "suggestion_tap", "word='$cleaned'")
         openWordJob = viewModelScope.launch {
             repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)
             loadWord(cleaned)
         }
     }
 
-    fun submitInlineDirectSearch(rawQuery: String = _inlineQuery.value) {
-        val cleaned = rawQuery.trim()
+    fun submitInlineDirectSearch(rawQuery: String? = null) {
+        val cleaned = (rawQuery ?: _inlineQuery.value).trim()
         if (cleaned.isEmpty()) return
         openWordJob?.cancel()
+        loadJob?.cancel()
+        _isSearchingInline.value = false
+        _searchMode.value = SearchScreenMode.LOADING_ENTRY
+        _uiState.value = WordLoadState.Loading
+        SearchTraceLogger.log("WordDetail", "submit", "query='$cleaned'")
         openWordJob = viewModelScope.launch {
             if (repository.isDirectDictionaryOrCompoundQuery(cleaned)) {
                 repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)

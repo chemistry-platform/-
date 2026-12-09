@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.ArabicTextUtils
 import com.example.core.OfflinePackManager
 import com.example.core.OfflinePackState
+import com.example.core.SearchTraceLogger
 import com.example.data.local.SearchHistoryEntity
 import com.example.data.repository.LexiconRepository
 import com.example.domain.model.InstantTranslationResult
@@ -62,6 +63,9 @@ class QuickTranslateViewModel(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _searchMode = MutableStateFlow(SearchScreenMode.TYPING)
+    val searchMode: StateFlow<SearchScreenMode> = _searchMode.asStateFlow()
 
     private val _suggestions = MutableStateFlow<List<SearchSuggestion>>(emptyList())
     val suggestions: StateFlow<List<SearchSuggestion>> = _suggestions.asStateFlow()
@@ -171,21 +175,31 @@ class QuickTranslateViewModel(
         val cleaned = word.trim()
         if (cleaned.isEmpty()) return
         openWordJob?.cancel()
+        _searchMode.value = SearchScreenMode.LOADING_ENTRY
+        SearchTraceLogger.log("QuickTranslate", "suggestion_tap", "word='$cleaned'")
         openWordJob = viewModelScope.launch {
             repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)
+            _searchMode.value = SearchScreenMode.SHOWING_ENTRY
+            SearchTraceLogger.log("QuickTranslate", "emit_open_word", "word='$cleaned'")
             _openWordEvent.emit(cleaned)
         }
     }
 
-    fun submitDirectSearch(rawQuery: String = _query.value) {
-        val cleaned = rawQuery.trim()
+    fun submitDirectSearch(rawQuery: String? = null) {
+        val cleaned = (rawQuery ?: _query.value).trim()
         if (cleaned.isEmpty()) return
         openWordJob?.cancel()
+        _searchMode.value = SearchScreenMode.LOADING_ENTRY
+        SearchTraceLogger.log("QuickTranslate", "submit", "query='$cleaned'")
         openWordJob = viewModelScope.launch {
             if (repository.isDirectDictionaryOrCompoundQuery(cleaned)) {
                 repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)
+                _searchMode.value = SearchScreenMode.SHOWING_ENTRY
+                SearchTraceLogger.log("QuickTranslate", "emit_open_word", "word='$cleaned'")
                 _openWordEvent.emit(cleaned)
             } else {
+                _searchMode.value = SearchScreenMode.SHOWING_ENTRY
+                SearchTraceLogger.log("QuickTranslate", "emit_open_sentence", "query='$cleaned'")
                 _openSentenceEvent.emit(cleaned)
             }
         }
@@ -286,6 +300,8 @@ class QuickTranslateViewModel(
         val trimmed = _query.value.trim()
         if (trimmed.isNotEmpty()) {
             _submittedQuery.value = trimmed
+            _searchMode.value = SearchScreenMode.SHOWING_ENTRY
+            SearchTraceLogger.log("QuickTranslate", "submit_instant", "query='$trimmed'")
         }
     }
 
@@ -294,6 +310,8 @@ class QuickTranslateViewModel(
         _query.value = newValue
         if (changed) {
             // Immediately remove old results and previous state when even one letter changes
+            openWordJob?.cancel()
+            _searchMode.value = SearchScreenMode.TYPING
             _submittedQuery.value = null
             _suggestions.value = emptyList()
             _hasMoreSuggestions.value = false
@@ -301,6 +319,7 @@ class QuickTranslateViewModel(
             _isLoadingMore.value = false
             cachedFullQuery = ""
             cachedFullSuggestions = emptyList()
+            SearchTraceLogger.log("QuickTranslate", "keystroke", "query='$newValue'")
         }
         if (newValue.isNotBlank()) {
             _direction.value = if (ArabicTextUtils.containsArabicLetters(newValue)) {

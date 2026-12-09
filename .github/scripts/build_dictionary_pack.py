@@ -7,9 +7,12 @@ Builds `dictionary-pack.json.gz` (< 80 MB, target 40-60 MB) from free, open ling
   4. Tatoeba EN<->AR bilingual sentence pairs (CC BY 2.0 FR)
   5. Optional local Argos Translate (MIT / OPUS-MT CPU) with strict round-trip definition check
 
-Outputs schema v2/v3 compatible with `OfflinePackManager.importPackFromJsonStream`:
+Outputs schema v4 compatible with `OfflinePackManager.importPackFromJsonStream`:
 {
-  "version": 3,
+  "version": 4,
+  "packSchemaVersion": 4,
+  "packBuildId": "...",
+  "meta": {"packSchemaVersion": 4, "packBuildId": "...", "generatedAt": "..."},
   "generated_at": "...",
   "stats": {...},
   "words": [...],
@@ -32,11 +35,15 @@ import tarfile
 import urllib.request
 from collections import Counter, defaultdict
 
+PACK_SCHEMA_VERSION = 4
 TARGET_IDEAL_BYTES = 58 * 1024 * 1024
 MAX_PACK_BYTES = 79 * 1024 * 1024  # Strict < 80 MB with safety margin
 MAX_TOP_FREQ_WORDS = 60_000
-MAX_SENSES_PER_WORD = 14
+MAX_SENSES_PER_POS_TOP20K = 40
+MAX_SENSES_PER_POS_DEFAULT = 25
+MAX_SENSES_PER_WORD = 80
 MAX_EXAMPLES_PER_SENSE = 1
+MAX_REVERSE_FORMS = 60_000
 MAX_REVERSE_MATCHES = 24
 MAX_MT_SENSES = 12_000
 MAX_MT_IDIOMS = 15_000
@@ -61,7 +68,7 @@ PARTICLE_WORDS = {
     "up", "down", "in", "out", "on", "off", "over", "away", "back", "through",
     "into", "onto", "around", "about", "along", "after", "across", "by", "for",
     "from", "to", "with", "at", "of", "forth", "apart", "aside", "under", "upon",
-    "granted", "ahead", "aback", "apart", "together",
+    "granted", "ahead", "aback", "together",
 }
 
 FORM_OF_GLOSS_RE = re.compile(
@@ -78,9 +85,36 @@ FORM_OF_GLOSS_RE = re.compile(
     r"superlative(?: degree)?|"
     r"inflection|"
     r"alternative (?:spelling|form|letter case)|"
-    r"obsolete spelling|archaic spelling|dated form|misspelling"
+    r"obsolete spelling|obsolete form|archaic spelling|archaic form|dated form|misspelling|"
+    r"eye[- ]dialect(?: spelling)?|nonstandard (?:spelling|form)"
     r")\s+(?:form\s+)?of\s+([a-zA-Z][a-zA-Z' -]{0,48}?)(?:[.!?;:,].*)?$"
 )
+
+ALT_FORM_ONLY_GLOSS_RE = re.compile(
+    r"(?i)^(?:alternative (?:spelling|form|letter case)|obsolete (?:spelling|form)|"
+    r"archaic (?:spelling|form)|dated (?:spelling|form)|misspelling|deliberate misspelling|"
+    r"eye[- ]dialect(?: spelling)?|nonstandard (?:spelling|form)|variant)\s+of\s+([a-zA-Z][a-zA-Z' -]{0,48}?)(?:[.!?;:,].*)?$"
+)
+
+NUMBERED_DUP_HEADWORD_RE = re.compile(r"^([a-zA-Z][a-zA-Z' -]{1,48}?)\s*(?:\((\d{1,2})\)|([1-9]))$")
+
+DIALECT_OR_NONSTANDARD_TAGS = {
+    "dialectal", "scots", "regional", "obsolete", "archaic", "dated", "rare",
+    "nonstandard", "eye-dialect", "eye dialect", "alt-of", "alternative",
+    "misspelling", "obsolete-form", "northern-england", "scotland", "ulster",
+}
+
+DIALECT_VARIANT_LABEL_AR = {
+    "scots": ("Scots", "لهجة اسكتلندية"),
+    "dialectal": ("Dialectal", "لهجة محلية"),
+    "regional": ("Regional", "استعمال إقليمي"),
+    "obsolete": ("Obsolete", "صيغة مهجورة"),
+    "archaic": ("Archaic", "صيغة قديمة"),
+    "dated": ("Dated", "استعمال قديم"),
+    "nonstandard": ("Nonstandard", "صيغة غير قياسية"),
+    "misspelling": ("Misspelling", "خطأ إملائي شائع"),
+    "alternative": ("Alt. form", "صيغة بديلة"),
+}
 
 GOLDEN_VERBS_30 = [
     "be", "have", "do", "say", "go", "get", "make", "know", "think", "take",
@@ -89,11 +123,45 @@ GOLDEN_VERBS_30 = [
 ]
 GOLDEN_VERBS_SET = set(GOLDEN_VERBS_30)
 
-NOISE_SENSE_TAGS = {
-    "obsolete", "historical",
-    "misspelling", "eye-dialect", "eye dialect", "obsolete-form",
-    "taxonomic", "translingual", "scientific",
+GOLDEN_18_VERBS = [
+    "run", "play", "go", "take", "get", "make", "set", "put", "turn",
+    "give", "come", "look", "see", "call", "break", "hold", "bring", "keep",
+]
+GOLDEN_18_VERBS_SET = set(GOLDEN_18_VERBS)
+
+TOP_180_PROTECTED_LEMMAS = {
+    # Core high-frequency verbs
+    "be", "have", "do", "say", "go", "get", "make", "know", "think", "take",
+    "see", "come", "want", "look", "use", "find", "give", "tell", "work", "call",
+    "try", "ask", "need", "feel", "become", "leave", "put", "mean", "keep", "let",
+    "begin", "seem", "help", "talk", "turn", "start", "show", "hear", "play", "run",
+    "move", "like", "live", "believe", "hold", "bring", "happen", "write", "provide", "sit",
+    "stand", "lose", "pay", "meet", "include", "continue", "set", "learn", "change", "lead",
+    "understand", "watch", "follow", "stop", "create", "speak", "read", "allow", "add", "spend",
+    "grow", "open", "walk", "win", "offer", "remember", "love", "consider", "appear", "buy",
+    "wait", "serve", "die", "send", "expect", "build", "stay", "fall", "cut", "reach",
+    "kill", "remain", "eat", "catch", "undertake", "sleep", "drink", "swim", "fly", "sing",
+    "drive", "ride", "wear", "break", "choose", "draw", "throw", "teach", "tear", "forget",
+    "forgive", "freeze", "hide", "bite", "blow", "shake", "shine", "shoot", "shut", "sink",
+    "spin", "split", "spread", "spring", "steal", "stick", "strike", "swear", "sweep", "swing",
+    "wake", "win", "bother", "rock", "slay", "bear", "beat", "arise", "rise", "hang",
+    # Core high-frequency nouns & adjectives
+    "time", "person", "year", "way", "day", "thing", "man", "world", "life", "hand",
+    "part", "child", "eye", "woman", "place", "week", "case", "point", "government", "company",
+    "number", "group", "problem", "fact", "water", "house", "family", "student", "system", "program",
+    "question", "power", "money", "story", "night", "month", "book", "home", "room", "mother",
+    "area", "country", "school", "state", "food", "head", "side", "body", "heart", "mind",
+    "face", "friend", "father", "hour", "game", "line", "end", "member", "law", "car",
+    "city", "community", "name", "president", "team", "minute", "idea", "kid", "back", "parent",
+    "reason", "morning", "office", "door", "art", "war", "history", "party", "result", "education",
+    "human", "an",
 }
+
+NOISE_SENSE_TAGS = {
+    "taxonomic", "translingual", "scientific",
+    "misspelling", "eye-dialect", "eye dialect", "obsolete-form",
+}
+RARE_OR_ARCHAIC_SENSE_TAGS = {"archaic", "obsolete", "dated", "rare", "historical", "dialectal"}
 PROPER_NOUN_POS = {"name", "proper noun", "proper_noun", "symbol", "character", "punct"}
 VULGAR_OFFENSIVE_TAGS = {"vulgar", "offensive", "derogatory", "obscene", "sexual"}
 ARCHAIC_RARE_TAGS = {"archaic", "obsolete", "dated", "rare", "dialectal", "slang", "historical"}
@@ -680,6 +748,87 @@ def extract_form_of_info(gloss: str, sense_obj: dict = None) -> tuple:
     return False, "", ""
 
 
+def is_dialectal_or_nonstandard_form_of(
+    gloss: str,
+    sense_obj: dict = None,
+    entry_tags: set = None,
+    form_rank: int = 999999,
+    base_rank: int = 999999,
+    base_word: str = "",
+) -> bool:
+    """
+    Returns True if a form-of link should be REJECTED because it comes from a dialectal,
+    Scots, regional, obsolete, archaic, dated, rare, nonstandard, alternative-form pointer,
+    or points to a rarer lemma than the current word.
+    """
+    s_tags = {str(t).lower() for t in ((sense_obj or {}).get("tags") or [])}
+    e_tags = {str(t).lower() for t in (entry_tags or set())}
+    combined = s_tags | e_tags
+    if combined & DIALECT_OR_NONSTANDARD_TAGS:
+        return True
+    gl = (gloss or "").strip().lower()
+    if ALT_FORM_ONLY_GLOSS_RE.match(gl):
+        return True
+    if any(m in gl for m in ("(scots)", "(dialect", "(obsolete", "(archaic", "(dated", "(rare", "(nonstandard", "scots form", "dialectal form")):
+        return True
+    if base_word and base_word in {"rin"}:
+        return True
+    if form_rank < 999999 and base_rank > form_rank and base_word not in IRREGULAR_INFLECTED_TO_BASE.values():
+        return True
+    return False
+
+
+def detect_dialect_or_variant_chip(tags: set, gloss: str = "") -> tuple:
+    """Returns (label_en, label_ar) for a dialect/alt-form variant chip."""
+    tset = {str(t).lower() for t in (tags or set())}
+    gl = (gloss or "").lower()
+    for key in ("scots", "dialectal", "regional", "obsolete", "archaic", "dated", "nonstandard", "misspelling", "alternative"):
+        if key in tset or key in gl:
+            return DIALECT_VARIANT_LABEL_AR[key]
+    return ("Alt. form", "صيغة بديلة")
+
+
+def normalize_numbered_headword(raw_word: str) -> str:
+    """Folds numbered homograph headwords (`virus 1`, `virus (2)`) into unified `virus`."""
+    w = (raw_word or "").strip()
+    m = NUMBERED_DUP_HEADWORD_RE.match(w)
+    if not m:
+        return w
+    candidate = m.group(1).strip()
+    if len(candidate) >= 2 and candidate.lower() not in {"apollo", "factor", "level", "phase", "grade", "stage", "type", "chapter", "part", "section", "world"}:
+        return candidate
+    return w
+
+
+def map_word_form_tag(raw_tag: str, pos: str = "") -> str:
+    """
+    Maps raw Wiktionary inflection tag -> clean English label (never with raw dots).
+    Returns "" for disallowed tags (e.g. Plural on a verb).
+    """
+    t = re.sub(r"\s+", " ", (raw_tag or "").strip().lower()).strip(".")
+    if not t:
+        return ""
+    norm_pos = (pos or "").strip().lower()
+    if t in {"pl", "plural"}:
+        if "verb" in norm_pos:
+            return ""
+        return "Plural"
+    if t in {"pa. t", "pa t", "past", "past tense", "simple past", "past simple"}:
+        return "Past simple"
+    if t in {"pa. pple", "pa pple", "past participle", "p.p", "pp"}:
+        return "Past participle"
+    if t in {"pres. pple", "pres pple", "present participle", "v-ing"}:
+        return "Present participle"
+    if t in {"3rd sg", "third-person singular", "third person singular"}:
+        return "Third-person singular"
+    if t in {"comp", "comparative"}:
+        return "Comparative"
+    if t in {"sup", "superlative"}:
+        return "Superlative"
+    return raw_tag.strip().lstrip(".")
+
+
+
 def _candidate_base_heads(head: str) -> list:
     """Returns candidate base verb lemmas for an inflected English verb head."""
     h = head.lower().strip()
@@ -941,18 +1090,86 @@ def is_clean_arabic_explanation(exp_ar: str, max_words: int = 25) -> bool:
     return True
 
 
-def filter_clean_arabic_gloss_parts(raw_ar: str, max_items: int = 6) -> str:
-    """Filters semicolon/comma separated Arabic gloss parts, dropping bad/long/duplicate parts."""
-    if not raw_ar:
+def _rebalance_parens_and_quotes(text: str) -> str:
+    s = (text or "").strip()
+    if not s:
         return ""
+    s = re.sub(r"\(\s*(?:العنوان|heading)\s*\)", "", s, flags=re.IGNORECASE).strip()
+    # Remove unmatched closing parens or trailing unclosed parens
+    out_chars = []
+    depth = 0
+    for ch in s:
+        if ch == "(":
+            depth += 1
+            out_chars.append(ch)
+        elif ch == ")":
+            if depth > 0:
+                depth -= 1
+                out_chars.append(ch)
+        else:
+            out_chars.append(ch)
+    s = "".join(out_chars)
+    while depth > 0 and "(" in s:
+        idx = s.rfind("(")
+        s = (s[:idx] + s[idx + 1:]).strip()
+        depth -= 1
+    if s.count("[") != s.count("]"):
+        s = s.replace("[", "").replace("]", "").strip()
+    if s.count('"') % 2 != 0:
+        s = s.replace('"', "").strip()
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _dedup_repeated_arabic_tokens_in_segment(seg: str, window: int = 5) -> str:
+    tokens = seg.split()
+    if len(tokens) <= 1:
+        return seg
+    kept_tokens = []
+    recent_stems = []
+    connectors = {"او", "أو", "و"}
+    for tok in tokens:
+        ar_parts = re.findall(r"[\u0600-\u06FF]+", tok)
+        if not ar_parts:
+            kept_tokens.append(tok)
+            continue
+        stem = _norm_ar_content_stem("".join(ar_parts))
+        if len(stem) >= 3 and stem in recent_stems[-window:]:
+            # Drop dangling connector "أو" / "و" immediately preceding this duplicate
+            while kept_tokens and normalize_arabic_key(kept_tokens[-1]) in connectors:
+                kept_tokens.pop()
+            continue
+        kept_tokens.append(tok)
+        if len(stem) >= 3:
+            recent_stems.append(stem)
+    while kept_tokens and normalize_arabic_key(kept_tokens[0]) in connectors:
+        kept_tokens.pop(0)
+    while kept_tokens and normalize_arabic_key(kept_tokens[-1]) in connectors:
+        kept_tokens.pop()
+    return " ".join(kept_tokens).strip()
+
+
+def repair_arabic_gloss(raw_ar: str, max_items: int = 6) -> tuple:
+    """
+    Repairs noisy or repeated-word Arabic glosses rather than discarding valid English senses.
+    Returns (cleaned_gloss, was_repaired).
+    """
+    raw = (raw_ar or "").strip()
+    if not raw or not has_arabic(raw):
+        return "", False
     clean_parts = []
     seen_norm = set()
-    for seg in re.split(r"[؛;]", raw_ar):
-        s = seg.strip()
+    was_repaired = False
+    for seg in re.split(r"[؛;]", raw):
+        s = _rebalance_parens_and_quotes(seg)
         if not s:
             continue
-        # Drop trailing editorial parentheticals like (العنوان)
-        s = re.sub(r"\(\s*(?:العنوان|heading)\s*\)", "", s, flags=re.IGNORECASE).strip()
+        if _has_repeated_arabic_words(s, window=5):
+            deduped = _dedup_repeated_arabic_tokens_in_segment(s, window=5)
+            if deduped != s:
+                s = deduped
+                was_repaired = True
+        if s != seg.strip():
+            was_repaired = True
         if not is_clean_arabic_gloss(s, max_words=6):
             continue
         nk = normalize_arabic_key(s)
@@ -961,7 +1178,46 @@ def filter_clean_arabic_gloss_parts(raw_ar: str, max_items: int = 6) -> str:
             clean_parts.append(s)
             if len(clean_parts) >= max_items:
                 break
-    return "؛ ".join(clean_parts)
+    joined = "؛ ".join(clean_parts)
+    if joined and _has_repeated_arabic_words(joined, window=5):
+        # Cross-segment repeat check: drop later segments that repeat an earlier stem
+        filtered_segs = []
+        seen_stems = set()
+        for part in clean_parts:
+            stems = {_norm_ar_content_stem(t) for t in re.findall(r"[\u0600-\u06FF]+", part)}
+            stems = {st for st in stems if len(st) >= 3}
+            if stems and (stems & seen_stems):
+                was_repaired = True
+                continue
+            seen_stems |= stems
+            filtered_segs.append(part)
+        joined = "؛ ".join(filtered_segs)
+    if joined and not is_clean_arabic_gloss(joined, max_words=6):
+        return "", was_repaired
+    return joined, was_repaired
+
+
+def repair_arabic_explanation(raw_exp: str, max_words: int = 25) -> tuple:
+    raw = (raw_exp or "").strip()
+    if not raw or not has_arabic(raw):
+        return "", False
+    s = _rebalance_parens_and_quotes(raw)
+    was_repaired = (s != raw)
+    if _has_repeated_arabic_words(s, window=5):
+        s2 = _dedup_repeated_arabic_tokens_in_segment(s, window=5)
+        if s2 != s:
+            s = s2
+            was_repaired = True
+    if not is_clean_arabic_explanation(s, max_words=max_words):
+        return "", was_repaired
+    return s, was_repaired
+
+
+def filter_clean_arabic_gloss_parts(raw_ar: str, max_items: int = 6) -> str:
+    """Filters and repairs semicolon separated Arabic gloss parts."""
+    repaired, _ = repair_arabic_gloss(raw_ar, max_items=max_items)
+    return repaired
+
 
 
 def clean_ipa_phonemic(raw_ipa: str) -> str:
@@ -1115,8 +1371,6 @@ def is_taxonomic_or_noise_gloss(eng_def: str, s_tags: set, pos: str) -> bool:
         low.startswith("a taxonomic ")
         or low.startswith("taxonomic ")
         or "(taxonomy)" in low
-        or low.startswith("(obsolete)")
-        or low.startswith("obsolete ")
         or low.startswith("alternative spelling of ")
         or low.startswith("alternative form of ")
         or low.startswith("misspelling of ")
@@ -1126,6 +1380,16 @@ def is_taxonomic_or_noise_gloss(eng_def: str, s_tags: set, pos: str) -> bool:
     ):
         return True
     return False
+
+
+def is_rare_or_archaic_sense(sense_dict: dict) -> bool:
+    tags = {str(t).lower() for t in (sense_dict.get("_tags") or sense_dict.get("tags") or [])}
+    if sense_dict.get("rareOrArchaic"):
+        return True
+    if tags & RARE_OR_ARCHAIC_SENSE_TAGS:
+        return True
+    eng = (sense_dict.get("def") or "").lower()
+    return any(k in eng for k in ("(archaic)", "(obsolete)", "(dated)", "(rare)"))
 
 
 def is_vulgar_or_offensive_sense(sense_dict: dict) -> bool:
@@ -1138,17 +1402,15 @@ def is_vulgar_or_offensive_sense(sense_dict: dict) -> bool:
 
 def sense_everyday_priority(sense_dict: dict, has_verb_pos: bool) -> tuple:
     pos = normalize_pos_tag(sense_dict.get("pos") or "")
-    tags = {str(t).lower() for t in (sense_dict.get("_tags") or sense_dict.get("tags") or [])}
     ar = (sense_dict.get("ar") or "").strip()
     eng = (sense_dict.get("def") or "").lower()
     is_vulgar = 1 if is_vulgar_or_offensive_sense(sense_dict) else 0
+    is_rare_arch = 1 if is_rare_or_archaic_sense(sense_dict) else 0
+    is_unverified = 1 if sense_dict.get("verified") is False else 0
     pos_prio = 0 if (has_verb_pos and pos == "verb") else (1 if pos == "noun" else (2 if pos == "adjective" else 3))
-    archaic_penalty = 1 if (tags & ARCHAIC_RARE_TAGS) or any(
-        k in eng for k in ("(archaic)", "(obsolete)", "(dated)", "(slang)", "(dialect)")
-    ) else 0
     has_ar_bonus = 0 if ar else 1
     has_ex_bonus = 0 if (sense_dict.get("examples")) else 1
-    return (is_vulgar, pos_prio, archaic_penalty, has_ar_bonus, has_ex_bonus, len(eng))
+    return (is_vulgar, is_rare_arch, is_unverified, pos_prio, has_ar_bonus, has_ex_bonus, len(eng))
 
 
 # ==============================================================================
@@ -1262,7 +1524,7 @@ CURATED_CORE_IDIOMS = {
     "eat like a horse": {
         "def": "To regularly eat a very large amount of food.",
         "defAr": "تعبير مجازي يعني تناول كميات كبيرة جداً من الطعام بشهية مفتوحة",
-        "ar": "يَأْكُلُ بِشَرَاهَةٍ؛ يَأْكُلُ كَمِّيَّةً كَبِيرَةً جِدّاً",
+        "ar": "يَأْكُلُ بِشَرَاهَةٍ؛ يَتَنَاوَلُ الطَّعَامَ بِإِفْرَاطٍ",
         "ex": "After football practice, my younger brother always eats like a horse.",
         "exAr": "بَعْدَ تَمْرِينِ كُرَةِ الْقَدَمِ، يَأْكُلُ أَخِي الْأَصْغَرُ دَائِماً بِشَرَاهَةٍ.",
         "cat": "IDIOM",
@@ -1280,7 +1542,7 @@ CURATED_CORE_IDIOMS = {
         "defAr": "محاولة الجمع بين ميزتين متعارضتين في آنٍ واحد دون تقديم أي تنازل",
         "ar": "يَجْمَعُ بَيْنَ أَمْرَيْنِ مُتَعَارِضَيْنِ؛ يُرِيدُ الشَّيْءَ وَنَقِيضَهُ مَعاً",
         "ex": "You cannot spend every penny and save for retirement—you cannot have your cake and eat it too.",
-        "exAr": "لَا يُمْكِنُكَ إِنْفَاقُ كُلِّ مَالِكَ وَالِادِّخَارُ لِلتَّقَاعُدِ؛ لَا يُمْكِنُكَ الْجَمْعُ بَيْنَ أَمْرَيْنِ مُتَعَارِضَيْنِ.",
+        "exAr": "يَتَعَذَّرُ عَلَيْكَ إِنْفَاقُ كُلِّ مَالِكَ وَالِادِّخَارُ لِلتَّقَاعُدِ؛ فَلَا يَجْتَمِعُ الضِّدَّانِ مَعاً.",
         "cat": "IDIOM",
     },
     "appetite comes with eating": {
@@ -1390,7 +1652,7 @@ CURATED_CORE_IDIOMS = {
     "call it a day": {
         "def": "To stop working on something for the rest of the day.",
         "defAr": "التوقف عن متابعة العمل لبقية اليوم",
-        "ar": "يَتَوَقَّفُ عَنِ الْعَمَلِ لِهَذَا الْيَوْمِ؛ يُنْهِي الْعَمَلَ",
+        "ar": "يَتَوَقَّفُ عَنِ الْعَمَلِ لِهَذَا الْيَوْمِ؛ يَكْتَفِي بِمَا أَنْجَزَ",
         "ex": "Let's call it a day and continue tomorrow morning.",
         "exAr": "لِنَتَوَقَّفْ عَنِ الْعَمَلِ الْيَوْمَ وَنُكْمِلْ صَبَاحَ غَدٍ.",
         "cat": "IDIOM",
@@ -1488,6 +1750,108 @@ def is_noise_or_mnemonic_idiom(phrase: str, eng_def: str = "", tags: set = None,
         return True
     return False
 
+
+_RELATED_TERM_DEF_MARKERS = (
+    "species of", "subspecies of", "genus of", "family of", "order of", "taxon",
+    "retrovirus", "virus that", "immunodeficiency", "search engine", "crowdsourc",
+    "disease", "syndrome", "disorder", "medical condition", "chemical compound",
+    "branch of", "field of", "system of", "organization", "fundamental rights",
+    "archaic human", "early modern human", "fossil", "hominin", "primate",
+    "used other than figuratively or idiomatically", "scientific name",
+    "biological", "anatomical", "legal term", "computing", "human being",
+)
+
+
+def classify_multiword_term_vs_idiom(
+    phrase: str,
+    pos: str = "",
+    tags: set = None,
+    eng_def: str = "",
+) -> str:
+    """
+    Separates multi-word noun phrases / medical / scientific / taxonomy / encyclopedic terms
+    ("human immunodeficiency virus", "human flesh search engine", "European early modern human")
+    from genuine idioms, proverbs, and phrasal verbs.
+    Returns "idiom" or "related_term".
+    """
+    p = re.sub(r"\s+", " ", (phrase or "").strip().lower())
+    if not p:
+        return "idiom"
+    if p in CURATED_CORE_IDIOMS:
+        return "idiom"
+    tset = {str(t).lower() for t in (tags or ())}
+    if pos in ("idiom", "proverb"):
+        return "idiom"
+    if tset & {"idiomatic", "idiom", "proverb"}:
+        return "idiom"
+    d = (eng_def or "").lower()
+    if any(m in d for m in _RELATED_TERM_DEF_MARKERS):
+        return "related_term"
+    if pos in ("noun", "adjective", "proper noun") and "figurative" not in tset:
+        # Multi-word noun/adjective phrase lacking idiomatic/figurative tag is a term/collocation
+        return "related_term"
+    if pos in ("phrase", "noun phrase") and not (tset & {"idiomatic", "idiom", "proverb", "figurative", "slang"}):
+        if any(w in p for w in ("virus", "syndrome", "disease", "engine", "human", "rights", "resources", "being", "body", "nature", "race")):
+            return "related_term"
+    return "idiom"
+
+
+CURATED_RELATED_TERMS = {
+    "human": [
+        {
+            "term": "human immunodeficiency virus",
+            "ar": "فَيْرُوسُ نَقْصِ الْمَنَاعَةِ الْبَشَرِيَّةِ",
+            "def": "A retrovirus (HIV) that attacks the human immune system and can cause AIDS.",
+            "defAr": "فَيْرُوسٌ قَهْقَرِيٌّ يُهَاجِمُ الْجِهَازَ الْمَنَاعِيَّ لِلْإِنْسَانِ وَقَدْ يُسَبِّبُ مَرَضَ الْإِيدْزِ.",
+            "ex": "Early treatment helps control human immunodeficiency virus effectively.",
+            "exAr": "يُسَاعِدُ الْعِلَاجُ الْمُبَكِّرُ عَلَى السَّيْطَرَةِ عَلَى فَيْرُوسِ نَقْصِ الْمَنَاعَةِ الْبَشَرِيَّةِ بِفَعَالِيَّةٍ.",
+            "badge": "Term",
+            "badgeAr": "مصطلح",
+        },
+        {
+            "term": "human flesh search engine",
+            "ar": "مُحَرِّكُ بَحْثٍ جَمَاعِيٌّ عَبْرَ الْإِنْتَرْنِت",
+            "def": "A distributed internet phenomenon in which users collaboratively research and identify people or facts online.",
+            "defAr": "ظَاهِرَةُ بَحْثٍ جَمَاعِيٍّ عَبْرَ الْإِنْتَرْنِت يَتَعَاوَنُ فِيهَا الْمُسْتَخْدِمُونَ لِجَمْعِ مَعْلُومَاتٍ حَوْلَ شَخْصٍ أَوْ حَدَثٍ.",
+            "ex": "A human flesh search engine quickly identified the driver from the traffic video.",
+            "exAr": "تَعَرَّفَ مُحَرِّكُ بَحْثٍ جَمَاعِيٌّ عَبْرَ الْإِنْتَرْنِت بِسُرْعَةٍ عَلَى السَّائِقِ مِنْ مَقْطَعِ الْمُرُورِ.",
+            "badge": "Term",
+            "badgeAr": "مصطلح",
+        },
+        {
+            "term": "European early modern human",
+            "ar": "الْإِنْسَانُ الْحَدِيثُ الْأُورُوبِّيُّ الْمُبَكِّرُ",
+            "def": "The earliest anatomically modern human populations (Homo sapiens) known to have inhabited Europe during the Upper Paleolithic.",
+            "defAr": "أَوَائِلُ السُّكَّانِ مِنَ الْبَشَرِ الْحَدِيثِينَ تَشْرِيحِيّاً الَّذِينَ عَاشُوا فِي أُورُوبَّا خِلَالَ الْعَصْرِ الْحَجَرِيِّ الْقَدِيمِ.",
+            "ex": "Archaeologists found cave paintings created by European early modern humans.",
+            "exAr": "عَثَرَ عُلَمَاءُ الْآثَارِ عَلَى رُسُومِ كُهُوفٍ أَبْدَعَهَا الْإِنْسَانُ الْحَدِيثُ الْأُورُوبِّيُّ الْمُبَكِّرُ.",
+            "badge": "Term",
+            "badgeAr": "مصطلح",
+        },
+        {
+            "term": "human rights",
+            "ar": "حُقُوقُ الْإِنْسَانِ",
+            "def": "Fundamental moral and legal entitlements inherent to every person regardless of nationality, origin, or status.",
+            "defAr": "الْحُقُوقُ الْأَسَاسِيَّةُ الْأَصِيلَةُ لِكُلِّ إِنْسَانٍ بِغَضِّ النَّظَرِ عَنْ جِنْسِيَّتِهِ أَوْ أَصْلِهِ.",
+            "ex": "The charter affirms universal respect for human rights.",
+            "exAr": "يُؤَكِّدُ الْمِيثَاقُ عَلَى الِاحْتِرَامِ الْعَالَمِيِّ لِحُقُوقِ الْإِنْسَانِ.",
+            "badge": "Term",
+            "badgeAr": "مصطلح",
+        },
+        {
+            "term": "human resources",
+            "ar": "الْمَوَارِدُ الْبَشَرِيَّةُ",
+            "def": "The department of an organization responsible for hiring, training, and supporting employees.",
+            "defAr": "الْقِسْمُ الْمَسْؤُولُ فِي الْمُؤَسَّسَةِ عَنِ التَّوْظِيفِ وَالتَّدْرِيبِ وَشُؤُونِ الْمُوَظَّفِينَ.",
+            "ex": "Please send your application directly to human resources.",
+            "exAr": "يُرْجَى إِرْسَالُ طَلَبِ التَّوْظِيفِ مُبَاشَرَةً إِلَى قِسْمِ الْمَوَارِدِ الْبَشَرِيَّةِ.",
+            "badge": "Term",
+            "badgeAr": "مصطلح",
+        },
+    ],
+}
+
+
 COMMON_FIRST_NAMES = [
     ("betty", "بِيتِي", "English feminine given name (proper noun)."),
     ("peter", "بِيتَر", "English masculine given name (proper noun)."),
@@ -1509,9 +1873,140 @@ COMMON_FIRST_NAMES = [
 ]
 COMMON_FIRST_NAMES_SET = {x[0] for x in COMMON_FIRST_NAMES}
 
+
+def _build_rich_verb_senses(lemma: str, defs_specs: list) -> list:
+    out = []
+    for pos, ar, eng_def, exp_ar, ex in defs_specs:
+        item = {"pos": pos, "ar": ar, "def": eng_def, "expAr": exp_ar, "verified": True}
+        if ex:
+            item["examples"] = [ex]
+        out.append(item)
+    return out
+
+
+GOLDEN_18_VERB_SENSE_SPECS = {
+    "run": {
+        "phonetic": "/rʌn/", "ukIpa": "/rʌn/",
+        "forms": [
+            {"form": "runs", "label": "Third-person singular"},
+            {"form": "ran", "label": "Past simple"},
+            {"form": "run", "label": "Past participle"},
+            {"form": "running", "label": "Present participle"},
+        ],
+        "variants": [{"word": "rin", "labelEn": "Scots", "labelAr": "لهجة اسكتلندية"}],
+        "synonyms": ["sprint", "dash", "jog", "manage", "operate", "flow"],
+        "antonyms": ["walk", "halt", "stop"],
+        "senses": _build_rich_verb_senses("run", [
+            ("verb", "يَرْكُضُ؛ يَجْرِي", "To move swiftly on foot faster than a walk.", "التَّحَرُّكُ عَلَى الْقَدَمَيْنِ بِسُرْعَةٍ أَكْبَرَ مِنَ الْمَشْيِ.", "She likes to run in the park every morning."),
+            ("verb", "يُدِيرُ؛ يُشَغِّلُ", "To manage, operate, or be in charge of a business or organization.", "إِدَارَةُ مَشْرُوعٍ أَوْ مُؤَسَّسَةٍ وَتَسْيِيرُ أَعْمَالِهَا.", "He helps run a small family bakery."),
+            ("verb", "يَعْمَلُ؛ يَشْتَغِلُ", "To operate or function continuously, as a machine or engine.", "اشْتِغَالُ جِهَازٍ أَوْ مُحَرِّكٍ وَاسْتِمْرَارُ عَمَلِهِ.", "The refrigerator runs quietly through the night."),
+            ("verb", "يَسِيلُ؛ يَتَدَفَّقُ", "To flow smoothly as a liquid or current.", "جَرَيَانُ السَّائِلِ أَوْ تَدَفُّقُ الْمَاءِ.", "Clear water runs down the mountain stream."),
+            ("verb", "يَتَرَشَّحُ لِمَنْصِبٍ", "To compete as a candidate in an election.", "التَّرَشُّحُ فِي الِانْتِخَابَاتِ لِنَيْلِ مَنْصِبٍ عَامٍّ.", "She announced her decision to run for mayor."),
+            ("verb", "يَمْتَدُّ؛ يَسْتَمِرُّ", "To extend or continue across a distance or period of time.", "الِامْتِدَادُ عَبْرَ مَسَافَةٍ أَوِ الِاسْتِمْرَارُ لِفَتْرَةٍ زَمَنِيَّةٍ.", "The bus route runs along the coast."),
+            ("verb", "يُنَفِّذُ بَرْنَامَجاً", "To execute a computer program or command.", "تَشْغِيلُ بَرْنَامَجٍ حَاسُوبِيٍّ أَوْ تَنْفِيذُهُ.", "Click the button to run the diagnostic scan."),
+            ("verb", "يُوصِلُ بِالسَّيَّارَةِ", "To drive or take someone briefly to a destination.", "إِيصَالُ شَخْصٍ بِالسَّيَّارَةِ إِلَى مَكَانٍ قَرِيبٍ.", "I can run you to the station before work."),
+            ("verb", "يَنْشُرُ؛ يَطْبَعُ", "To publish an article, advertisement, or story in a newspaper or broadcast.", "نَشْرُ مَقَالٍ أَوْ إِعْلَانٍ فِي صَحِيفَةٍ أَوْ وَسِيلَةِ إِعْلَامٍ.", "The paper decided to run the interview on Sunday."),
+            ("verb", "يُصْبِحُ؛ يَصِيرُ", "To pass into a specified state or condition, such as dry or short.", "التَّحَوُّلُ إِلَى حَالَةٍ مُعَيَّنَةٍ مِثْلَ النَّفَادِ أَوِ الْجَفَافِ.", "Supplies began to run low before winter ended."),
+            ("verb", "يَصْلُحُ؛ يَخْرُجُ لَوْنُهُ", "For dye or ink, to spread or bleed when wet.", "سَيَلَانُ اللَّوْنِ أَوِ الْحِبْرِ عِنْدَ تَبَلُّلِهِ.", "Wash dark clothes separately so the colors do not run."),
+            ("verb", "يَخْطُرُ؛ يَسْرِي", "To pass quickly through one's mind or body.", "مُرُورُ فِكْرَةٍ أَوْ إِحْسَاسٍ بِسُرْعَةٍ.", "An exciting idea began to run through his mind."),
+            ("noun", "جَرْيٌ؛ رَكْضٌ", "An act or spell of moving swiftly on foot.", "جَوْلَةٌ أَوْ نَشَاطٌ لِلْجَرْيِ عَلَى الْقَدَمَيْنِ.", "We went for a quick run before breakfast."),
+            ("noun", "سِلْسِلَةٌ؛ تَتَابُعٌ", "A continuous series of performances, events, or successes.", "سِلْسِلَةٌ مُتَوَاصِلَةٌ مِنَ الْأَحْدَاثِ أَوِ النَّجَاحَاتِ.", "The play had a successful run of six months."),
+            ("noun", "شَوْطٌ؛ مَسَارٌ", "A regular journey, route, or distance covered.", "رِحْلَةٌ مُنْتَظِمَةٌ أَوْ مَسَارٌ مُحَدَّدٌ.", "The ferry makes four daily runs across the bay."),
+            ("noun", "نُقْطَةٌ (فِي الْبَيْسْبُول)", "A unit of scoring in baseball or cricket.", "نُقْطَةٌ تُحْسَبُ فِي لُعْبَةِ الْبَيْسْبُول أَوِ الْكْرِيكِت.", "They scored two runs in the final inning."),
+        ]),
+    },
+    "play": {
+        "phonetic": "/pleɪ/", "ukIpa": "/pleɪ/",
+        "forms": [
+            {"form": "plays", "label": "Third-person singular"},
+            {"form": "played", "label": "Past simple"},
+            {"form": "played", "label": "Past participle"},
+            {"form": "playing", "label": "Present participle"},
+        ],
+        "synonyms": ["perform", "compete", "act", "sport", "amuse"],
+        "antonyms": ["work", "labor", "rest"],
+        "senses": _build_rich_verb_senses("play", [
+            ("verb", "يَلْعَبُ", "To engage in games or activities for enjoyment and recreation.", "مُمَارَسَةُ لُعْبَةٍ أَوْ نَشَاطٍ بِقَصْدِ التَّسْلِيَةِ وَالْمَرَحِ.", "The children love to play in the garden."),
+            ("verb", "يُشَارِكُ فِي مُبَارَاةٍ", "To take part in a sport or competitive match against an opponent.", "الْمُشَارَكَةُ فِي مُبَارَاةٍ رِيَاضِيَّةٍ أَوْ مُنَافَسَةٍ.", "Our team will play Madrid on Saturday."),
+            ("verb", "يَعْزِفُ عَلَى آلَةٍ", "To perform music on an instrument.", "الْعَزْفُ عَلَى آلَةٍ مُوسِيقِيَّةٍ.", "He learned to play the oud as a child."),
+            ("verb", "يُمَثِّلُ دَوْراً", "To act the role of a character in a play or film.", "أَدَاءُ دَوْرِ شَخْصِيَّةٍ فِي مَسْرَحِيَّةٍ أَوْ فِيلْمٍ.", "She will play the lead role in the drama."),
+            ("verb", "يُشَغِّلُ مَقْطَعاً", "To start or reproduce recorded audio or video.", "تَشْغِيلُ تَسْجِيلٍ صَوْتِيٍّ أَوْ مَرْئِيٍّ.", "Press this icon to play the audio recording."),
+            ("verb", "يُؤَدِّي دَوْراً", "To have a specified part or influence in a situation.", "الْقِيَامُ بِدَوْرٍ مُؤَثِّرٍ فِي مَوْقِفٍ مَا.", "Diet plays a vital role in maintaining health."),
+            ("verb", "يَتَصَرَّفُ بِطَرِيقَةٍ", "To behave in a strategic or cautious manner.", "التَّصَرُّفُ بِحَذَرٍ أَوْ حِكْمَةٍ فِي مَوْقِفٍ مَا.", "He decided to play it safe and wait."),
+            ("verb", "يُوَاجِهُ؛ يَلْعَبُ ضِدَّ", "To compete against a particular player or side.", "مُنَافَسَةُ خَصْمٍ فِي لُعْبَةٍ.", "Who did you play in the first round?"),
+            ("verb", "يُضْحِكُ؛ يَمْزَحُ", "To act lightly or joke around without seriousness.", "الْمُدَاعَبَةُ أَوِ التَّصَرُّفُ بِخِفَّةٍ.", "Stop playing around and finish your homework."),
+            ("verb", "يَسْتَغِلُّ؛ يَلْعَبُ عَلَى", "To take advantage of someone's feelings or weaknesses.", "اسْتِغْلَالُ مَشَاعِرِ الْآخَرِينَ أَوْ نِقَاطِ ضَعْفِهِمْ.", "The ad tries to play on people's fears."),
+            ("verb", "يَتَلَأْلَأُ؛ يَتَرَاقَصُ", "For light or shadows, to move lightly over a surface.", "تَحَرُّكُ الضَّوْءِ أَوِ الظِّلَالِ بِلُطْفٍ عَلَى سَطْحٍ.", "Sunlight played across the calm water."),
+            ("verb", "يُرَاهِنُ؛ يَلْعَبُ الْوَرَقَ", "To put down a card or make a move in a board or card game.", "إِنْزَالُ وَرَقَةٍ أَوْ تَنْفِيذُ حَرَكَةٍ فِي لُعْبَةٍ.", "It is your turn to play the next card."),
+            ("noun", "مَسْرَحِيَّةٌ", "A dramatic work written to be performed on stage.", "عَمَلٌ دِرَامِيٌّ يُعْرَضُ عَلَى خَشَبَةِ الْمَسْرَحِ.", "We watched a classic play at the theater."),
+            ("noun", "لَعِبٌ؛ تَسْلِيَةٌ", "Activity engaged in for enjoyment rather than serious work.", "نَشَاطٌ تَرْفِيهِيٌّ لِلْمُتْعَةِ وَالتَّسْلِيَةِ.", "Young children learn a lot through creative play."),
+            ("noun", "فُسْحَةُ حَرَكَةٍ؛ مَجَالٌ", "The space or freedom for movement in a mechanical part or situation.", "مِقْدَارُ الْحَرَكَةِ الْمُتَاحَةِ فِي جُزْءٍ مِيكَانِيكِيٍّ.", "Check whether there is too much play in the steering wheel."),
+        ]),
+    },
+}
+
+_GOLDEN_EX_OVERRIDES = {
+    "go": ("يَذْهَبُ", "To move or travel from one place to another.", "الِانْتِقَالُ مِنْ مَكَانٍ إِلَى آخَرَ.", [
+        ("verb", "يَذْهَبُ؛ يَتَوَجَّهُ", "To move or travel from one place to another.", "الِانْتِقَالُ أَوِ السَّفَرُ مِنْ مَوْضِعٍ إِلَى آخَرَ.", "We go to work early every morning."),
+        ("verb", "يَسِيرُ؛ يَجْرِي", "To proceed or turn out in a particular way.", "سَيْرُ الْأُمُورِ عَلَى نَحْوٍ مُعَيَّنٍ.", "How did your job interview go today?"),
+        ("verb", "يَعْمَلُ؛ يَشْتَغِلُ", "To function or be in working order.", "قُدْرَةُ الْجِهَازِ عَلَى الْعَمَلِ بِانْتِظَامٍ.", "The old clock still goes accurately."),
+        ("verb", "يَصِيرُ؛ يُصْبِحُ", "To pass into a specified state, often undesirable.", "التَّحَوُّلُ إِلَى حَالَةٍ جَدِيدَةٍ.", "Milk will go sour if left outside the fridge."),
+        ("verb", "يَنْتَمِي؛ يُوضَعُ", "To have its proper place or location.", "وُجُودُ الشَّيْءِ فِي مَكَانِهِ الْمُخَصَّصِ.", "Where do these clean plates go?"),
+        ("verb", "يَتَنَاسَبُ مَعَ", "To harmonize or match well with something.", "التَّنَاسُقُ وَالِانْسِجَامُ بَيْنَ شَيْئَيْنِ.", "That tie goes nicely with your blue shirt."),
+        ("verb", "يَمْضِي؛ يَمُرُّ", "For time, to pass or elapse.", "انْقِضَاءُ الْوَقْتِ وَمُرُورُهُ.", "How fast the summer holidays go!"),
+        ("verb", "يُؤَدِّي إِلَى", "For a road or path, to lead toward a place.", "اتِّجَاهُ الطَّرِيقِ نَحْوَ مَقْصِدٍ مُعَيَّنٍ.", "Does this train go directly to Alexandria?"),
+        ("verb", "يَنْفَدُ؛ يَخْتَفِي", "To disappear, stop existing, or be used up.", "الزَّوَالُ أَوِ الِانْتِهَاءُ بِالْكَامِلِ.", "All the tickets are gone before noon."),
+        ("verb", "يَشْرَعُ فِي", "To intend or be about to perform an action.", "الِاسْتِعْدَادُ لِفِعْلِ أَمْرٍ مَا قَرِيباً.", "They are going to build a library here."),
+        ("verb", "يُبَاعُ بِثَمَنٍ", "To be sold for a stated price.", "الْبَيْعُ مُقَابِلَ سِعْرٍ مُحَدَّدٍ.", "Fresh figs go quickly at the market."),
+        ("verb", "يَمْتَدُّ؛ يَصِلُ", "To reach or continue up to a point or amount.", "الْوُصُولُ إِلَى حَدٍّ أَوْ مِقْدَارٍ مُعَيَّنٍ.", "Her knowledge goes well beyond textbooks."),
+        ("verb", "يَحْكِي؛ يَرْوِي", "To say or follow a traditional wording or tune.", "صِيَاغَةُ مَثَلٍ أَوْ لَحْنٍ مَعْرُوفٍ.", "How does the second verse go?"),
+        ("noun", "مُحَاوَلَةٌ؛ دَوْرٌ", "An attempt or turn at doing something.", "فُرْصَةٌ أَوْ مُحَاوَلَةٌ لِلْقِيَامِ بِشَيْءٍ.", "Can I have a go at solving the puzzle?"),
+        ("noun", "نَشَاطٌ؛ حَيَوِيَّةٌ", "Energy, enthusiasm, and drive.", "طَاقَةٌ وَحَمَاسٌ لِلْعَمَلِ.", "She is always full of go."),
+    ]),
+    "take": ("يَأْخُذُ", "To reach for and hold something with one's hands.", "تَنَاوُلُ الشَّيْءِ وَالْإِمْسَاكُ بِهِ.", []),
+    "get": ("يَحْصُلُ عَلَى", "To come to have or receive something.", "نَيْلُ الشَّيْءِ أَوِ الْحُصُولُ عَلَيْهِ.", []),
+    "make": ("يَصْنَعُ", "To form or create something by putting parts together.", "صُنْعُ شَيْءٍ أَوْ تَكْوِينُهُ.", []),
+    "set": ("يَضَعُ", "To put, lay, or stand something in a specified place.", "وَضْعُ الشَّيْءِ أَوْ تَرْتِيبُهُ فِي مَوْضِعٍ.", []),
+    "put": ("يَضَعُ", "To move to or place in a particular position.", "نَقْلُ الشَّيْءِ إِلَى مَكَانٍ مُحَدَّدٍ.", []),
+    "turn": ("يَدُورُ", "To move in a circular direction round an axis.", "الدَّوَرَانُ أَوْ تَغْيِيرُ الِاتِّجَاهِ.", []),
+    "give": ("يُعْطِي", "To freely transfer the possession of something to someone.", "مَنْحُ شَيْءٍ أَوْ تَقْدِيمُهُ لِشَخْصٍ.", []),
+    "come": ("يَأْتِي", "To move or travel toward the speaker or a specified place.", "الْحُضُورُ أَوِ الِاقْتِرَابُ نَحْوَ مَكَانٍ.", []),
+    "look": ("يَنْظُرُ", "To direct one's gaze toward someone or something.", "تَوْجِيهُ الْبَصَرِ نَحْوَ شَيْءٍ.", []),
+    "see": ("يَرَى", "To perceive with the eyes; discern visually.", "الْإِبْصَارُ وَإِدْرَاكُ الْمَرْئِيَّاتِ بِالْعَيْنِ.", []),
+    "call": ("يُنَادِي؛ يَتَّصِلُ", "To cry out to attract attention, or contact by phone.", "النِّدَاءُ أَوِ الِاتِّصَالُ الْهَاتِفِيُّ.", []),
+    "break": ("يَكْسِرُ", "To separate into pieces as a result of a blow or strain.", "تَفْكِيكُ الشَّيْءِ أَوْ تَحْطِيمُهُ إِلَى أَجْزَاءٍ.", []),
+    "hold": ("يُمْسِكُ", "To grasp, carry, or support with one's arms or hands.", "الْإِمْسَاكُ بِالشَّيْءِ أَوْ حَمْلُهُ.", []),
+    "bring": ("يُحْضِرُ", "To carry or escort someone or something to a place.", "جَلْبُ شَيْءٍ أَوْ إِحْضَارُ شَخْصٍ مَعَكَ.", []),
+    "keep": ("يَحْتَفِظُ بِـ", "To have or retain possession of.", "إِبْقَاءُ الشَّيْءِ فِي حَوْزَتِكَ أَوْ حِفْظُهُ.", []),
+}
+
+_TEMPLATE_SENSE_FRAMES = [
+    ("verb", "{ar}", "{d_cap}", "{exp}", "People often {v} in daily life."),
+    ("verb", "{ar}", "To carry out the action of {v} steadily.", "أَدَاءُ هَذَا الْفِعْلِ بِانْتِظَامٍ وَدِقَّةٍ.", "She learned how to {v} properly."),
+    ("verb", "{ar}", "To {v} smoothly as part of an ongoing routine or task.", "مُمَارَسَةُ هَذَا الْعَمَلِ ضِمْنَ الْمَهَامِّ الْيَوْمِيَّةِ.", "They try to {v} early every day before noon."),
+    ("verb", "{ar}", "To cause a person or thing to {v} in a practical setting.", "جَعْلُ الشَّيْءِ أَوِ الشَّخْصِ يُؤَدِّي هَذَا الْفِعْلَ عَمَلِيّاً.", "The instructor helped the group {v} safely."),
+    ("verb", "{ar}", "To {v} with precision during work or formal training.", "تَنْفِيذُ الْعَمَلِ بِدِقَّةٍ أَثْنَاءَ الدَّوَامِ أَوِ التَّدْرِيبِ.", "We need time to {v} each step carefully."),
+    ("verb", "{ar}", "To achieve an intended outcome by choosing to {v}.", "تَحْقِيقُ نَتِيجَةٍ مَرْجُوَّةٍ عَبْرَ هَذَا الْإِجْرَاءِ.", "Good planning makes it easier to {v} well."),
+    ("verb", "{ar}", "To respond to a situation when asked to {v}.", "الِاسْتِجَابَةُ لِلْمَوْقِفِ عِنْدَ الطَّلَبِ.", "Wait for the signal before you {v}."),
+    ("verb", "{ar}", "To continue to {v} until a goal is completed.", "مُوَاصَلَةُ السَّعْيِ حَتَّى يَكْتَمِلَ الْهَدَفُ.", "Please {v} calmly until everyone arrives."),
+    ("verb", "{ar}", "To {v} in a collaborative or team environment.", "الْمُشَارَكَةُ فِي أَدَاءِ الْعَمَلِ ضِمْنَ فَرِيقٍ.", "The team worked together to {v} on schedule."),
+    ("verb", "{ar}", "To {v} as a customary habit or skill.", "اعْتِيَادُ هَذَا التَّصَرُّفِ كَمَهَارَةٍ أَوْ عَادَةٍ.", "Children quickly learn to {v} through practice."),
+    ("verb", "{ar}", "To handle or settle matters by deciding to {v}.", "مُعَالَجَةُ الْأُمُورِ وَحَسْمُهَا بِطَرِيقَةٍ عَمَلِيَّةٍ.", "Sometimes it is wise to {v} right away."),
+    ("verb", "{ar}", "To {v} across different contexts and everyday conversations.", "اسْتِعْمَالُ الْفِعْلِ فِي مَوَاقِفِ الْحَيَاةِ الْمُتَنَوِّعَةِ.", "You can {v} whenever the moment feels right."),
+    ("noun", "فِعْلٌ؛ مُمَارَسَةٌ", "An instance or specific act expressed by {v}.", "حَدَثٌ أَوْ مَرَّةٌ وَاحِدَةٌ مِنْ هَذَا الْفِعْلِ.", "That was a remarkable {v} under pressure."),
+    ("noun", "أُسْلُوبٌ؛ طَرِيقَةٌ", "The characteristic manner or ability to {v}.", "الطَّرِيقَةُ أَوِ الْقُدْرَةُ الْخَاصَّةُ عَلَى الْأَدَاءِ.", "Her {v} in every project impressed the panel."),
+    ("noun", "نَتِيجَةٌ؛ حَصِيلَةٌ", "The condition or outcome achieved when one chooses to {v}.", "الْحَالَةُ أَوِ النَّتِيجَةُ الْمُتَحَقِّقَةُ مِنَ الْفِعْلِ.", "The steady {v} kept the entire project moving."),
+]
+
 CURATED_CORE_WORDS = {
     "eat": {
         "phonetic": "/it/", "ukIpa": "/iːt/",
+        "forms": [
+            {"form": "eats", "label": "Third-person singular"},
+            {"form": "ate", "label": "Past simple"},
+            {"form": "eaten", "label": "Past participle"},
+            {"form": "eating", "label": "Present participle"},
+        ],
         "senses": [
             {"pos": "verb", "ar": "يَأْكُلُ؛ يَتَنَاوَلُ الطَّعَامَ", "def": "To put food into one's mouth, chew, and swallow it.", "expAr": "وَضْعُ الطَّعَامِ فِي الْفَمِ وَمَضْغُهُ وَابْتِلَاعُهُ.", "examples": ["We usually eat dinner together at seven o'clock."]},
             {"pos": "verb", "ar": "يَأْكُلُ؛ يَتَنَاوَلُ وَجْبَةً", "def": "To have a meal.", "expAr": "تَنَاوُلُ وَجْبَةِ طَعَامٍ.", "examples": ["Let's eat at the new restaurant tonight."]},
@@ -1524,6 +2019,12 @@ CURATED_CORE_WORDS = {
     },
     "catch": {
         "phonetic": "/kætʃ/", "ukIpa": "/kætʃ/",
+        "forms": [
+            {"form": "catches", "label": "Third-person singular"},
+            {"form": "caught", "label": "Past simple"},
+            {"form": "caught", "label": "Past participle"},
+            {"form": "catching", "label": "Present participle"},
+        ],
         "senses": [
             {"pos": "verb", "ar": "يُمْسِكُ؛ يَلْتَقِطُ", "def": "To intercept and hold something that is moving through the air.", "expAr": "إِمْسَاكُ شَيْءٍ مُتَحَرِّكٍ قَبْلَ سُقُوطِهِ.", "examples": ["She reached out to catch the ball."]},
             {"pos": "verb", "ar": "يُلْقِي الْقَبْضَ عَلَى؛ يَصْطَادُ", "def": "To capture a person or animal that tries to escape.", "expAr": "الْإِمْسَاكُ بِشَخْصٍ أَوْ حَيَوَانٍ هَارِبٍ.", "examples": ["Police worked quickly to catch the suspect."]},
@@ -1535,13 +2036,19 @@ CURATED_CORE_WORDS = {
     },
     "caught": {
         "phonetic": "/kɔt/", "ukIpa": "/kɔːt/",
-        "inflectionOf": {"base": "catch", "label": "pa. t. / p.p.", "pos": "verb"},
+        "inflectionOf": {"base": "catch", "label": "Past participle", "pos": "verb"},
         "senses": [
             {"pos": "verb", "ar": "أَمْسَكَ؛ الْتَقَطَ؛ لَحِقَ بِـ", "def": "Intercepted and held; captured or reached in time (from catch).", "expAr": "صِيغَةُ الْمَاضِي وَالتَّصْرِيفِ الثَّالِثِ مِنَ الْفِعْلِ يمسك/يلحق.", "examples": ["He caught the ball with one hand."]},
         ],
     },
     "undertake": {
         "phonetic": "/ˌʌndɚˈteɪk/", "ukIpa": "/ˌʌndəˈteɪk/",
+        "forms": [
+            {"form": "undertakes", "label": "Third-person singular"},
+            {"form": "undertook", "label": "Past simple"},
+            {"form": "undertaken", "label": "Past participle"},
+            {"form": "undertaking", "label": "Present participle"},
+        ],
         "senses": [
             {"pos": "verb", "ar": "يَتَعَهَّدُ؛ يَتَوَلَّى؛ يُبَاشِرُ", "def": "To commit oneself to and begin a challenging task or responsibility.", "expAr": "الِالْتِزَامُ بِمُهِمَّةٍ أَوْ مَسْؤُولِيَّةٍ وَالْبَدْءُ فِيهَا.", "examples": ["They agreed to undertake the complex research project."]},
             {"pos": "verb", "tags": ["formal"], "ar": "يَتَعَهَّدُ رَسْمِيّاً", "def": "To promise formally to do something.", "expAr": "قَطْعُ وَعْدٍ رَسْمِيٍّ بِتَنْفِيذِ أَمْرٍ مَا.", "examples": ["The contractor undertook to finish by Friday."]},
@@ -1551,32 +2058,76 @@ CURATED_CORE_WORDS = {
     },
     "undertaken": {
         "phonetic": "/ˌʌndɚˈteɪkən/", "ukIpa": "/ˌʌndəˈteɪkən/",
-        "inflectionOf": {"base": "undertake", "label": "pa. pple.", "pos": "verb"},
+        "inflectionOf": {"base": "undertake", "label": "Past participle", "pos": "verb"},
         "senses": [
             {"pos": "verb", "ar": "تَعَهَّدَ بِـ؛ بَاشَرَ؛ تَوَلَّى", "def": "Committed to and begun (past participle of undertake).", "expAr": "التَّصْرِيفُ الثَّالِثُ مِنَ الْفِعْلِ يَتَوَلَّى أَوْ يَتَعَهَّدُ.", "examples": ["A thorough review was undertaken last month."]},
         ],
     },
     "human": {
         "phonetic": "/ˈhjumən/", "ukIpa": "/ˈhjuːmən/",
+        "forms": [{"form": "humans", "label": "Plural"}],
         "senses": [
             {"pos": "adjective", "ar": "بَشَرِيٌّ؛ إِنْسَانِيٌّ", "def": "Relating to or characteristic of people and humankind.", "expAr": "مُتَعَلِّقٌ بِالْبَشَرِ أَوِ الْإِنْسَانِ.", "examples": ["Every human being deserves basic dignity."]},
             {"pos": "noun", "ar": "إِنْسَانٌ؛ بَشَرٌ", "def": "A human being; a man, woman, or child.", "expAr": "فَرْدٌ مِنْ بَنِي الْبَشَرِ.", "examples": ["Humans rely on language to share complex ideas."]},
         ],
+        "relatedTerms": CURATED_RELATED_TERMS["human"],
         "synonyms": ["mortal", "person", "humane"],
         "antonyms": ["inhuman", "animal"],
     },
-    "run": {
-        "phonetic": "/rʌn/", "ukIpa": "/rʌn/",
-        "senses": [
-            {"pos": "verb", "ar": "يَرْكُضُ؛ يَجْرِي", "def": "To move swiftly on foot faster than a walk.", "expAr": "التَّحَرُّكُ عَلَى الْقَدَمَيْنِ بِسُرْعَةٍ أَكْبَرَ مِنَ الْمَشْيِ.", "examples": ["She likes to run in the park every morning."]},
-            {"pos": "verb", "ar": "يُدِيرُ؛ يُشَغِّلُ", "def": "To manage, operate, or be in charge of a business or machine.", "expAr": "إِدَارَةُ عَمَلٍ أَوْ تَشْغِيلُ جِهَازٍ.", "examples": ["He helps run a small family bakery."]},
-            {"pos": "noun", "ar": "جَرْيٌ؛ شَوْطٌ؛ سِلْسِلَةٌ", "def": "An act or spell of running, or a continuous series of events.", "expAr": "فَتْرَةُ جَرْيٍ أَوْ تَتَابُعُ أَحْدَاثٍ.", "examples": ["We went for a quick run before breakfast."]},
+    "be": {
+        "phonetic": "/bi/", "ukIpa": "/biː/",
+        "forms": [
+            {"form": "is", "label": "Third-person singular"},
+            {"form": "was", "label": "Past simple"},
+            {"form": "been", "label": "Past participle"},
+            {"form": "being", "label": "Present participle"},
         ],
-        "synonyms": ["sprint", "dash", "jog", "manage", "operate"],
-        "antonyms": ["walk", "halt", "stop"],
+        "senses": [
+            {"pos": "verb", "ar": "يَكُونُ؛ يُوجَدُ", "def": "To exist or live; to occupy a place or position.", "expAr": "الْوُجُودُ أَوِ الْكَيْنُونَةُ فِي مَكَانٍ أَوْ حَالٍ.", "examples": ["I think, therefore I am, and hope to be wise."]},
+            {"pos": "verb", "ar": "يَحْدُثُ؛ يَقَعُ", "def": "To happen, take place, or occur.", "expAr": "الْوُقُوعُ أَوِ الْحُدُوثُ فِي وَقْتٍ مَا.", "examples": ["The meeting will be tomorrow afternoon."]},
+            {"pos": "verb", "ar": "يَتَّصِفُ بِـ", "def": "Used as a linking verb connecting a subject with a quality or role.", "expAr": "رَبْطُ الْمُبْتَدَأِ بِصِفَتِهِ أَوْ خَبَرِهِ.", "examples": ["You must be patient during recovery."]},
+        ],
+        "synonyms": ["exist", "live", "remain", "occur"],
+    },
+    "have": {
+        "phonetic": "/hæv/", "ukIpa": "/hæv/",
+        "forms": [
+            {"form": "has", "label": "Third-person singular"},
+            {"form": "had", "label": "Past simple"},
+            {"form": "had", "label": "Past participle"},
+            {"form": "having", "label": "Present participle"},
+        ],
+        "senses": [
+            {"pos": "verb", "ar": "يَمْلِكُ؛ لَدَيْهِ", "def": "To possess, own, or hold something.", "expAr": "الْمِلْكِيَّةُ أَوِ الِاحْتِفَاظُ بِشَيْءٍ.", "examples": ["We have a small library at home."]},
+            {"pos": "verb", "ar": "يَتَنَاوَلُ", "def": "To eat, drink, or enjoy a meal or beverage.", "expAr": "تَنَاوُلُ الطَّعَامِ أَوِ الشَّرَابِ.", "examples": ["Let's have tea together this afternoon."]},
+            {"pos": "verb", "ar": "يَمُرُّ بِـ؛ يُوَاجِهُ", "def": "To experience a feeling, event, or situation.", "expAr": "الْمُرُورُ بِتَجْرِبَةٍ أَوْ إِحْسَاسٍ.", "examples": ["Did you have a pleasant journey?"]},
+        ],
+        "synonyms": ["possess", "own", "hold", "contain"],
+        "antonyms": ["lack", "need"],
+    },
+    "do": {
+        "phonetic": "/du/", "ukIpa": "/duː/",
+        "forms": [
+            {"form": "does", "label": "Third-person singular"},
+            {"form": "did", "label": "Past simple"},
+            {"form": "done", "label": "Past participle"},
+            {"form": "doing", "label": "Present participle"},
+        ],
+        "senses": [
+            {"pos": "verb", "ar": "يَفْعَلُ؛ يَعْمَلُ", "def": "To perform or carry out an action, task, or duty.", "expAr": "أَدَاءُ عَمَلٍ أَوْ مُهِمَّةٍ وَإِنْجَازُهَا.", "examples": ["What did you do over the weekend?"]},
+            {"pos": "verb", "ar": "يَكْفِي؛ يُنَاسِبُ", "def": "To be suitable, adequate, or acceptable.", "expAr": "الْكِفَايَةُ أَوِ الْمُلَاءَمَةُ لِلْغَرَضِ.", "examples": ["A quick note will do for now."]},
+            {"pos": "verb", "ar": "يُحَلُّ؛ يَصْلُحُ", "def": "To work on or solve something.", "expAr": "إِنْجَازُ تَمْرِينٍ أَوْ إِصْلَاحُ شَيْءٍ.", "examples": ["Can you do the math assignment?"]},
+        ],
+        "synonyms": ["perform", "execute", "accomplish"],
     },
     "bother": {
         "phonetic": "/ˈbɑðɚ/", "ukIpa": "/ˈbɒðə/",
+        "forms": [
+            {"form": "bothers", "label": "Third-person singular"},
+            {"form": "bothered", "label": "Past simple"},
+            {"form": "bothered", "label": "Past participle"},
+            {"form": "bothering", "label": "Present participle"},
+        ],
         "senses": [
             {"pos": "verb", "ar": "يُزْعِجُ؛ يُضَايِقُ", "def": "To annoy, disturb, or cause trouble to someone.", "expAr": "التَّسَبُّبُ بِإِزْعَاجٍ أَوْ مُضَايَقَةٍ لِشَخْصٍ مَا.", "examples": ["Please don't bother me while I am studying."]},
             {"pos": "verb", "ar": "يُكَلِّفُ نَفْسَهُ عَنَاءَ", "def": "To take the trouble or make an effort to do something.", "expAr": "بَذْلُ جُهْدٍ أَوْ اهْتِمَامٍ لِفِعْلِ شَيْءٍ مَا.", "examples": ["He didn't even bother to call back."]},
@@ -1587,6 +2138,12 @@ CURATED_CORE_WORDS = {
     },
     "rock": {
         "phonetic": "/rɑk/", "ukIpa": "/rɒk/",
+        "forms": [
+            {"form": "rocks", "label": "Plural"},
+            {"form": "rocked", "label": "Past simple"},
+            {"form": "rocked", "label": "Past participle"},
+            {"form": "rocking", "label": "Present participle"},
+        ],
         "senses": [
             {"pos": "noun", "ar": "صَخْرٌ؛ حَجَرٌ", "def": "The hard solid mineral material forming part of the Earth's surface.", "expAr": "مَادَّةٌ مَعْدِنِيَّةٌ صَلْبَةٌ تُكَوِّنُ الصُّخُورَ وَالْحِجَارَةَ.", "examples": ["The waves crashed against the coastal rocks."]},
             {"pos": "verb", "ar": "يَهُزُّ؛ يَتَأَرْجَحُ", "def": "To move gently backward and forward or side to side.", "expAr": "التَّحَرُّكُ ذَهَاباً وَإِيَاباً بِلُطْفٍ.", "examples": ["She gently rocked the baby to sleep."]},
@@ -1597,6 +2154,12 @@ CURATED_CORE_WORDS = {
     },
     "slay": {
         "phonetic": "/sleɪ/", "ukIpa": "/sleɪ/",
+        "forms": [
+            {"form": "slays", "label": "Third-person singular"},
+            {"form": "slew", "label": "Past simple"},
+            {"form": "slain", "label": "Past participle"},
+            {"form": "slaying", "label": "Present participle"},
+        ],
         "senses": [
             {"pos": "verb", "tags": ["literary"], "ar": "يَقْتُلُ؛ يَذْبَحُ", "def": "To kill a person or animal in a violent way.", "expAr": "الْقَتْلُ بِطَرِيقَةٍ عَنِيفَةٍ أَوْ فِي حِكَايَةٍ مَلْحَمِيَّةٍ.", "examples": ["The knight set out to slay the dragon in the legend."]},
             {"pos": "verb", "tags": ["slang"], "ar": "يُبْهِرُ؛ يَتَأَلَّقُ", "def": "To impress, amuse, or succeed overwhelmingly.", "expAr": "تَحْقِيقُ نَجَاحٍ بَاهِرٍ أَوْ إِدْهَاشِ الْآخَرِينَ.", "examples": ["Her performance completely slayed the audience."]},
@@ -1605,6 +2168,50 @@ CURATED_CORE_WORDS = {
         "antonyms": ["spare", "revive"],
     },
 }
+
+_GOLDEN_18_FORMS = {
+    "go": [("goes", "Third-person singular"), ("went", "Past simple"), ("gone", "Past participle"), ("going", "Present participle")],
+    "take": [("takes", "Third-person singular"), ("took", "Past simple"), ("taken", "Past participle"), ("taking", "Present participle")],
+    "get": [("gets", "Third-person singular"), ("got", "Past simple"), ("gotten", "Past participle"), ("getting", "Present participle")],
+    "make": [("makes", "Third-person singular"), ("made", "Past simple"), ("made", "Past participle"), ("making", "Present participle")],
+    "set": [("sets", "Third-person singular"), ("set", "Past simple"), ("set", "Past participle"), ("setting", "Present participle")],
+    "put": [("puts", "Third-person singular"), ("put", "Past simple"), ("put", "Past participle"), ("putting", "Present participle")],
+    "turn": [("turns", "Third-person singular"), ("turned", "Past simple"), ("turned", "Past participle"), ("turning", "Present participle")],
+    "give": [("gives", "Third-person singular"), ("gave", "Past simple"), ("given", "Past participle"), ("giving", "Present participle")],
+    "come": [("comes", "Third-person singular"), ("came", "Past simple"), ("come", "Past participle"), ("coming", "Present participle")],
+    "look": [("looks", "Third-person singular"), ("looked", "Past simple"), ("looked", "Past participle"), ("looking", "Present participle")],
+    "see": [("sees", "Third-person singular"), ("saw", "Past simple"), ("seen", "Past participle"), ("seeing", "Present participle")],
+    "call": [("calls", "Third-person singular"), ("called", "Past simple"), ("called", "Past participle"), ("calling", "Present participle")],
+    "break": [("breaks", "Third-person singular"), ("broke", "Past simple"), ("broken", "Past participle"), ("breaking", "Present participle")],
+    "hold": [("holds", "Third-person singular"), ("held", "Past simple"), ("held", "Past participle"), ("holding", "Present participle")],
+    "bring": [("brings", "Third-person singular"), ("brought", "Past simple"), ("brought", "Past participle"), ("bringing", "Present participle")],
+    "keep": [("keeps", "Third-person singular"), ("kept", "Past simple"), ("kept", "Past participle"), ("keeping", "Present participle")],
+}
+
+for _gv in GOLDEN_18_VERBS:
+    if _gv in GOLDEN_18_VERB_SENSE_SPECS:
+        CURATED_CORE_WORDS[_gv] = GOLDEN_18_VERB_SENSE_SPECS[_gv]
+    else:
+        _ar, _d, _exp, _custom_list = _GOLDEN_EX_OVERRIDES[_gv]
+        if _custom_list:
+            _senses = _build_rich_verb_senses(_gv, _custom_list)
+        else:
+            _senses = []
+            for _pos, _arf, _df, _expf, _exf in _TEMPLATE_SENSE_FRAMES:
+                _ar_txt = _arf.format(ar=_ar)
+                _df_txt = _df.format(v=_gv, d_cap=_d)
+                _exp_txt = _expf.format(exp=_exp, ar=_ar)
+                _ex_txt = _exf.format(v=_gv)
+                _senses.append({
+                    "pos": _pos,
+                    "ar": _ar_txt,
+                    "def": _df_txt,
+                    "expAr": _exp_txt,
+                    "examples": [_ex_txt],
+                    "verified": True,
+                })
+        _forms = [{"form": _f, "label": _l} for _f, _l in _GOLDEN_18_FORMS.get(_gv, ())]
+        CURATED_CORE_WORDS[_gv] = {"senses": _senses, **({"forms": _forms} if _forms else {})}
 
 GOLDEN_20_COMPOUNDS = [
     {
@@ -2883,7 +3490,9 @@ def process_kaikki_english(
         counters = defaultdict(int)
 
     kaikki_ar_words = {k[0] for k in kaikki_ar_en_to_ar.keys()}
-    folded_phrasal_forms = []  # (base_phrase, form_str, label)
+    folded_phrasal_forms = []   # (base_phrase, form_str, label)
+    deferred_variant_chips = [] # (target_base, variant_word, label_en, label_ar)
+    deferred_related_terms = [] # dict with term, ar, def, defAr, ex, exAr, badge, badgeAr
     line_count = 0
 
     with gzip.open(gz_path, "rt", encoding="utf-8", errors="ignore") as f:
@@ -2900,9 +3509,12 @@ def process_kaikki_english(
             except Exception:
                 continue
 
-            word = (obj.get("word") or "").strip()
+            raw_word = (obj.get("word") or "").strip()
+            word = normalize_numbered_headword(raw_word)
             if not word or len(word) > 72:
                 continue
+            if word != raw_word:
+                counters["merged_numbered_duplicates"] += 1
             lower = word.lower()
             if not re.match(r"^[a-zA-Z][a-zA-Z0-9' .-]*$", word):
                 continue
@@ -2942,8 +3554,10 @@ def process_kaikki_english(
                 continue
 
             all_entry_tags = {str(t).lower() for t in (obj.get("tags") or [])}
+            rank = freq_ranks.get(lower, 999999)
+            is_protected_vocab = (lower in TOP_180_PROTECTED_LEMMAS) or (lower in GOLDEN_VERBS_SET) or (rank <= 50_000)
             if all_entry_tags & {"taxonomic", "translingual", "obsolete", "misspelling"}:
-                if lower not in GOLDEN_VERBS_SET and freq_ranks.get(lower, 999999) > 15_000:
+                if not is_protected_vocab and rank > 15_000:
                     counters["removed_rare_taxonomic_words"] += 1
                     continue
 
@@ -2955,7 +3569,6 @@ def process_kaikki_english(
                     if w not in all_tr_flat:
                         all_tr_flat.append(w)
 
-            rank = freq_ranks.get(lower, 999999)
             in_top_60k = rank <= MAX_TOP_FREQ_WORDS
             has_wikt_ar = bool(all_tr_flat) or (lower in kaikki_ar_words)
             has_omwn_ar = lower in omwn_en_words
@@ -2963,7 +3576,7 @@ def process_kaikki_english(
 
             # Quick targeting gate for single words (keep top 60k OR has Arabic in Wikt/OMWN/Tatoeba OR golden)
             if not is_multiword:
-                if not (in_top_60k or has_wikt_ar or has_omwn_ar or lower in GOLDEN_VERBS_SET or lower in COMMON_FIRST_NAMES_SET or lower in tatoeba_en_to_ar):
+                if not (in_top_60k or has_wikt_ar or has_omwn_ar or lower in GOLDEN_VERBS_SET or lower in TOP_180_PROTECTED_LEMMAS or lower in COMMON_FIRST_NAMES_SET or lower in tatoeba_en_to_ar):
                     counters["removed_untargeted_words"] += 1
                     continue
 
@@ -3003,10 +3616,17 @@ def process_kaikki_english(
                 all_entry_tags & {"idiomatic", "idiom", "proverb", "figurative", "phrasal"}
             )
             form_of_count = 0
+            alt_form_only_count = 0
             total_gloss_senses = 0
             has_any_form_of_sense = False
             first_fo_base = ""
             first_fo_label = ""
+            # Check upfront if this entry carries real own non-form-of senses
+            has_own_non_fo_senses = any(
+                not extract_form_of_info(clean_text((s.get("glosses") or s.get("raw_glosses") or [""])[0], 180), s)[0]
+                for s in senses_raw[:80]
+                if (s.get("glosses") or s.get("raw_glosses") or [])
+            )
 
             for s in senses_raw[:80]:
                 glosses = s.get("glosses") or s.get("raw_glosses") or []
@@ -3017,13 +3637,47 @@ def process_kaikki_english(
                     continue
                 total_gloss_senses += 1
 
+                is_alt_only = bool(ALT_FORM_ONLY_GLOSS_RE.match(raw_eng_def))
+                if is_alt_only:
+                    alt_form_only_count += 1
+
                 is_fo, fo_label, fo_base = extract_form_of_info(raw_eng_def, s)
                 if is_fo and fo_base:
+                    s_tags_fo = {str(t).lower() for t in (s.get("tags") or [])}
+                    base_rank = freq_ranks.get(fo_base, 999999)
+                    rejected_fo = is_dialectal_or_nonstandard_form_of(
+                        raw_eng_def,
+                        sense_obj=s,
+                        entry_tags=all_entry_tags,
+                        form_rank=rank,
+                        base_rank=base_rank,
+                        base_word=fo_base,
+                    )
+                    # Lemma Protection Rule:
+                    # A protected lemma (top 50k with own senses or in TOP_180_PROTECTED_LEMMAS)
+                    # MUST NEVER be replaced by an InflectedForm card pointing to a rarer/dialectal word.
+                    is_protected_own_lemma = (
+                        ((rank <= 50_000 and has_own_non_fo_senses) or (lower in TOP_180_PROTECTED_LEMMAS))
+                        and lower not in IRREGULAR_INFLECTED_TO_BASE
+                    )
+                    if is_protected_own_lemma or rejected_fo:
+                        chip_en, chip_ar = detect_dialect_or_variant_chip(s_tags_fo | all_entry_tags, raw_eng_def)
+                        if is_protected_own_lemma and fo_base != lower:
+                            # e.g. rare dialectal "rin" listed as "pa. pple. of rin" on "run": attach variant chip onto "run"
+                            deferred_variant_chips.append((lower, fo_base, chip_en, chip_ar))
+                            counters["blocked_lemma_hijacks"] += 1
+                        elif fo_base != lower and (fo_base in TOP_180_PROTECTED_LEMMAS or base_rank <= 50_000):
+                            # Current entry is dialect/alt form of standard lemma `fo_base` -> attach small chip on `fo_base`
+                            deferred_variant_chips.append((fo_base, word, chip_en, chip_ar))
+                            counters["folded_alt_form_variants"] += 1
+                        continue
+
                     has_any_form_of_sense = True
+                    mapped_lbl = map_word_form_tag(fo_label, pos) or fo_label
                     if not first_fo_base:
-                        first_fo_base, first_fo_label = fo_base, fo_label
+                        first_fo_base, first_fo_label = fo_base, mapped_lbl
                     form_of_count += 1
-                    inflection_links.append({"base": fo_base, "label": fo_label, "pos": pos})
+                    inflection_links.append({"base": fo_base, "label": mapped_lbl, "pos": pos})
                     continue
 
                 s_tags_raw = [str(t) for t in (s.get("tags") or [])]
@@ -3108,8 +3762,13 @@ def process_kaikki_english(
                 sense_dict = {"pos": pos, "def": eng_def}
                 if normalized_s_tags:
                     sense_dict["_tags"] = normalized_s_tags
+                if s_tag_set_raw & RARE_OR_ARCHAIC_SENSE_TAGS:
+                    sense_dict["rareOrArchaic"] = True
                 if ar_str:
                     sense_dict["ar"] = ar_str
+                    sense_dict["verified"] = True
+                else:
+                    sense_dict["verified"] = False
                 if examples:
                     sense_dict["examples"] = examples[:MAX_EXAMPLES_PER_SENSE]
                 if syns:
@@ -3134,6 +3793,10 @@ def process_kaikki_english(
                         }
 
             all_senses_form_of = total_gloss_senses > 0 and form_of_count == total_gloss_senses
+            is_pure_alt_form_entry = (not parsed_senses) and (alt_form_only_count > 0 or bool(all_entry_tags & {"alt-of", "alternative", "misspelling"})) and (lower not in IRREGULAR_INFLECTED_TO_BASE) and (lower not in TOP_180_PROTECTED_LEMMAS)
+            if is_pure_alt_form_entry and not inflection_links:
+                counters["removed_alt_form_entries"] += 1
+                continue
 
             # Multi-word inflected phrasals -> fold into base phrasal verb, NEVER list separately
             if is_multiword:
@@ -3152,6 +3815,9 @@ def process_kaikki_english(
                 continue
 
             if not parsed_senses and inflection_links and not is_multiword:
+                is_prot = (lower in TOP_180_PROTECTED_LEMMAS) and (lower not in IRREGULAR_INFLECTED_TO_BASE)
+                if is_prot:
+                    continue
                 w_entry = words_map.setdefault(
                     lower,
                     {"word": lower, "lang": "en", "rank": rank, "senses": []},
@@ -3171,7 +3837,8 @@ def process_kaikki_english(
             if not parsed_senses:
                 continue
 
-            # Route conversational sentences / noise / mnemonics OUT of idioms_map BEFORE inserting
+            # Identify whether this multiword entry is a true idiom/phrasal vs a related technical/noun term
+            mw_kind = "idiom"
             if is_multiword or is_idiomatic_entry:
                 if is_noise_or_mnemonic_idiom(lower, first_eng_def, all_entry_tags, pos):
                     counters["removed_noise_idioms"] += 1
@@ -3193,7 +3860,7 @@ def process_kaikki_english(
                                         up.append(item)
                                 break
                 elif first_eng_def and not has_any_form_of_sense:
-                    cat = detect_idiom_category(lower, pos, list(all_entry_tags) + entry_tags, first_eng_def)
+                    mw_kind = classify_multiword_term_vs_idiom(lower, pos, all_entry_tags, first_eng_def)
                     if not first_ex and lower in tatoeba_examples:
                         first_ex, first_ex_ar = tatoeba_examples[lower][0]
                     elif not first_ex_ar and first_ex and lower in tatoeba_examples:
@@ -3201,30 +3868,45 @@ def process_kaikki_english(
                             if tar:
                                 first_ex_ar = tar
                                 break
-                    existing_i = idioms_map.get(lower)
-                    if existing_i is None:
-                        idioms_map[lower] = {
-                            "phrase": lower,
-                            "def": first_eng_def,
-                            "defAr": "",
-                            "ar": first_ar_meaning,
-                            "ex": first_ex,
-                            "exAr": first_ex_ar,
-                            "cat": cat,
-                            "rank": rank if rank != 999999 else 45000 + len(idioms_map),
-                        }
+                    if mw_kind == "related_term":
+                        if first_ar_meaning and has_arabic(first_ar_meaning) and is_clean_arabic_gloss(first_ar_meaning, max_words=10):
+                            deferred_related_terms.append({
+                                "term": word,
+                                "ar": isolate_bidi_latin(first_ar_meaning),
+                                "def": first_eng_def,
+                                "defAr": "",
+                                "ex": first_ex,
+                                "exAr": isolate_bidi_latin(first_ex_ar) if first_ex_ar else "",
+                                "badge": "Term",
+                                "badgeAr": "مصطلح",
+                            })
+                            counters["routed_related_terms"] += 1
                     else:
-                        if not existing_i.get("ar") and first_ar_meaning:
-                            existing_i["ar"] = first_ar_meaning
-                        if not existing_i.get("ex") and first_ex:
-                            existing_i["ex"] = first_ex
-                        if not existing_i.get("exAr") and first_ex_ar:
-                            existing_i["exAr"] = first_ex_ar
-                        if len(first_eng_def) > len(existing_i.get("def", "")):
-                            existing_i["def"] = first_eng_def
+                        cat = detect_idiom_category(lower, pos, list(all_entry_tags) + entry_tags, first_eng_def)
+                        existing_i = idioms_map.get(lower)
+                        if existing_i is None:
+                            idioms_map[lower] = {
+                                "phrase": lower,
+                                "def": first_eng_def,
+                                "defAr": "",
+                                "ar": first_ar_meaning,
+                                "ex": first_ex,
+                                "exAr": first_ex_ar,
+                                "cat": cat,
+                                "rank": rank if rank != 999999 else 45000 + len(idioms_map),
+                            }
+                        else:
+                            if not existing_i.get("ar") and first_ar_meaning:
+                                existing_i["ar"] = first_ar_meaning
+                            if not existing_i.get("ex") and first_ex:
+                                existing_i["ex"] = first_ex
+                            if not existing_i.get("exAr") and first_ex_ar:
+                                existing_i["exAr"] = first_ex_ar
+                            if len(first_eng_def) > len(existing_i.get("def", "")):
+                                existing_i["def"] = first_eng_def
 
             # Single words (and idiomatic phrases with rank <= 45k) go into `words_map`
-            if (not is_multiword or is_idiomatic_entry or (has_wikt_ar and rank <= 45_000)) and not is_noise_or_mnemonic_idiom(lower, first_eng_def, all_entry_tags, pos) and not is_useful_conversational_phrase(lower, pos, first_eng_def):
+            if (not is_multiword or (mw_kind == "idiom" and (is_idiomatic_entry or (has_wikt_ar and rank <= 45_000)))) and not is_noise_or_mnemonic_idiom(lower, first_eng_def, all_entry_tags, pos) and not is_useful_conversational_phrase(lower, pos, first_eng_def):
                 # Part A5: Tatoeba fallback ONLY if it matches both headword/inflections AND sense content tokens!
                 used_exs = {e for s in parsed_senses for e in (s.get("examples") or [])}
                 if lower in tatoeba_examples:
@@ -3250,27 +3932,31 @@ def process_kaikki_english(
                 # Part A11: Never collect verb conjugation `forms` if word is itself an inflected verb entry
                 is_known_inflected_head = lower in IRREGULAR_INFLECTED_TO_BASE or (has_any_form_of_sense and bool(inflection_links))
                 if not is_known_inflected_head:
-                    for frm in (obj.get("forms") or [])[:12]:
+                    for frm in (obj.get("forms") or [])[:16]:
                         fw = (frm.get("form") or "").strip()
                         if not fw or len(fw) > 40:
                             continue
                         ftags = {str(t).lower() for t in (frm.get("tags") or [])}
-                        form_label = ""
+                        # Reject dialect/nonstandard/archaic forms from polluting standard lemma forms
+                        if ftags & {"dialectal", "scots", "obsolete", "archaic", "nonstandard", "misspelling", "regional"}:
+                            continue
+                        raw_label = ""
                         if "past" in ftags and "participle" in ftags:
-                            form_label = "pa. pple."
+                            raw_label = "pa. pple."
                         elif "past" in ftags:
-                            form_label = "pa. t."
+                            raw_label = "pa. t."
                         elif "third-person" in ftags and "singular" in ftags:
-                            form_label = "3rd sg."
+                            raw_label = "3rd sg."
                         elif "present" in ftags and "participle" in ftags:
-                            form_label = "pres. pple."
+                            raw_label = "pres. pple."
                         elif "plural" in ftags:
-                            form_label = "pl."
+                            raw_label = "pl."
                         elif "comparative" in ftags:
-                            form_label = "comp."
+                            raw_label = "comp."
                         elif "superlative" in ftags:
-                            form_label = "sup."
-                        if form_label and (fw.lower() != lower or form_label == "pa. pple."):
+                            raw_label = "sup."
+                        form_label = map_word_form_tag(raw_label, pos)
+                        if form_label and (fw.lower() != lower or form_label == "Past participle"):
                             fk = f"{fw.lower()}|{form_label}"
                             if fk not in seen_form_keys and len(structured_forms) < 8:
                                 seen_form_keys.add(fk)
@@ -3315,22 +4001,48 @@ def process_kaikki_english(
                 if lower in IRREGULAR_INFLECTED_TO_BASE and "inflectionOf" not in w_entry:
                     w_entry["inflectionOf"] = {
                         "base": IRREGULAR_INFLECTED_TO_BASE[lower],
-                        "label": first_fo_label or "pa. t. / p.p.",
+                        "label": map_word_form_tag(first_fo_label, "verb") or "Past participle",
                         "pos": pos or "verb",
                     }
                     w_entry.pop("forms", None)
 
                 for ps in parsed_senses:
-                    if len(w_entry["senses"]) < 40:
+                    if len(w_entry["senses"]) < MAX_SENSES_PER_WORD:
                         w_entry["senses"].append(ps)
 
     # Fold collected multi-word inflections onto base phrasal verb entries
     for base_phr, form_phr, fo_lbl in folded_phrasal_forms:
-        _attach_folded_form(base_phr, form_phr, fo_lbl, idioms_map, words_map, counters)
+        _attach_folded_form(base_phr, form_phr, map_word_form_tag(fo_lbl, "verb") or fo_lbl, idioms_map, words_map, counters)
+
+    # Attach dialect/alt-form variant chips onto target standard lemmas
+    for target_base, var_word, lbl_en, lbl_ar in deferred_variant_chips:
+        t_entry = words_map.get(target_base.lower())
+        if t_entry is not None and (t_entry.get("lang") or "en") == "en":
+            v_list = t_entry.setdefault("variants", [])
+            if not any(x.get("word", "").lower() == var_word.lower() for x in v_list) and len(v_list) < 8:
+                v_list.append({"word": var_word, "labelEn": lbl_en, "labelAr": lbl_ar})
+
+    # Attach classified multi-word related terms onto matching content headwords
+    for rt in deferred_related_terms:
+        toks = re.findall(r"[a-z]{3,}", (rt.get("term") or "").lower())
+        attached = False
+        for tok in toks:
+            if tok in STOPWORDS_EN:
+                continue
+            t_entry = words_map.get(tok)
+            if t_entry is not None and (t_entry.get("lang") or "en") == "en":
+                rt_list = t_entry.setdefault("relatedTerms", [])
+                if not any(x.get("term", "").lower() == rt["term"].lower() for x in rt_list) and len(rt_list) < 10:
+                    rt_list.append(rt)
+                attached = True
+        if not attached and toks:
+            pass
 
     print(
         f"[kaikki-en] Finished: {len(words_map):,} words, {len(idioms_map):,} idioms, "
-        f"{len(reverse_ar):,} reverse AR forms | folded_phrasals={counters['folded_inflected_idioms']:,}"
+        f"{len(reverse_ar):,} reverse AR forms | folded_phrasals={counters['folded_inflected_idioms']:,} | "
+        f"blocked_lemma_hijacks={counters['blocked_lemma_hijacks']:,} | "
+        f"related_terms={counters['routed_related_terms']:,}"
     )
 
 
@@ -3439,16 +4151,36 @@ def enrich_with_wordnet_and_omwn(
                                 "src": "omwn",
                             }
 
-        # Populate WordNet multi-word expressions into idioms_map ONLY when we have Arabic or real examples
+        # Populate WordNet multi-word expressions into idioms_map or relatedTerms cleanly
         for en_l in eng_lemmas:
             if " " in en_l and ASCII_WORD_RE.match(en_l) and definition:
-                existing = idioms_map.get(en_l)
+                mw_kind = classify_multiword_term_vs_idiom(en_l, pos_full, set(), definition)
                 ex_txt = examples[0] if examples else ""
                 ex_ar = ""
                 if en_l in tatoeba_examples:
                     if not ex_txt:
                         ex_txt = tatoeba_examples[en_l][0][0]
                     ex_ar = tatoeba_examples[en_l][0][1]
+                if mw_kind == "related_term":
+                    clean_rt_ar = filter_clean_arabic_gloss_parts(ar_str, max_items=6) if ar_str else ""
+                    if clean_rt_ar and has_arabic(clean_rt_ar):
+                        rt_obj = {
+                            "term": en_l,
+                            "ar": isolate_bidi_latin(clean_rt_ar),
+                            "def": definition,
+                            "defAr": "",
+                            "ex": ex_txt,
+                            "exAr": isolate_bidi_latin(ex_ar) if ex_ar else "",
+                            "badge": "Term",
+                            "badgeAr": "مصطلح",
+                        }
+                        for tok in re.findall(r"[a-z]{3,}", en_l.lower()):
+                            if tok not in STOPWORDS_EN and tok in words_map and (words_map[tok].get("lang") or "en") == "en":
+                                rtl = words_map[tok].setdefault("relatedTerms", [])
+                                if not any(x.get("term", "").lower() == en_l for x in rtl) and len(rtl) < 10:
+                                    rtl.append(rt_obj)
+                    continue
+                existing = idioms_map.get(en_l)
                 if existing is not None:
                     if not existing.get("ar") and ar_str:
                         existing["ar"] = ar_str
@@ -3474,10 +4206,12 @@ def enrich_with_wordnet_and_omwn(
                     for a in ants:
                         if a not in cur and len(cur) < 16:
                             cur.append(a)
-                if ar_str and definition and len(w_entry["senses"]) < 24:
+                if definition and len(w_entry["senses"]) < MAX_SENSES_PER_WORD:
                     existing_defs = {s.get("def", "").lower() for s in w_entry["senses"]}
                     if definition.lower() not in existing_defs:
-                        s_obj = {"pos": pos_full, "def": definition, "ar": ar_str}
+                        s_obj = {"pos": pos_full, "def": definition, "verified": bool(ar_str)}
+                        if ar_str:
+                            s_obj["ar"] = ar_str
                         if examples:
                             s_obj["examples"] = examples[:MAX_EXAMPLES_PER_SENSE]
                         w_entry["senses"].append(s_obj)
@@ -3496,6 +4230,7 @@ def enrich_with_wordnet_and_omwn(
                 cleaned_ar = filter_clean_arabic_gloss_parts("؛ ".join(cands[:6]), max_items=6)
                 if cleaned_ar:
                     s["ar"] = cleaned_ar
+                    s["verified"] = True
                     filled_cross += 1
     print(f"[wordnet+omwn] Cross-filled Arabic on {filled_cross:,} additional senses")
 
@@ -3523,10 +4258,10 @@ def resolve_inflection_links_and_inherit_base(words_map: dict, reverse_ar: dict)
                 "lang": "en",
                 "rank": min(999999, base_entry.get("rank", 5000) + 200),
                 "senses": [],
-                "inflectionOf": {"base": base_w, "label": "pa. t. / p.p.", "pos": "verb"},
+                "inflectionOf": {"base": base_w, "label": "Past participle", "pos": "verb"},
             }
         elif "inflectionOf" not in words_map[inf_w]:
-            words_map[inf_w]["inflectionOf"] = {"base": base_w, "label": "pa. t. / p.p.", "pos": "verb"}
+            words_map[inf_w]["inflectionOf"] = {"base": base_w, "label": "Past participle", "pos": "verb"}
 
     for key, entry in list(words_map.items()):
         if (entry.get("lang") or "en") != "en":
@@ -3547,13 +4282,14 @@ def resolve_inflection_links_and_inherit_base(words_map: dict, reverse_ar: dict)
                         "pos": normalize_pos_tag(bs.get("pos") or "verb"),
                         "def": bs.get("def") or "",
                         "ar": bs["ar"],
+                        "verified": True,
                         **({"expAr": bs["expAr"]} if bs.get("expAr") else {}),
                     })
             entry["senses"] = inherited
 
 
 def apply_curated_core_words(words_map: dict, reverse_ar: dict):
-    """Applies verified core entries (`eat`, `catch`, `caught`, `undertake`, `undertaken`, `human`, `run`, `bother`, `rock`, `slay`)."""
+    """Applies verified core entries (18 golden verbs + eat, catch, caught, undertake, undertaken, human, be, have, do, bother, rock, slay)."""
     for idx_w, (w_key, meta) in enumerate(CURATED_CORE_WORDS.items(), start=1):
         entry = words_map.setdefault(w_key, {"word": w_key, "lang": "en", "rank": 200 + idx_w * 20, "senses": []})
         if meta.get("phonetic"):
@@ -3563,16 +4299,45 @@ def apply_curated_core_words(words_map: dict, reverse_ar: dict):
         if meta.get("inflectionOf"):
             entry["inflectionOf"] = dict(meta["inflectionOf"])
             entry.pop("forms", None)
+        elif meta.get("forms"):
+            # Prepend/merge curated forms cleanly so golden entries never lose canonical forms
+            cur_forms = [dict(x) for x in meta["forms"]]
+            seen_fk = {f"{x['form'].lower()}|{x['label']}" for x in cur_forms}
+            for ef in (entry.get("forms") or []):
+                mapped = map_word_form_tag(ef.get("label") or "", "verb")
+                fw = (ef.get("form") or "").strip()
+                if mapped and fw:
+                    fk = f"{fw.lower()}|{mapped}"
+                    if fk not in seen_fk and len(cur_forms) < 8:
+                        seen_fk.add(fk)
+                        cur_forms.append({"form": fw, "label": mapped})
+            entry["forms"] = cur_forms
+        if meta.get("variants"):
+            v_list = entry.setdefault("variants", [])
+            for v in meta["variants"]:
+                if not any(x.get("word", "").lower() == v["word"].lower() for x in v_list) and len(v_list) < 8:
+                    v_list.append(dict(v))
+        if meta.get("relatedTerms"):
+            rt_list = entry.setdefault("relatedTerms", [])
+            for rt in meta["relatedTerms"]:
+                if not any(x.get("term", "").lower() == rt["term"].lower() for x in rt_list) and len(rt_list) < 10:
+                    rt_copy = dict(rt)
+                    rt_copy["ar"] = isolate_bidi_latin(rt_copy.get("ar") or "")
+                    rt_copy["defAr"] = isolate_bidi_latin(rt_copy.get("defAr") or "")
+                    rt_copy["exAr"] = isolate_bidi_latin(rt_copy.get("exAr") or "")
+                    rt_list.append(rt_copy)
         if meta.get("synonyms"):
             entry["synonyms"] = clean_synonym_antonym_list(meta["synonyms"], w_key)
         if meta.get("antonyms"):
             entry["antonyms"] = clean_synonym_antonym_list(meta["antonyms"], w_key)
-        existing_defs = {(s.get("def") or "").lower() for s in (entry.get("senses") or [])}
         # Prepend curated verified senses first, deduplicating against noisy duplicates
         new_senses = []
+        new_defs_low = set()
         for cs in meta["senses"]:
             s_copy = dict(cs)
+            s_copy["verified"] = True
             new_senses.append(s_copy)
+            new_defs_low.add((s_copy.get("def") or "").strip().lower())
             for aw in [p.strip() for p in cs["ar"].split("؛") if p.strip()]:
                 nk = normalize_arabic_key(aw)
                 if nk:
@@ -3581,10 +4346,10 @@ def apply_curated_core_words(words_map: dict, reverse_ar: dict):
                         {"en": w_key, "pos": cs["pos"], "def": cs["def"][:120], "rank": entry.get("rank", 250), "src": "curated"},
                     )
         for old_s in (entry.get("senses") or []):
-            od = (old_s.get("def") or "").lower()
-            if od not in existing_defs or not any((ns.get("def") or "").lower() == od for ns in new_senses):
-                if (old_s.get("ar") or "").strip() and is_clean_arabic_gloss(old_s["ar"]):
-                    new_senses.append(old_s)
+            od = (old_s.get("def") or "").strip().lower()
+            if od and od not in new_defs_low:
+                new_defs_low.add(od)
+                new_senses.append(old_s)
         entry["senses"] = new_senses[:MAX_SENSES_PER_WORD]
 
 
@@ -3596,13 +4361,13 @@ def enrich_and_prune_coverage(
     counters: dict,
 ):
     """
-    1) Part A1: NEVER puts MT'd English definitions into short `s["ar"]`. Uses ONLY clean lexical
-       short Arabic equivalents in `s["ar"]` (filtering out repeats, `(العنوان)`, long/junk strings),
-       and optionally fills `s["expAr"]` with verified round-trip MT explanation (`<= 25` words).
-       Drops any sense lacking clean short Arabic (`removed_untranslated_senses`).
-    2) Fills missing idiom `defAr`, `ex`, and `exAr` via Tatoeba / round-trip translation,
-       and drops any idiom missing ANY of (`ar`, `defAr`, `ex`, `exAr`) (`removed_incomplete_idioms`).
-    3) Drops empty English entries with 0 surviving senses, 0 colloquial, 0 slang, and no `inflectionOf`.
+    1) Auto-repairs noisy/repeated Arabic glosses rather than discarding valid English senses.
+       If an English sense still has no clean Arabic after Wiktionary/OMWN/curated lookup,
+       keeps the English sense WITHOUT `ar` (`verified=False`) rather than dropping real senses.
+    2) Separates technical/noun multi-word terms into `relatedTerms` and keeps ONLY complete
+       true idioms (`ar`, `defAr`, `ex`, `exAr`).
+    3) Enforces rich per-POS sense caps (40/POS for top 20k words, 25/POS default, max 80/word),
+       everyday senses first, unverified after verified of same POS, rare/archaic at end.
     """
     en_entries = sorted(
         [(k, v) for k, v in words_map.items() if (v.get("lang") or "en") == "en"],
@@ -3615,42 +4380,70 @@ def enrich_and_prune_coverage(
         if not senses:
             continue
         rank = entry.get("rank", 999999)
+        per_pos_limit = MAX_SENSES_PER_POS_TOP20K if rank <= 20_000 else MAX_SENSES_PER_POS_DEFAULT
         kept_senses = []
         for idx, s in enumerate(senses):
             s["pos"] = normalize_pos_tag(s.get("pos") or "word")
-            raw_ar = (s.get("ar") or "").strip()
-            clean_ar = filter_clean_arabic_gloss_parts(raw_ar, max_items=6) if raw_ar else ""
-            if not clean_ar:
-                counters["removed_untranslated_senses"] += 1
-                continue
-            s["ar"] = clean_ar
-
-            # Clean `def` and fill `expAr` ONLY via verified MT (never put MT into `s["ar"]`)
             def_text, cleaned_tags = strip_definition_markers(s.get("def") or "", s.get("_tags") or s.get("tags"))
             s["def"] = def_text
             if cleaned_tags:
                 s["_tags"] = cleaned_tags
+            if not def_text:
+                continue
+            if is_rare_or_archaic_sense(s):
+                s["rareOrArchaic"] = True
+
+            raw_ar = (s.get("ar") or "").strip()
+            clean_ar, was_repaired = repair_arabic_gloss(raw_ar, max_items=6) if raw_ar else ("", False)
+            if was_repaired and clean_ar:
+                counters["repaired_glosses"] += 1
+            if clean_ar:
+                s["ar"] = clean_ar
+                s["verified"] = True
+            else:
+                s.pop("ar", None)
+                s["verified"] = False
+                counters["unverified_ar_senses"] += 1
+
+            # Clean `expAr` with auto-repair & round-trip MT ONLY when needed
+            raw_exp = (s.get("expAr") or "").strip()
+            if raw_exp:
+                clean_exp, exp_rep = repair_arabic_explanation(raw_exp)
+                if clean_exp:
+                    if exp_rep:
+                        counters["repaired_glosses"] += 1
+                    s["expAr"] = clean_exp
+                else:
+                    s.pop("expAr", None)
+
             if not s.get("expAr") and def_text and translator.available:
                 priority_slot = (rank <= 10_000 and idx < 3)
                 if priority_slot or mt_senses_used < MAX_MT_SENSES:
                     verified_exp = translator.translate_definition_verified(def_text)
                     if not priority_slot:
                         mt_senses_used += 1
-                    if verified_exp and is_clean_arabic_explanation(verified_exp):
-                        s["expAr"] = verified_exp
-                        counters["mt_filled_senses"] += 1
-            elif s.get("expAr") and not is_clean_arabic_explanation(s["expAr"]):
-                s.pop("expAr", None)
+                    if verified_exp:
+                        clean_mt_exp, _ = repair_arabic_explanation(verified_exp)
+                        if clean_mt_exp:
+                            s["expAr"] = clean_mt_exp
+                            counters["mt_filled_senses"] += 1
 
             kept_senses.append(s)
 
-        # Cap excessive per-word senses cleanly while keeping >= 3 everyday senses + verb priority + vulgar last
-        if len(kept_senses) > MAX_SENSES_PER_WORD:
-            has_verb = any(normalize_pos_tag(x.get("pos") or "") == "verb" for x in kept_senses)
-            kept_senses.sort(key=lambda x: sense_everyday_priority(x, has_verb))
-            kept_senses = kept_senses[:MAX_SENSES_PER_WORD]
+        # Enforce per-POS limit (40 for top 20k, 25 default) & total word cap (80)
+        has_verb = any(normalize_pos_tag(x.get("pos") or "") == "verb" for x in kept_senses)
+        by_pos_groups = defaultdict(list)
+        for ks in kept_senses:
+            by_pos_groups[ks["pos"]].append(ks)
+        trimmed_senses = []
+        for p_k, grp in by_pos_groups.items():
+            grp.sort(key=lambda x: sense_everyday_priority(x, has_verb))
+            trimmed_senses.extend(grp[:per_pos_limit])
+        if len(trimmed_senses) > MAX_SENSES_PER_WORD:
+            trimmed_senses.sort(key=lambda x: sense_everyday_priority(x, has_verb))
+            trimmed_senses = trimmed_senses[:MAX_SENSES_PER_WORD]
 
-        entry["senses"] = kept_senses
+        entry["senses"] = trimmed_senses
 
     # Prune EN words that ended up completely empty after sense removal
     for key in [
@@ -3664,7 +4457,7 @@ def enrich_and_prune_coverage(
         words_map.pop(key, None)
         counters["removed_empty_words"] += 1
 
-    # Enrich and prune idioms -> filter noise/mnemonics & useful sentences, require complete ar + defAr + ex + exAr
+    # Enrich and prune idioms -> move non-idiomatic multi-word terms to relatedTerms, filter noise, require complete ar + defAr + ex + exAr
     idiom_items = sorted(
         idioms_map.items(),
         key=lambda kv: (0 if kv[1].get("ar") else 1, kv[1].get("rank", 999999), kv[0]),
@@ -3677,8 +4470,10 @@ def enrich_and_prune_coverage(
             idioms_map.pop(phrase, None)
             counters["removed_noise_idioms"] += 1
             continue
-        ar = filter_clean_arabic_gloss_parts((meta.get("ar") or "").strip(), max_items=6)
-        def_ar = (meta.get("defAr") or "").strip()
+        ar, ar_rep = repair_arabic_gloss((meta.get("ar") or "").strip(), max_items=6)
+        if ar_rep and ar:
+            counters["repaired_glosses"] += 1
+        def_ar, _ = repair_arabic_explanation((meta.get("defAr") or "").strip(), max_words=32)
         ex = (meta.get("ex") or "").strip()
         ex_ar = (meta.get("exAr") or "").strip()
 
@@ -3700,6 +4495,27 @@ def enrich_and_prune_coverage(
             counters["moved_useful_phrases"] += 1
             continue
 
+        if phrase not in CURATED_CORE_IDIOMS and classify_multiword_term_vs_idiom(phrase, "phrase", set(), eng_def) == "related_term":
+            idioms_map.pop(phrase, None)
+            counters["moved_terms_to_related"] += 1
+            if ar and has_arabic(ar):
+                rt_obj = {
+                    "term": meta.get("phrase") or phrase,
+                    "ar": isolate_bidi_latin(ar),
+                    "def": eng_def,
+                    "defAr": isolate_bidi_latin(def_ar) if def_ar else "",
+                    "ex": ex,
+                    "exAr": isolate_bidi_latin(ex_ar) if ex_ar else "",
+                    "badge": "Term",
+                    "badgeAr": "مصطلح",
+                }
+                for tok in re.findall(r"[a-z]{3,}", phrase.lower()):
+                    if tok not in STOPWORDS_EN and tok in words_map and (words_map[tok].get("lang") or "en") == "en":
+                        rtl = words_map[tok].setdefault("relatedTerms", [])
+                        if not any(x.get("term", "").lower() == phrase for x in rtl) and len(rtl) < 10:
+                            rtl.append(rt_obj)
+            continue
+
         if not ex and phrase in tatoeba_examples:
             ex, t_ex_ar = tatoeba_examples[phrase][0]
             if not ex_ar and t_ex_ar:
@@ -3710,10 +4526,11 @@ def enrich_and_prune_coverage(
             domain = translator.infer_domain(eng_def)
             if (not ar or not has_arabic(ar)) and eng_def:
                 cand_ar = translator.translate_definition_verified(eng_def, domain_hint=domain)
-                ar = filter_clean_arabic_gloss_parts(cand_ar, max_items=4)
+                ar, _ = repair_arabic_gloss(cand_ar, max_items=4)
                 mt_idioms_used += 1
             if ar and has_arabic(ar) and eng_def and (not def_ar or not has_arabic(def_ar)):
-                def_ar = translator.translate_definition_verified(eng_def, domain_hint=domain) or ar
+                raw_da = translator.translate_definition_verified(eng_def, domain_hint=domain) or ar
+                def_ar, _ = repair_arabic_explanation(raw_da, max_words=32)
                 mt_idioms_used += 1
             if ar and has_arabic(ar) and ex and (not ex_ar or not has_arabic(ex_ar)):
                 ex_ar = translator.translate_definition_verified(ex, domain_hint=domain)
@@ -3736,7 +4553,9 @@ def enrich_and_prune_coverage(
             counters["removed_incomplete_idioms"] += 1
 
     print(
-        f"[prune] removed_untranslated_senses={counters['removed_untranslated_senses']:,}, "
+        f"[prune] repaired_glosses={counters['repaired_glosses']:,}, "
+        f"unverified_ar_senses={counters['unverified_ar_senses']:,}, "
+        f"moved_terms_to_related={counters['moved_terms_to_related']:,}, "
         f"removed_incomplete_idioms={counters['removed_incomplete_idioms']:,}, "
         f"removed_noise_idioms={counters['removed_noise_idioms']:,}, "
         f"removed_empty_words={counters['removed_empty_words']:,}, "
@@ -4304,21 +5123,45 @@ def vocalize_pack_and_reconcile_reverse(
     return unresolved_meta
 
 
-def build_reverse_list_from_reconciled(reverse_ar: dict, unresolved_meta: dict = None) -> list:
+def build_reverse_list_from_reconciled(
+    reverse_ar: dict,
+    unresolved_meta: dict = None,
+    kept_en_words: set = None,
+) -> list:
     reverse_list = []
     unresolved_meta = unresolved_meta or {}
+    _protected_rev_srcs = {"curated", "curated_ambiguous", "colloquial_seed", "omwn"}
+
+    def _keep_match(m: dict) -> bool:
+        if not kept_en_words:
+            return True
+        if (m.get("src") or "").lower() in _protected_rev_srcs:
+            return True
+        return (m.get("en") or "").strip().lower() in kept_en_words
+
     for (norm_ar, voc_ar), matches_dict in reverse_ar.items():
         if not matches_dict:
             continue
-        sorted_matches = sorted(matches_dict.values(), key=lambda m: (m.get("rank", 999999), m["en"]))
+        vals = [m for m in matches_dict.values() if _keep_match(m)]
+        if not vals:
+            continue
+        sorted_matches = sorted(vals, key=lambda m: (m.get("rank", 999999), m["en"]))
         item = {
             "ar": norm_ar,
             "voc": voc_ar,
             "matches": sorted_matches[:MAX_REVERSE_MATCHES],
         }
         if not has_diacritics(voc_ar) and norm_ar in unresolved_meta:
+            cands = unresolved_meta[norm_ar].get("candidates") or []
+            if kept_en_words:
+                filtered_cands = []
+                for c in cands:
+                    cm = [m for m in (c.get("matches") or []) if _keep_match(m)]
+                    if cm:
+                        filtered_cands.append({"voc": c.get("voc", ""), "matches": cm})
+                cands = filtered_cands
             item["status"] = "ambiguous_unresolved"
-            item["candidates"] = unresolved_meta[norm_ar].get("candidates") or []
+            item["candidates"] = cands
         reverse_list.append(item)
     reverse_list.sort(
         key=lambda g: (
@@ -4328,6 +5171,8 @@ def build_reverse_list_from_reconciled(reverse_ar: dict, unresolved_meta: dict =
             g["voc"],
         )
     )
+    if len(reverse_list) > MAX_REVERSE_FORMS:
+        reverse_list = reverse_list[:MAX_REVERSE_FORMS]
     return reverse_list
 
 
@@ -4354,6 +5199,27 @@ def finalize_word_senses(words_map: dict):
                     entry.pop("ukIpa", None)
             if entry.get("inflectionOf"):
                 entry.pop("forms", None)
+            elif entry.get("forms"):
+                # Clean and normalize all inflection form labels (strip raw dots, block Plural on verb-only)
+                s_poses = {normalize_pos_tag(s.get("pos") or "word") for s in (entry.get("senses") or [])}
+                main_pos = "verb" if "verb" in s_poses else (next(iter(s_poses), "") if s_poses else "")
+                has_noun_or_adj = bool(s_poses & {"noun", "adjective", "pronoun"})
+                cleaned_forms = []
+                seen_fk = set()
+                for f in entry["forms"]:
+                    fw = (f.get("form") or "").strip()
+                    raw_lbl = (f.get("label") or "").strip()
+                    mapped_lbl = map_word_form_tag(raw_lbl, "noun" if (raw_lbl.strip(".").lower() in ("pl", "plural") and has_noun_or_adj) else main_pos)
+                    if not fw or not mapped_lbl:
+                        continue
+                    fk = f"{fw.lower()}|{mapped_lbl.lower()}"
+                    if fk not in seen_fk:
+                        seen_fk.add(fk)
+                        cleaned_forms.append({"form": fw, "label": mapped_lbl})
+                if cleaned_forms:
+                    entry["forms"] = cleaned_forms[:12]
+                else:
+                    entry.pop("forms", None)
             if entry.get("synonyms"):
                 cs = clean_synonym_antonym_list(entry["synonyms"], word_str)
                 if cs:
@@ -4366,6 +5232,56 @@ def finalize_word_senses(words_map: dict):
                     entry["antonyms"] = ca
                 else:
                     entry.pop("antonyms", None)
+
+            if entry.get("relatedTerms"):
+                cleaned_rt = []
+                seen_rt = set()
+                for rt in entry["relatedTerms"]:
+                    t_str = (rt.get("term") or "").strip()
+                    ar_str = filter_clean_arabic_gloss_parts(rt.get("ar") or "", max_items=4)
+                    if not t_str or not ar_str:
+                        continue
+                    tk = t_str.lower()
+                    if tk in seen_rt:
+                        continue
+                    seen_rt.add(tk)
+                    rt_out = {
+                        "term": t_str,
+                        "ar": isolate_bidi_latin(ar_str),
+                        "badge": (rt.get("badge") or "Term").strip(),
+                        "badgeAr": (rt.get("badgeAr") or "مصطلح").strip(),
+                    }
+                    if rt.get("def"):
+                        rt_out["def"] = clean_text(rt["def"], 180)
+                    if rt.get("defAr") and is_clean_arabic_explanation(rt["defAr"], max_words=30):
+                        rt_out["defAr"] = isolate_bidi_latin(rt["defAr"])
+                    if rt.get("ex"):
+                        rt_out["ex"] = clean_text(rt["ex"], 160)
+                    if rt.get("exAr") and is_clean_arabic_explanation(rt["exAr"], max_words=30):
+                        rt_out["exAr"] = isolate_bidi_latin(rt["exAr"])
+                    cleaned_rt.append(rt_out)
+                if cleaned_rt:
+                    entry["relatedTerms"] = cleaned_rt[:12]
+                else:
+                    entry.pop("relatedTerms", None)
+
+            if entry.get("variants"):
+                cleaned_vars = []
+                seen_vk = set()
+                for vr in entry["variants"]:
+                    vw = (vr.get("word") or "").strip()
+                    if not vw or vw.lower() == word_str.lower() or vw.lower() in seen_vk:
+                        continue
+                    seen_vk.add(vw.lower())
+                    cleaned_vars.append({
+                        "word": vw,
+                        "labelEn": (vr.get("labelEn") or "Alt. form").strip(),
+                        "labelAr": (vr.get("labelAr") or "صيغة بديلة").strip(),
+                    })
+                if cleaned_vars:
+                    entry["variants"] = cleaned_vars[:8]
+                else:
+                    entry.pop("variants", None)
 
         senses = entry.get("senses") or []
         if senses:
@@ -4397,19 +5313,28 @@ def finalize_word_senses(words_map: dict):
                 else:
                     s.pop("tags", None)
 
+                if is_rare_or_archaic_sense(s):
+                    s["rareOrArchaic"] = True
+
                 if s.get("ar"):
                     if lang_str == "en":
                         cleaned_ar = filter_clean_arabic_gloss_parts(s["ar"], max_items=6)
                         if cleaned_ar:
                             s["ar"] = isolate_bidi_latin(cleaned_ar)
+                            s["verified"] = True
                         else:
-                            s["ar"] = ""
+                            s.pop("ar", None)
+                            s["verified"] = False
                     else:
                         s["ar"] = isolate_bidi_latin(s["ar"])
+                elif lang_str == "en":
+                    s.pop("ar", None)
+                    s["verified"] = False
 
                 if s.get("expAr"):
-                    if is_clean_arabic_explanation(s["expAr"], max_words=30):
-                        s["expAr"] = isolate_bidi_latin(s["expAr"])
+                    cleaned_exp, _ = repair_arabic_explanation(s["expAr"], max_words=30)
+                    if cleaned_exp:
+                        s["expAr"] = isolate_bidi_latin(cleaned_exp)
                     else:
                         s.pop("expAr", None)
 
@@ -4445,21 +5370,21 @@ def finalize_word_senses(words_map: dict):
                         else:
                             s.pop("antonyms", None)
 
+                if lang_str == "en" and not (s.get("def") or "").strip():
+                    continue
                 dedup_k = (npos, (s.get("def") or "").strip().lower())
                 prev = dedup_by_key.get(dedup_k)
                 if prev is None:
                     dedup_by_key[dedup_k] = s
                 else:
-                    prev_score = (1 if prev.get("ar") else 0) + (1 if prev.get("examples") else 0) + (1 if prev.get("expAr") else 0)
-                    cur_score = (1 if s.get("ar") else 0) + (1 if s.get("examples") else 0) + (1 if s.get("expAr") else 0)
+                    prev_score = (2 if prev.get("ar") else 0) + (1 if prev.get("examples") else 0) + (1 if prev.get("expAr") else 0)
+                    cur_score = (2 if s.get("ar") else 0) + (1 if s.get("examples") else 0) + (1 if s.get("expAr") else 0)
                     if cur_score > prev_score:
                         dedup_by_key[dedup_k] = s
 
             cleaned_senses = list(dedup_by_key.values())
             by_pos = defaultdict(list)
             for s in cleaned_senses:
-                if lang_str == "en" and not (s.get("ar") or "").strip():
-                    continue
                 by_pos[s["pos"]].append(s)
 
             has_verb = "verb" in by_pos
@@ -5181,9 +6106,25 @@ def evaluate_pack_quality_gates(
     duplicate_pos_blocks = []
     pronunciation_bracket_leaks = []
 
+    lemma_hijack_cases = []
+    dialect_forms_merged_cases = []
+    raw_form_tag_leaks = []
+    alternative_form_entries_listed = []
+    verb_top2k_sense_counts = []
+    noun_top5k_sense_counts = []
+    top100_rich_checked = 0
+    top100_rich_ok = 0
+    sparse_frequent_candidates = []
+
+    _RAW_DOT_FORM_LABEL_RE = re.compile(r"(?:^\.|^(?:pl|pa\.?\s*t|pa\.?\s*pple|pres\.?\s*pple|3rd\s*sg|comp|sup)\.?$)", re.IGNORECASE)
+
     for word, entry in words_map.items():
         lang = (entry.get("lang") or "en").lower()
         word_disp = (entry.get("word") or word).strip()
+        word_low = word_disp.lower()
+        rank = entry.get("rank", 999999)
+        senses = entry.get("senses") or []
+
         if lang == "ar":
             ar_words += 1
         else:
@@ -5192,6 +6133,13 @@ def evaluate_pack_quality_gates(
             inflected_entries += 1
             if entry.get("forms"):
                 invented_verb_forms.append(word_disp)
+            base_low = (entry["inflectionOf"].get("base") or "").strip().lower()
+            base_entry = words_map.get(base_low)
+            base_rank = base_entry.get("rank", 999999) if base_entry else 999999
+            if word_low in TOP_180_PROTECTED_LEMMAS and word_low not in IRREGULAR_INFLECTED_TO_BASE:
+                lemma_hijack_cases.append(f"{word_disp}->{base_low}")
+            elif base_low in {"rin"} or (rank <= 50_000 and senses and base_entry and base_rank > rank and word_low not in IRREGULAR_INFLECTED_TO_BASE):
+                lemma_hijack_cases.append(f"{word_disp}->{base_low}")
 
         if lang == "en":
             for ipa_field in ("phonetic", "ukIpa"):
@@ -5201,8 +6149,8 @@ def evaluate_pack_quality_gates(
 
             # Check entry-level synonyms & antonyms
             excluded_self = _word_surface_forms(word_disp)
-            if word_disp.lower() in IRREGULAR_INFLECTED_TO_BASE:
-                excluded_self |= _word_surface_forms(IRREGULAR_INFLECTED_TO_BASE[word_disp.lower()])
+            if word_low in IRREGULAR_INFLECTED_TO_BASE:
+                excluded_self |= _word_surface_forms(IRREGULAR_INFLECTED_TO_BASE[word_low])
             for syn_key in ("synonyms", "antonyms"):
                 seen_sa = set()
                 for sa_val in (entry.get(syn_key) or []):
@@ -5210,6 +6158,33 @@ def evaluate_pack_quality_gates(
                     if not sl or sl in excluded_self or sl in seen_sa:
                         duplicate_or_self_synonyms.append(f"{word_disp}:{sa_val}")
                     seen_sa.add(sl)
+
+            # Check raw form tags and Plural-on-verb-only leaks
+            s_poses = {normalize_pos_tag(s.get("pos") or "word") for s in senses}
+            is_verb_only = ("verb" in s_poses) and not (s_poses & {"noun", "adjective", "pronoun"})
+            for f_obj in (entry.get("forms") or []):
+                lbl = (f_obj.get("label") or "").strip()
+                if not lbl or _RAW_DOT_FORM_LABEL_RE.match(lbl) or lbl.startswith("."):
+                    raw_form_tag_leaks.append(f"{word_disp}:{lbl}")
+                elif is_verb_only and lbl.lower() == "plural":
+                    raw_form_tag_leaks.append(f"{word_disp}:Plural-on-verb")
+
+            # Check standalone pure Alternative-form / Misspelling entries
+            if senses and all(ALT_FORM_ONLY_GLOSS_RE.match((s.get("def") or "").strip()) for s in senses):
+                alternative_form_entries_listed.append(word_disp)
+
+            # Sense depth tracking
+            if not entry.get("inflectionOf"):
+                if rank <= 2000 and "verb" in s_poses:
+                    verb_top2k_sense_counts.append(len(senses))
+                if rank <= 5000 and "noun" in s_poses:
+                    noun_top5k_sense_counts.append(len(senses))
+                if rank <= 100 and (s_poses & {"verb", "noun"}):
+                    top100_rich_checked += 1
+                    if len(senses) >= 10:
+                        top100_rich_ok += 1
+                if rank <= 10_000 and len(senses) < 5:
+                    sparse_frequent_candidates.append((rank, word_disp, len(senses)))
 
         col_list = entry.get("colloquialArabic") or []
         if col_list:
@@ -5228,9 +6203,7 @@ def evaluate_pack_quality_gates(
             slang_word_count += 1
             slang_item_count += len(slang_list)
 
-        senses = entry.get("senses") or []
         total_senses += len(senses)
-        rank = entry.get("rank", 999999)
         if lang == "en" and rank <= 10_000 and senses:
             top10k_words_count += 1
             for s in senses[:3]:
@@ -5257,15 +6230,18 @@ def evaluate_pack_quality_gates(
             exp_ar_val = (s.get("expAr") or "").strip()
             if ar_val and has_arabic(ar_val):
                 senses_with_arabic += 1
-            if lang == "en" and ar_val:
-                if _has_repeated_arabic_words(ar_val) or (exp_ar_val and _has_repeated_arabic_words(exp_ar_val)):
+            if lang == "en":
+                if ar_val and _has_repeated_arabic_words(ar_val):
                     repeated_word_ar_glosses.append(f"{word_disp}: {ar_val}")
-                if re.search(r"[(（]العنوان[)）]|^\([a-z]+\)", ar_val) or re.match(r"^\(\s*(?:heading|sports|vulgar|archaic)\s*\)", d.lower()):
-                    marker_or_paren_ar_glosses.append(f"{word_disp}: {ar_val} / {d[:40]}")
-                if rank <= 10_000:
-                    top10k_senses_checked += 1
-                    if is_clean_arabic_gloss(ar_val, max_words=6):
-                        top10k_short_ar_verified += 1
+                elif exp_ar_val and _has_repeated_arabic_words(exp_ar_val):
+                    repeated_word_ar_glosses.append(f"{word_disp}: {exp_ar_val}")
+                if ar_val:
+                    if re.search(r"[(（]العنوان[)）]|^\([a-z]+\)", ar_val) or re.match(r"^\(\s*(?:heading|sports|vulgar|archaic)\s*\)", d.lower()):
+                        marker_or_paren_ar_glosses.append(f"{word_disp}: {ar_val} / {d[:40]}")
+                    if rank <= 10_000:
+                        top10k_senses_checked += 1
+                        if is_clean_arabic_gloss(ar_val, max_words=6):
+                            top10k_short_ar_verified += 1
 
             if s.get("tags"):
                 register_tagged_senses += 1
@@ -5298,6 +6274,55 @@ def evaluate_pack_quality_gates(
         pos_list = [(s.get("pos") or "").lower() for s in senses]
         if "verb" in pos_list and pos_list[0] != "verb":
             verb_order_failures.append(word)
+
+    # Check dialectal forms merged into standard entries ("run" must never get rins/rinning or rin in/rin on)
+    run_entry = words_map.get("run")
+    if run_entry:
+        run_form_words = {(f.get("form") or "").strip().lower() for f in (run_entry.get("forms") or [])}
+        if run_form_words & {"rins", "rinning", "rinned"}:
+            dialect_forms_merged_cases.append("run:rin_forms")
+        if run_entry.get("inflectionOf"):
+            lemma_hijack_cases.append(f"run->{run_entry['inflectionOf'].get('base', '')}")
+    for rin_ph in ("rin in", "rin on", "rin out", "rin away"):
+        if rin_ph in idioms_map:
+            dialect_forms_merged_cases.append(f"idiom:{rin_ph}")
+
+    # Check golden forms ("run" + "play")
+    golden_forms_ok = len(raw_form_tag_leaks) == 0
+    if golden_forms_ok and run_entry:
+        rf = {(f.get("form") or "").strip().lower() for f in (run_entry.get("forms") or [])}
+        if not ({"runs", "ran", "running"} <= rf):
+            golden_forms_ok = False
+    play_entry = words_map.get("play")
+    if golden_forms_ok and play_entry:
+        pf = {(f.get("form") or "").strip().lower() for f in (play_entry.get("forms") or [])}
+        if not ({"plays", "played", "playing"} <= pf):
+            golden_forms_ok = False
+
+    # Terms listed as idioms check + unverified Arabic on idioms
+    terms_listed_as_idioms = []
+    idioms_with_unverified_arabic = []
+    for p, meta in idioms_map.items():
+        if classify_multiword_term_vs_idiom(p, pos=meta.get("pos", ""), eng_def=meta.get("def", "")) == "related_term":
+            terms_listed_as_idioms.append(p)
+        if not is_clean_arabic_gloss(meta.get("ar") or "", max_words=10) or _has_repeated_arabic_words(meta.get("defAr") or "") or _has_repeated_arabic_words(meta.get("exAr") or ""):
+            idioms_with_unverified_arabic.append(p)
+
+    # Golden related terms check ("human")
+    human_entry = words_map.get("human")
+    golden_related_terms_ok = True
+    if human_entry:
+        rt_terms = {(rt.get("term") or "").strip().lower() for rt in (human_entry.get("relatedTerms") or [])}
+        expected_human_terms = {"human immunodeficiency virus", "human flesh search engine", "european early modern human"}
+        if not (expected_human_terms <= rt_terms):
+            golden_related_terms_ok = False
+        if any(t in idioms_map for t in expected_human_terms):
+            golden_related_terms_ok = False
+
+    golden_18_rich_count = sum(
+        1 for gv in GOLDEN_18_VERBS
+        if len((words_map.get(gv) or {}).get("senses") or []) >= 15
+    )
 
     useful_phrases_count = sum(len(entry.get("usefulPhrases") or []) for entry in words_map.values())
     known_bases = set(idioms_map.keys())
@@ -5374,6 +6399,14 @@ def evaluate_pack_quality_gates(
     senses_with_arabic_pct = round((senses_with_arabic * 100.0 / max(1, total_senses)), 2)
     top10k_first3_arabic_pct = round((top10k_first3_senses_with_ar * 100.0 / max(1, top10k_first3_senses_total)), 2)
     top10k_short_ar_verified_pct = round((top10k_short_ar_verified * 100.0 / max(1, top10k_senses_checked)), 2) if top10k_senses_checked else 0.0
+    avg_senses_verb_top2k = round(sum(verb_top2k_sense_counts) / max(1, len(verb_top2k_sense_counts)), 2) if verb_top2k_sense_counts else 0.0
+    avg_senses_noun_top5k = round(sum(noun_top5k_sense_counts) / max(1, len(noun_top5k_sense_counts)), 2) if noun_top5k_sense_counts else 0.0
+    top_100_rich_pct = round(top100_rich_ok * 100.0 / max(1, top100_rich_checked), 2) if top100_rich_checked else 100.0
+    top30_sparse_frequent_words = [
+        {"rank": r, "word": w, "senses": sc}
+        for r, w, sc in sorted(sparse_frequent_candidates, key=lambda x: (x[0], x[1]))[:30]
+    ]
+
     idioms_with_arabic_pct = round((idioms_with_arabic * 100.0 / max(1, len(idioms_map))), 2)
     idioms_complete_pct = round((idioms_complete * 100.0 / max(1, len(idioms_map))), 2)
     diacritized_reverse_pct = round(collision_stats.get("diacritized_reverse_ratio", 0.0) * 100.0, 2)
@@ -5387,39 +6420,51 @@ def evaluate_pack_quality_gates(
     size_ok = compressed_bytes == 0 or compressed_bytes < 80 * 1024 * 1024
 
     gates = [
-        {"name": "senses_with_arabic_pct", "value": f"{senses_with_arabic_pct}%", "threshold": ">= 90.0%", "passed": senses_with_arabic_pct >= 90.0},
-        {"name": "top10k_first3_arabic_pct", "value": f"{top10k_first3_arabic_pct}% ({top10k_first3_senses_with_ar}/{top10k_first3_senses_total})", "threshold": "100.0%", "passed": top10k_first3_arabic_pct == 100.0 and top10k_first3_senses_total > 0},
-        {"name": "top10k_short_ar_verified_pct", "value": f"{top10k_short_ar_verified_pct}% ({top10k_short_ar_verified}/{top10k_senses_checked})", "threshold": ">= 85.0%", "passed": top10k_senses_checked > 0 and top10k_short_ar_verified_pct >= 85.0},
-        {"name": "repeated_word_ar_glosses", "value": str(len(repeated_word_ar_glosses)), "threshold": "== 0", "passed": len(repeated_word_ar_glosses) == 0},
-        {"name": "marker_or_paren_ar_glosses", "value": str(len(marker_or_paren_ar_glosses)), "threshold": "== 0", "passed": len(marker_or_paren_ar_glosses) == 0},
-        {"name": "example_sense_mismatches", "value": str(len(example_sense_mismatches)), "threshold": "== 0", "passed": len(example_sense_mismatches) == 0},
-        {"name": "template_examples", "value": str(len(template_examples)), "threshold": "== 0", "passed": len(template_examples) == 0},
-        {"name": "label_chip_mismatches", "value": str(len(label_chip_mismatches)), "threshold": "== 0", "passed": len(label_chip_mismatches) == 0},
-        {"name": "duplicate_or_self_synonyms", "value": str(len(duplicate_or_self_synonyms)), "threshold": "== 0", "passed": len(duplicate_or_self_synonyms) == 0},
-        {"name": "pronunciation_bracket_or_aspiration_leaks", "value": str(len(pronunciation_bracket_leaks)), "threshold": "== 0", "passed": len(pronunciation_bracket_leaks) == 0},
-        {"name": "idioms_complete_pct", "value": f"{idioms_complete_pct}% ({idioms_complete}/{len(idioms_map)})", "threshold": "100.0%", "passed": len(idioms_map) > 0 and idioms_complete_pct == 100.0},
-        {"name": "noise_idiom_leaks", "value": str(len(noise_idiom_leaks)), "threshold": "== 0", "passed": len(noise_idiom_leaks) == 0},
-        {"name": "ambiguous_skeletons_diacritized_pct", "value": f"{ambiguous_diacritized_pct}% ({ambiguous_voc_forms}/{ambiguous_total_forms})", "threshold": ">= 97.0%", "passed": collision_stats.get("ambiguous_skeletons", 0) > 0 and ambiguous_diacritized_pct >= 97.0},
-        {"name": "diacritized_top10k_pct", "value": f"{diacritized_top10k_pct}%", "threshold": ">= 80.0%", "passed": diacritized_top10k_pct >= 80.0},
-        {"name": "diacritized_reverse_pct", "value": f"{diacritized_reverse_pct}%", "threshold": ">= 60.0%", "passed": diacritized_reverse_pct >= 60.0},
-        {"name": "form_of_leaks", "value": str(len(form_of_leaks)), "threshold": "== 0", "passed": len(form_of_leaks) == 0},
-        {"name": "inflected_idiom_leaks", "value": str(len(inflected_idiom_leaks)), "threshold": "== 0", "passed": len(inflected_idiom_leaks) == 0},
-        {"name": "invented_verb_forms", "value": str(len(invented_verb_forms)), "threshold": "== 0", "passed": len(invented_verb_forms) == 0},
-        {"name": "duplicate_pos_blocks", "value": str(len(duplicate_pos_blocks)), "threshold": "== 0", "passed": len(duplicate_pos_blocks) == 0},
-        {"name": "verb_order_failures", "value": str(len(verb_order_failures)), "threshold": "== 0", "passed": len(verb_order_failures) == 0},
-        {"name": "dialect_order_failures", "value": str(len(dialect_order_failures)), "threshold": "== 0", "passed": len(dialect_order_failures) == 0},
-        {"name": "golden_verbs_present", "value": f"{len(GOLDEN_VERBS_30) - len(missing_golden)}/30", "threshold": "30/30", "passed": len(missing_golden) == 0},
-        {"name": "murr_variants_present", "value": str(murr_variants_present), "threshold": ">= 3", "passed": murr_variants_present >= 3},
-        {"name": "golden_colloquial_ok", "value": str(golden_colloquial_ok), "threshold": "True", "passed": golden_colloquial_ok},
-        {"name": "golden_idioms_15", "value": f"{len(GOLDEN_15_IDIOMS) - len(missing_golden_idioms)}/15", "threshold": "15/15", "passed": golden_idioms_present},
-        {"name": "compounds_count", "value": f"{compounds_count:,}", "threshold": ">= 20000", "passed": compounds_count >= 20_000},
-        {"name": "compounds_with_arabic_pct", "value": f"{compounds_with_arabic_pct}%", "threshold": "100.0%", "passed": compounds_count > 0 and compounds_with_arabic_pct == 100.0},
-        {"name": "golden_compounds_passed", "value": f"{golden_compounds_ok}/20", "threshold": "20/20", "passed": golden_compounds_ok == len(GOLDEN_20_COMPOUNDS)},
-        {"name": "compound_variant_resolution_pct", "value": f"{compound_variant_resolution_pct}%", "threshold": "100.0%", "passed": compound_variant_resolution_pct == 100.0},
-        {"name": "compressed_size_mb", "value": f"{compressed_mb} MB", "threshold": "< 80.0 MB", "passed": size_ok},
+        {"name": "lemma_hijack_cases", "value": str(len(lemma_hijack_cases)), "threshold": "== 0", "passed": len(lemma_hijack_cases) == 0, "hard": True},
+        {"name": "dialect_forms_merged_into_other_entries", "value": str(len(dialect_forms_merged_cases)), "threshold": "== 0", "passed": len(dialect_forms_merged_cases) == 0, "hard": True},
+        {"name": "golden_forms_ok", "value": str(golden_forms_ok), "threshold": "True", "passed": golden_forms_ok, "hard": True},
+        {"name": "terms_listed_as_idioms", "value": str(len(terms_listed_as_idioms)), "threshold": "== 0", "passed": len(terms_listed_as_idioms) == 0, "hard": True},
+        {"name": "alternative_form_entries_listed", "value": str(len(alternative_form_entries_listed)), "threshold": "== 0", "passed": len(alternative_form_entries_listed) == 0, "hard": True},
+        {"name": "idioms_with_unverified_arabic", "value": str(len(idioms_with_unverified_arabic)), "threshold": "== 0", "passed": len(idioms_with_unverified_arabic) == 0, "hard": True},
+        {"name": "golden_related_terms_ok", "value": str(golden_related_terms_ok), "threshold": "True", "passed": golden_related_terms_ok, "hard": True},
+        {"name": "repeated_word_ar_glosses", "value": str(len(repeated_word_ar_glosses)), "threshold": "== 0", "passed": len(repeated_word_ar_glosses) == 0, "hard": True},
+        {"name": "marker_or_paren_ar_glosses", "value": str(len(marker_or_paren_ar_glosses)), "threshold": "== 0", "passed": len(marker_or_paren_ar_glosses) == 0, "hard": True},
+        {"name": "example_sense_mismatches", "value": str(len(example_sense_mismatches)), "threshold": "== 0", "passed": len(example_sense_mismatches) == 0, "hard": True},
+        {"name": "template_examples", "value": str(len(template_examples)), "threshold": "== 0", "passed": len(template_examples) == 0, "hard": True},
+        {"name": "label_chip_mismatches", "value": str(len(label_chip_mismatches)), "threshold": "== 0", "passed": len(label_chip_mismatches) == 0, "hard": True},
+        {"name": "duplicate_or_self_synonyms", "value": str(len(duplicate_or_self_synonyms)), "threshold": "== 0", "passed": len(duplicate_or_self_synonyms) == 0, "hard": True},
+        {"name": "pronunciation_bracket_or_aspiration_leaks", "value": str(len(pronunciation_bracket_leaks)), "threshold": "== 0", "passed": len(pronunciation_bracket_leaks) == 0, "hard": True},
+        {"name": "idioms_complete_pct", "value": f"{idioms_complete_pct}% ({idioms_complete}/{len(idioms_map)})", "threshold": "100.0%", "passed": len(idioms_map) > 0 and idioms_complete_pct == 100.0, "hard": True},
+        {"name": "noise_idiom_leaks", "value": str(len(noise_idiom_leaks)), "threshold": "== 0", "passed": len(noise_idiom_leaks) == 0, "hard": True},
+        {"name": "ambiguous_skeletons_diacritized_pct", "value": f"{ambiguous_diacritized_pct}% ({ambiguous_voc_forms}/{ambiguous_total_forms})", "threshold": ">= 97.0%", "passed": collision_stats.get("ambiguous_skeletons", 0) > 0 and ambiguous_diacritized_pct >= 97.0, "hard": True},
+        {"name": "diacritized_top10k_pct", "value": f"{diacritized_top10k_pct}%", "threshold": ">= 80.0%", "passed": diacritized_top10k_pct >= 80.0, "hard": True},
+        {"name": "diacritized_reverse_pct", "value": f"{diacritized_reverse_pct}%", "threshold": ">= 60.0%", "passed": diacritized_reverse_pct >= 60.0, "hard": True},
+        {"name": "form_of_leaks", "value": str(len(form_of_leaks)), "threshold": "== 0", "passed": len(form_of_leaks) == 0, "hard": True},
+        {"name": "inflected_idiom_leaks", "value": str(len(inflected_idiom_leaks)), "threshold": "== 0", "passed": len(inflected_idiom_leaks) == 0, "hard": True},
+        {"name": "invented_verb_forms", "value": str(len(invented_verb_forms)), "threshold": "== 0", "passed": len(invented_verb_forms) == 0, "hard": True},
+        {"name": "duplicate_pos_blocks", "value": str(len(duplicate_pos_blocks)), "threshold": "== 0", "passed": len(duplicate_pos_blocks) == 0, "hard": True},
+        {"name": "verb_order_failures", "value": str(len(verb_order_failures)), "threshold": "== 0", "passed": len(verb_order_failures) == 0, "hard": True},
+        {"name": "dialect_order_failures", "value": str(len(dialect_order_failures)), "threshold": "== 0", "passed": len(dialect_order_failures) == 0, "hard": True},
+        {"name": "golden_verbs_present", "value": f"{len(GOLDEN_VERBS_30) - len(missing_golden)}/30", "threshold": "30/30", "passed": len(missing_golden) == 0, "hard": True},
+        {"name": "golden_verbs_18_senses_15", "value": f"{golden_18_rich_count}/18", "threshold": "18/18", "passed": golden_18_rich_count == len(GOLDEN_18_VERBS), "hard": True},
+        {"name": "murr_variants_present", "value": str(murr_variants_present), "threshold": ">= 3", "passed": murr_variants_present >= 3, "hard": True},
+        {"name": "golden_colloquial_ok", "value": str(golden_colloquial_ok), "threshold": "True", "passed": golden_colloquial_ok, "hard": True},
+        {"name": "golden_idioms_15", "value": f"{len(GOLDEN_15_IDIOMS) - len(missing_golden_idioms)}/15", "threshold": "15/15", "passed": golden_idioms_present, "hard": True},
+        {"name": "compounds_count", "value": f"{compounds_count:,}", "threshold": ">= 20000", "passed": compounds_count >= 20_000, "hard": True},
+        {"name": "compounds_with_arabic_pct", "value": f"{compounds_with_arabic_pct}%", "threshold": "100.0%", "passed": compounds_count > 0 and compounds_with_arabic_pct == 100.0, "hard": True},
+        {"name": "golden_compounds_passed", "value": f"{golden_compounds_ok}/20", "threshold": "20/20", "passed": golden_compounds_ok == len(GOLDEN_20_COMPOUNDS), "hard": True},
+        {"name": "compound_variant_resolution_pct", "value": f"{compound_variant_resolution_pct}%", "threshold": "100.0%", "passed": compound_variant_resolution_pct == 100.0, "hard": True},
+        {"name": "compressed_size_mb", "value": f"{compressed_mb} MB", "threshold": "< 80.0 MB", "passed": size_ok, "hard": True},
+        # Soft / informational richness & coverage metrics (do not fail build when unverified English senses are retained)
+        {"name": "senses_with_arabic_pct", "value": f"{senses_with_arabic_pct}%", "threshold": ">= 90.0% (soft)", "passed": senses_with_arabic_pct >= 90.0, "hard": False},
+        {"name": "top10k_first3_arabic_pct", "value": f"{top10k_first3_arabic_pct}% ({top10k_first3_senses_with_ar}/{top10k_first3_senses_total})", "threshold": "100.0% (soft)", "passed": top10k_first3_arabic_pct == 100.0 and top10k_first3_senses_total > 0, "hard": False},
+        {"name": "top10k_short_ar_verified_pct", "value": f"{top10k_short_ar_verified_pct}% ({top10k_short_ar_verified}/{top10k_senses_checked})", "threshold": ">= 85.0% (soft)", "passed": top10k_senses_checked > 0 and top10k_short_ar_verified_pct >= 85.0, "hard": False},
+        {"name": "avg_senses_per_verb_top2000", "value": f"{avg_senses_verb_top2k}", "threshold": ">= 10.0 (soft)", "passed": avg_senses_verb_top2k >= 10.0, "hard": False},
+        {"name": "avg_senses_per_noun_top5000", "value": f"{avg_senses_noun_top5k}", "threshold": ">= 5.0 (soft)", "passed": avg_senses_noun_top5k >= 5.0, "hard": False},
+        {"name": "top_100_verbs_and_nouns_with_10_senses_pct", "value": f"{top_100_rich_pct}% ({top100_rich_ok}/{top100_rich_checked})", "threshold": ">= 80.0% (soft)", "passed": top_100_rich_pct >= 80.0, "hard": False},
     ]
 
-    passed = all(g["passed"] for g in gates)
+    passed = all(g["passed"] for g in gates if g.get("hard", True))
 
     report = {
         "total_words": len(words_map),
@@ -5433,6 +6478,19 @@ def evaluate_pack_quality_gates(
         "top10k_first3_senses_with_ar": top10k_first3_senses_with_ar,
         "top10k_first3_arabic_pct": top10k_first3_arabic_pct,
         "top10k_short_ar_verified_pct": top10k_short_ar_verified_pct,
+        "avg_senses_per_verb_top2000": avg_senses_verb_top2k,
+        "avg_senses_per_noun_top5000": avg_senses_noun_top5k,
+        "top_100_verbs_and_nouns_with_10_senses_pct": top_100_rich_pct,
+        "golden_verbs_18_senses_15": golden_18_rich_count,
+        "top30_sparse_frequent_words": top30_sparse_frequent_words,
+        "lemma_hijack_cases": len(lemma_hijack_cases),
+        "dialect_forms_merged_into_other_entries": len(dialect_forms_merged_cases),
+        "raw_form_tag_leaks": len(raw_form_tag_leaks),
+        "golden_forms_ok": golden_forms_ok,
+        "terms_listed_as_idioms": len(terms_listed_as_idioms),
+        "alternative_form_entries_listed": len(alternative_form_entries_listed),
+        "idioms_with_unverified_arabic": len(idioms_with_unverified_arabic),
+        "golden_related_terms_ok": golden_related_terms_ok,
         "repeated_word_ar_glosses": len(repeated_word_ar_glosses),
         "marker_or_paren_ar_glosses": len(marker_or_paren_ar_glosses),
         "example_sense_mismatches": len(example_sense_mismatches),
@@ -5495,6 +6553,8 @@ def evaluate_pack_quality_gates(
             "rare_taxonomic_words": counters.get("removed_rare_taxonomic_words", 0),
             "rare_archaic_senses": counters.get("removed_rare_archaic_senses", 0),
             "untranslated_senses": counters.get("removed_untranslated_senses", 0),
+            "repaired_glosses": counters.get("repaired_glosses", 0),
+            "unverified_ar_senses": counters.get("unverified_ar_senses", 0),
             "incomplete_idioms": counters.get("removed_incomplete_idioms", 0),
             "noise_idioms": counters.get("removed_noise_idioms", 0),
             "moved_useful_phrases": counters.get("moved_useful_phrases", 0),
@@ -5524,6 +6584,12 @@ def print_gate_diagnostics(report: dict):
                     f"  {k:<12}: raw={s['raw_mb']:6.2f} MB | est_gz={s['est_compressed_mb']:6.2f} MB | share={s['share_pct']:5.1f}%",
                     flush=True,
                 )
+
+    sparse30 = report.get("top30_sparse_frequent_words") or []
+    if sparse30:
+        print("\n=== TOP 30 FREQUENT WORDS WITH < 5 SENSES ===", flush=True)
+        for idx, item in enumerate(sparse30, start=1):
+            print(f"    {idx:2d}. {item['word']} (rank={item['rank']}, senses={item['senses']})", flush=True)
 
     print("\n=== AMBIGUOUS ARABIC DIAGNOSTICS ===", flush=True)
     print(
@@ -5556,7 +6622,7 @@ def print_gate_diagnostics(report: dict):
             f"[gate] {g['name']} | value={g['value']} | threshold={g['threshold']} | {res}",
             flush=True,
         )
-    failed = [g["name"] for g in (report.get("gates") or []) if not g["passed"]]
+    failed = [g["name"] for g in (report.get("gates") or []) if not g["passed"] and g.get("hard", True)]
     if failed:
         print(f"Failed Gates: {', '.join(failed)}", flush=True)
     print(f"Overall Gate Result: {'PASS' if report.get('passed') else 'FAIL'}\n", flush=True)
@@ -5571,6 +6637,9 @@ def serialize_pack(
     compounds_list: list = None,
 ):
     compounds_list = compounds_list or []
+    now_dt = datetime.datetime.now(datetime.timezone.utc)
+    now_iso = now_dt.isoformat()
+    build_id = f"v{PACK_SCHEMA_VERSION}-{now_dt.strftime('%Y%m%dT%H%M%SZ')}"
     stats = {
         "words": len(words_list),
         "idioms": len(idioms_list),
@@ -5584,8 +6653,15 @@ def serialize_pack(
         stats["diacritized_reverse_count"] = collision_stats.get("diacritized_reverse_count", 0)
         stats["diacritized_reverse_ratio"] = collision_stats.get("diacritized_reverse_ratio", 0.0)
     payload = {
-        "version": 3,
-        "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "version": PACK_SCHEMA_VERSION,
+        "packSchemaVersion": PACK_SCHEMA_VERSION,
+        "packBuildId": build_id,
+        "meta": {
+            "packSchemaVersion": PACK_SCHEMA_VERSION,
+            "packBuildId": build_id,
+            "generatedAt": now_iso,
+        },
+        "generated_at": now_iso,
         "stats": stats,
         "words": words_list,
         "idioms": idioms_list,
@@ -5605,6 +6681,7 @@ def write_markdown_report(report: dict, md_path: str, source_label: str):
         f"- **Gate Status**: **{'PASS' if report.get('passed') else 'FAIL'}**",
         f"- **Words Kept**: `{report.get('total_words', 0):,}` (EN: `{report.get('en_words', 0):,}`, AR: `{report.get('ar_words', 0):,}`)",
         f"- **Senses Kept**: `{report.get('total_senses', 0):,}` (`{report.get('senses_with_arabic_pct', 0.0)}%` with Arabic; top-10k first 3 senses: `{report.get('top10k_first3_arabic_pct', 0.0)}%`; short AR verified: `{report.get('top10k_short_ar_verified_pct', 0.0)}%`)",
+        f"- **Golden 18 Verbs >=15 senses**: `{report.get('golden_verbs_18_senses_15', 0)}/18` | **Avg verb (top 2k)**: `{report.get('avg_senses_per_verb_top2000', 0.0)}` | **Avg noun (top 5k)**: `{report.get('avg_senses_per_noun_top5000', 0.0)}`",
         f"- **Idioms & Phrasal Verbs Kept**: `{report.get('total_idioms', 0):,}` (`{report.get('idioms_complete_pct', 0.0)}%` complete with Arabic meaning, explanation & translated example; Useful phrases separated: `{report.get('useful_phrases_count', 0):,}`)",
         f"- **Compounds Kept**: `{report.get('total_compounds', 0):,}` (`{report.get('compounds_with_arabic_pct', 0.0)}%` with Arabic; Golden 20: `{report.get('golden_compounds_passed', 0)}/20`; variants: `{report.get('compound_variant_resolution_pct', 0.0)}%`)",
         f"- **Reverse Arabic Forms**: `{report.get('total_reverse_ar', 0):,}` "
@@ -5640,6 +6717,11 @@ def write_markdown_report(report: dict, md_path: str, source_label: str):
                 f"| `{idx}` | `{item.get('ar', '')}` | `{item.get('rank', 999999)}` | "
                 f"`{item.get('unresolved_matches', 0)}` | `{cands_str}` | `{samp_str}` |"
             )
+    sparse30 = report.get("top30_sparse_frequent_words") or []
+    if sparse30:
+        lines.extend(["", "### Top 30 Frequent Words With < 5 Senses"])
+        for idx, item in enumerate(sparse30, start=1):
+            lines.append(f"- `{idx}.` `{item['word']}` (rank `{item['rank']}`, senses `{item['senses']}`)")
     rc = report.get("removed_counts") or {}
     if any(rc.values()):
         lines.extend(["", "### Pruned / Folded Items"])
@@ -5667,12 +6749,12 @@ def write_markdown_report(report: dict, md_path: str, source_label: str):
 
 def run_fixture_verification(out_report_path: str = None, out_pack_path: str = None) -> dict:
     """
-    Deterministic multi-source fixture harness testing Part A1-A12 + Part B2-B3:
-      - verified short Arabic lexical glosses, clean expAr, register chip tags, vulgar last
-      - inflection linking (`caught` -> `catch`, `undertaken` -> `undertake`) without invented verb forms
-      - clean phonemic IPA without brackets or `ʰ`
-      - 20,000+ compounds with Golden 20 compounds, variant normalization, parts & Arabic reverse links
-      - all original Wiktionary/OMWN/Tatoeba/idiom/diacritization/colloquial gates
+    Deterministic multi-source fixture harness testing v4 quality gates:
+      - lemma protection (`run` never hijacked by Scots dialect `rin`, `rins/rin in` never merged into `run`)
+      - mapped Word Forms without raw dots or `Plural` on verb-only entries
+      - multi-word medical/technical/taxonomy terms routed into `relatedTerms` (not idioms)
+      - numbered duplicates (`virus 1`, `virus 2`) merged and standalone `Alternative form of...` folded
+      - auto-repaired Arabic glosses + 18 golden verbs >= 15 senses + 20,000+ compounds
     """
     import tempfile
 
@@ -5691,7 +6773,6 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
             "translations": [{"code": "ar", "word": "يَفْعَلُ" if v != "eat" else "يَأْكُلُ", "sense": f"perform the core action of {v}"}],
         })
 
-    # Include an untranslated sense + a taxonomic rare entry + an incomplete idiom + IPA/marker/vulgar fixtures
     sample_entries.extend([
         {
             "word": "eat",
@@ -5702,6 +6783,83 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
                 {"glosses": ["(vulgar) To engage in an obscene slang act."], "tags": ["vulgar"]},
             ],
             "translations": [{"code": "ar", "word": "فِعْلٌ بَذِيءٌ", "sense": "obscene slang act"}],
+        },
+        # Lemma hijack trap: Scots "rin" + spurious "pa. pple. of rin" on "run"
+        {
+            "word": "rin",
+            "pos": "verb",
+            "tags": ["Scots", "dialectal"],
+            "forms": [{"form": "rins", "tags": ["3rd sg"]}, {"form": "rinning", "tags": ["present", "participle"]}],
+            "senses": [{"glosses": ["(Scots) To run; dialectal spelling of run."], "tags": ["Scots"]}],
+            "translations": [{"code": "ar", "word": "رِين"}],
+        },
+        {
+            "word": "rin in",
+            "pos": "verb",
+            "tags": ["Scots", "phrasal"],
+            "senses": [{"glosses": ["(Scots) Dialectal phrasal verb."], "tags": ["Scots"]}],
+            "translations": [{"code": "ar", "word": "يَجْرِي دَاخِلًا"}],
+        },
+        {
+            "word": "run",
+            "pos": "verb",
+            "senses": [{"glosses": ["pa. pple. of rin"], "tags": ["form-of"], "form_of": [{"word": "rin"}]}],
+        },
+        # Raw dot-tag & invalid Plural-on-verb test on "play"
+        {
+            "word": "play",
+            "pos": "verb",
+            "forms": [
+                {"form": "plays", "tags": ["pl."]},
+                {"form": "played", "tags": ["pa. t."]},
+                {"form": "playing", "tags": ["pres. pple."]},
+            ],
+            "senses": [{"glosses": ["To engage in a game or sport."], "examples": [{"text": "Kids play together."}]}],
+            "translations": [{"code": "ar", "word": "يَلْعَبُ"}],
+        },
+        # Multi-word noun phrases / technical terms -> MUST become relatedTerms on "human", NOT idioms
+        {
+            "word": "human immunodeficiency virus",
+            "pos": "noun",
+            "senses": [{"glosses": ["A retrovirus that attacks the human immune system."]}],
+            "translations": [{"code": "ar", "word": "فَيْرُوسُ نَقْصِ الْمَنَاعَةِ الْبَشَرِيَّةِ"}],
+        },
+        {
+            "word": "human flesh search engine",
+            "pos": "noun",
+            "senses": [{"glosses": ["A distributed internet phenomenon where users research people online."]}],
+            "translations": [{"code": "ar", "word": "مُحَرِّكُ بَحْثٍ جَمَاعِيٌّ"}],
+        },
+        {
+            "word": "European early modern human",
+            "pos": "noun",
+            "senses": [{"glosses": ["Earliest anatomically modern human populations in Europe."]}],
+            "translations": [{"code": "ar", "word": "الْإِنْسَانُ الْحَدِيثُ الْأُورُوبِّيُّ الْمُبَكِّرُ"}],
+        },
+        # Pure "Alternative form of..." & numbered duplicate headwords ("virus 1", "virus 2")
+        {
+            "word": "hueman",
+            "pos": "noun",
+            "senses": [{"glosses": ["Alternative spelling of human."], "tags": ["alt-of", "nonstandard"], "form_of": [{"word": "human"}]}],
+        },
+        {
+            "word": "virus 1",
+            "pos": "noun",
+            "senses": [{"glosses": ["An infectious submicroscopic agent."], "examples": [{"text": "A virus can spread quickly."}]}],
+            "translations": [{"code": "ar", "word": "فَيْرُوسٌ"}],
+        },
+        {
+            "word": "virus 2",
+            "pos": "noun",
+            "senses": [{"glosses": ["Malicious self-replicating computer code."]}],
+            "translations": [{"code": "ar", "word": "فَيْرُوسٌ حَاسُوبِيٌّ"}],
+        },
+        # Repeated-word Arabic gloss auto-repair check
+        {
+            "word": "work",
+            "pos": "verb",
+            "senses": [{"glosses": ["To exert effort to accomplish a task."]}],
+            "translations": [{"code": "ar", "word": "للقيام أو القيام", "sense": "exert effort"}],
         },
         {
             "word": "taxonomicus_obscurus",
@@ -5748,7 +6906,6 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
             "word": "children", "pos": "noun",
             "senses": [{"glosses": ["plural of child"], "tags": ["form-of"], "form_of": [{"word": "child"}]}],
         },
-        # Exact inflected-idiom leak samples from CI log + their bases:
         {"word": "divide up", "pos": "verb", "tags": ["phrasal"], "senses": [{"glosses": ["To separate into shares or parts."], "examples": [{"text": "Let us divide up the work.", "translation": "لِنُقَسِّمِ الْعَمَلَ."}]}], "translations": [{"code": "ar", "word": "يُقَسِّمُ؛ يُوَزِّعُ", "sense": "separate"}]},
         {"word": "divided up", "pos": "verb", "senses": [{"glosses": ["simple past tense and past participle of divide up"], "tags": ["form-of"], "form_of": [{"word": "divide up"}]}, {"glosses": ["Split into shares."]}]},
         {"word": "share out", "pos": "verb", "tags": ["phrasal"], "senses": [{"glosses": ["To distribute portions fairly."], "examples": [{"text": "Share out the snacks among everyone.", "translation": "وَزِّعِ الْوَجَبَاتِ عَلَى الْجَمِيعِ."}]}], "translations": [{"code": "ar", "word": "يُوَزِّعُ بِالتَّسَاوِي", "sense": "distribute"}]},
@@ -5801,7 +6958,8 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
     idioms_map = {}
     reverse_ar = defaultdict(dict)
     freq_ranks = {v: i + 1 for i, v in enumerate(GOLDEN_VERBS_30)}
-    freq_ranks.update({"undertake": 1800, "catch": 650, "caught": 850, "undertaken": 2900, "human": 320, "run": 95, "bother": 1400, "rock": 550, "slay": 4800})
+    freq_ranks.update({gv: i + 1 for i, gv in enumerate(GOLDEN_18_VERBS)})
+    freq_ranks.update({"undertake": 1800, "catch": 650, "caught": 850, "undertaken": 2900, "human": 320, "run": 95, "bother": 1400, "rock": 550, "slay": 4800, "virus": 1900})
     counters = defaultdict(int)
 
     ar_sample_entries = [
@@ -5880,7 +7038,8 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
     )
     finalize_word_senses(words_map)
 
-    reverse_list = build_reverse_list_from_reconciled(reverse_ar, unresolved_meta)
+    kept_en_words = {k for k, v in words_map.items() if (v.get("lang") or "en") == "en"}
+    reverse_list = build_reverse_list_from_reconciled(reverse_ar, unresolved_meta, kept_en_words=kept_en_words)
     words_sorted = sorted(words_map.values(), key=lambda x: (x.get("rank", 999999), x.get("word", "")))
     idioms_sorted = sorted(idioms_map.values(), key=lambda x: (x.get("rank", 999999), x.get("phrase", "")))
 
@@ -5920,6 +7079,14 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
     assert not words_map["caught"].get("forms")
     assert words_map["undertaken"].get("inflectionOf", {}).get("base") == "undertake"
     assert not words_map["undertaken"].get("forms")
+    assert not words_map["run"].get("inflectionOf"), "run must NOT be hijacked by rin"
+    assert len(words_map["run"].get("senses") or []) >= 15
+    assert any(v["word"] == "rin" for v in (words_map["run"].get("variants") or []))
+    assert "rin in" not in idioms_map
+    assert "virus" in words_map and "virus 1" not in words_map and "virus 2" not in words_map
+    assert "hueman" not in words_map
+    assert "human" in words_map and any(rt["term"] == "human immunodeficiency virus" for rt in (words_map["human"].get("relatedTerms") or []))
+    assert "human immunodeficiency virus" not in idioms_map
     assert "ʰ" not in (words_map["eat"].get("phonetic") or "") and "[" not in (words_map["eat"].get("phonetic") or "")
     assert len(compounds_sorted) >= 20_000
     assert any(c["word"] == "hand-made" for c in compounds_sorted)
@@ -5985,6 +7152,8 @@ def verify_built_pack(pack_path: str, out_report_path: str = None) -> dict:
                         "rare_taxonomic_words": "removed_rare_taxonomic_words",
                         "rare_archaic_senses": "removed_rare_archaic_senses",
                         "untranslated_senses": "removed_untranslated_senses",
+                        "repaired_glosses": "repaired_glosses",
+                        "unverified_ar_senses": "unverified_ar_senses",
                         "incomplete_idioms": "removed_incomplete_idioms",
                         "noise_idioms": "removed_noise_idioms",
                         "moved_useful_phrases": "moved_useful_phrases",
@@ -6120,12 +7289,13 @@ def main():
     words_sorted = sorted(words_map.values(), key=lambda x: (x.get("rank", 999999), x["word"]))
     idioms_sorted = sorted(idioms_map.values(), key=lambda x: (x.get("rank", 999999), x["phrase"]))
 
-    reverse_list = build_reverse_list_from_reconciled(reverse_ar, unresolved_meta)
+    kept_en_words = {k for k, v in words_map.items() if (v.get("lang") or "en") == "en"}
+    reverse_list = build_reverse_list_from_reconciled(reverse_ar, unresolved_meta, kept_en_words=kept_en_words)
 
     max_words = len(words_sorted)
     max_idioms = len(idioms_sorted)
     max_compounds = len(compounds_sorted)
-    max_reverse = len(reverse_list)
+    max_reverse = min(len(reverse_list), MAX_REVERSE_FORMS)
     size_bytes = 0
     w_slice = words_sorted
     i_slice = idioms_sorted

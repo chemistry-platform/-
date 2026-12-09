@@ -40,6 +40,8 @@ data class SenseItem(
     val headwordVariant: String? = null,
     val isFigurative: Boolean = false,
     val isTechnical: Boolean = false,
+    val isVerifiedArabic: Boolean = !definitionArabic.isNullOrBlank() && !definitionArabicIsMachine,
+    val isRareOrArchaic: Boolean = false,
     val source: SenseSource = SenseSource.FREE_DICTIONARY
 )
 
@@ -63,6 +65,25 @@ data class WordFamilyItem(
 @Serializable
 data class WordFormItem(
     val form: String,
+    val label: String = "",
+    val labelArabic: String = ""
+)
+
+@Immutable
+@Serializable
+data class RelatedTermItem(
+    val term: String,
+    val partOfSpeech: String = "",
+    val arabicMeaning: String = "",
+    val englishDefinition: String = "",
+    val example: String = "",
+    val exampleArabic: String = ""
+)
+
+@Immutable
+@Serializable
+data class VariantChipItem(
+    val word: String,
     val label: String = "",
     val labelArabic: String = ""
 )
@@ -290,6 +311,8 @@ data class WordEntry(
     val generalTerms: List<String> = emptyList(),
     val specificTerms: List<String> = emptyList(),
     val relatedWords: List<String> = emptyList(),
+    val relatedTerms: List<RelatedTermItem> = emptyList(),
+    val dialectVariants: List<VariantChipItem> = emptyList(),
     val relatedExplanations: Map<String, String> = emptyMap(),
     val tatoebaSentences: List<TatoebaSentence> = emptyList(),
     val verbForms: List<VerbFormDetail> = emptyList(),

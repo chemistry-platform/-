@@ -562,8 +562,8 @@ class DictionaryPackAndSearchTest {
             .first { it is WordLoadState.Success && !it.isUpdating } as WordLoadState.Success
         val entry = state.entry
         assertEquals(50, entry.frequencyRank)
-        assertTrue(entry.wordForms.any { it.form == "run" && it.label == "pa. pple." })
-        assertTrue(entry.wordForms.any { it.form == "ran" && it.label == "pa. t." })
+        assertTrue(entry.wordForms.any { it.form == "run" && it.label == "Past participle" })
+        assertTrue(entry.wordForms.any { it.form == "ran" && it.label == "Past simple" })
     }
 
     @Test
@@ -573,7 +573,7 @@ class DictionaryPackAndSearchTest {
             <div class="NavFrame"><div class="NavHead">move swiftly</div><div class="NavContent"><ul><li>Arabic: <span class="Arab" lang="ar">يَجْرِي</span>, <span class="Arab" lang="ar">يَرْكُضُ</span>, <span class="Arab" lang="ar">يُدِيرُ</span></li></ul></div></div>
         """.trimIndent()
         val forms = WiktionaryHtmlParser.parseEnglishHeadwordForms(sampleHtml, "run")
-        assertTrue(forms.any { it.form == "ran" && it.label == "pa. t." })
+        assertTrue(forms.any { it.form == "ran" && it.label == "Past simple" })
         val glosses = WiktionaryHtmlParser.parseEnglishTranslationsHtml(sampleHtml)
         assertTrue(glosses.isNotEmpty())
         val allAr = glosses.flatMap { it.arabicTerms }

@@ -16,6 +16,12 @@ val LightArabicBlue = Color(0xFF093C82)
 val HcDarkArabicBlue = Color(0xFF8ECAFF)
 val HcLightArabicBlue = Color(0xFF062A60)
 
+// Dedicated flat Example Arabic colors (distinct hue ~115° from ARABIC_BLUE, green/red/yellow, and all 7 section accents; >= 4.5:1 on canvas/surface/surfaceVariant)
+val EXAMPLE_AR = Color(0xFFA8E6A3)
+val LightExampleAr = Color(0xFF1A5E1E)
+val HcDarkExampleAr = Color(0xFFBEF5B8)
+val HcLightExampleAr = Color(0xFF0E4212)
+
 val CAUTION_YELLOW = Color(0xFFFFE9A0)
 val LIGHT_YELLOW = CAUTION_YELLOW
 val LightYellowTextOnHighlight = Color(0xFF0B0B0C)
@@ -303,7 +309,7 @@ val DarkSemanticColors = SemanticColors(
     arabicText = ARABIC_BLUE,
     definitionTranslation = ARABIC_BLUE,
     wordSubline = ARABIC_BLUE,
-    exampleTranslation = ARABIC_BLUE,
+    exampleTranslation = EXAMPLE_AR,
     cautionHighlight = CAUTION_YELLOW,
     cautionTextOnHighlight = LightYellowTextOnHighlight,
     correctGreen = CORRECT_GREEN,
@@ -328,7 +334,7 @@ val LightSemanticColors = SemanticColors(
     arabicText = LightArabicBlue,
     definitionTranslation = LightArabicBlue,
     wordSubline = LightArabicBlue,
-    exampleTranslation = LightArabicBlue,
+    exampleTranslation = LightExampleAr,
     cautionHighlight = CAUTION_YELLOW,
     cautionTextOnHighlight = LightYellowTextOnHighlight,
     correctGreen = LightCorrectGreen,
@@ -353,7 +359,7 @@ val HighContrastDarkSemanticColors = SemanticColors(
     arabicText = HcDarkArabicBlue,
     definitionTranslation = HcDarkArabicBlue,
     wordSubline = HcDarkArabicBlue,
-    exampleTranslation = HcDarkArabicBlue,
+    exampleTranslation = HcDarkExampleAr,
     cautionHighlight = CAUTION_YELLOW,
     cautionTextOnHighlight = LightYellowTextOnHighlight,
     correctGreen = Color(0xFF6CF2AE),
@@ -386,7 +392,7 @@ val HighContrastLightSemanticColors = SemanticColors(
     arabicText = HcLightArabicBlue,
     definitionTranslation = HcLightArabicBlue,
     wordSubline = HcLightArabicBlue,
-    exampleTranslation = HcLightArabicBlue,
+    exampleTranslation = HcLightExampleAr,
     cautionHighlight = CAUTION_YELLOW,
     cautionTextOnHighlight = LightYellowTextOnHighlight,
     correctGreen = Color(0xFF033B22),
@@ -545,6 +551,7 @@ enum class ColorRole(
     ENGLISH_TEXT("english_text", "English text", "النص الإنجليزي", false),
     SECONDARY_TEXT("secondary_text", "Secondary text", "النص الثانوي", false),
     ARABIC_BLUE("arabic_blue", "Arabic blue", "الأزرق العربي", false),
+    EXAMPLE_AR("example_ar", "Example Arabic", "عربي الأمثلة", false),
     ERROR_RED("error_red", "Error red", "أحمر الخطأ", false),
     CORRECT_GREEN("correct_green", "Correct green", "أخضر الصواب", false),
     CAUTION_YELLOW("caution_yellow", "Caution yellow", "أصفر التنبيه", false),
@@ -613,6 +620,7 @@ fun defaultColorForRole(role: ColorRole, useDark: Boolean, highContrast: Boolean
             else -> LightTextMuted
         }
         ColorRole.ARABIC_BLUE -> sem.arabicText
+        ColorRole.EXAMPLE_AR -> sem.exampleTranslation
         ColorRole.ERROR_RED -> sem.wrongRed
         ColorRole.CORRECT_GREEN -> sem.correctGreen
         ColorRole.CAUTION_YELLOW -> sem.cautionHighlight
@@ -640,6 +648,7 @@ fun SemanticColors.withRoleOverrides(overrides: Map<ColorRole, Int>): SemanticCo
     val idiomAccent = resolved(ColorRole.IDIOMS, sections.idioms.accent)
     val colAccent = resolved(ColorRole.COLLOCATIONS, sections.collocations.accent)
     val arBlue = resolved(ColorRole.ARABIC_BLUE, arabicText)
+    val exAr = resolved(ColorRole.EXAMPLE_AR, exampleTranslation)
     val errRed = resolved(ColorRole.ERROR_RED, wrongRed)
     val okGreen = resolved(ColorRole.CORRECT_GREEN, correctGreen)
     val cautYellow = resolved(ColorRole.CAUTION_YELLOW, cautionHighlight)
@@ -648,7 +657,7 @@ fun SemanticColors.withRoleOverrides(overrides: Map<ColorRole, Int>): SemanticCo
         arabicText = arBlue,
         definitionTranslation = arBlue,
         wordSubline = arBlue,
-        exampleTranslation = arBlue,
+        exampleTranslation = exAr,
         cautionHighlight = cautYellow,
         cautionTextOnHighlight = ContrastMath.readableForegroundOn(cautYellow),
         correctGreen = okGreen,

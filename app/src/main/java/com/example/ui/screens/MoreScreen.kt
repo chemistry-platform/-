@@ -53,8 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -67,6 +69,7 @@ import com.example.core.AppLanguage
 import com.example.core.AudioDebugEntry
 import com.example.core.OfflinePackState
 import com.example.core.OfflineVoicePackState
+import com.example.core.SearchTraceEvent
 import com.example.core.StaticLabels
 import com.example.core.UpdateUiState
 import com.example.ui.components.AppIcons
@@ -112,6 +115,7 @@ fun MoreScreen(
     val audioDebugHistory by viewModel.audioDebugHistory.collectAsStateWithLifecycle()
     val lastAudioBytes by viewModel.lastAudioNetworkBytes.collectAsStateWithLifecycle()
     val totalAudioBytes by viewModel.totalAudioNetworkBytes.collectAsStateWithLifecycle()
+    val searchTraceEvents by viewModel.searchTraceEvents.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val highContrast by viewModel.highContrast.collectAsStateWithLifecycle()
@@ -128,6 +132,7 @@ fun MoreScreen(
 
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showAudioDebugDialog by remember { mutableStateOf(false) }
+    var showSearchTraceDialog by remember { mutableStateOf(false) }
     var debugTapCount by remember { mutableIntStateOf(0) }
 
     val onVersionOrHeaderTap = {
@@ -1201,6 +1206,26 @@ fun MoreScreen(
                 }
             }
 
+            // Diagnostics: Search Trace
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, semantic.divider)
+                ) {
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Info,
+                        iconTint = colors.secondary,
+                        title = "Search trace",
+                        arabicTitle = StaticLabels.arabicFor("search trace"),
+                        subtitle = "Last ${searchTraceEvents.size} search & state transitions",
+                        onClick = { showSearchTraceDialog = true },
+                        testTag = "more_search_trace_button"
+                    )
+                }
+            }
+
             // Version footer (tap 5x to open Audio Debug Dialog)
             item {
                 Box(
@@ -1342,6 +1367,15 @@ fun MoreScreen(
             onDismiss = { showAudioDebugDialog = false }
         )
     }
+
+    if (showSearchTraceDialog) {
+        SearchTraceDialog(
+            events = searchTraceEvents,
+            dumpText = viewModel.dumpSearchTraceText(),
+            onClear = { viewModel.clearSearchTrace() },
+            onDismiss = { showSearchTraceDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -1456,11 +1490,24 @@ private fun ProPackCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (state.isInstalled) colors.secondary else colors.onSurfaceVariant
                     )
+                    if (state.isInstalled) {
+                        val metaParts = listOfNotNull(
+                            "Schema v${state.schemaVersion}",
+                            state.buildId.takeIf { it.isNotBlank() },
+                            state.generatedAt.takeIf { it.isNotBlank() }
+                        )
+                        Text(
+                            text = metaParts.joinToString(" • "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.isOutdated) colors.error else colors.onSurfaceVariant,
+                            modifier = Modifier.testTag("pro_pack_schema_info")
+                        )
+                    }
                     if (!state.updateCheckedMessage.isNullOrBlank()) {
                         Text(
                             text = state.updateCheckedMessage,
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.secondary,
+                            color = if (state.isOutdated) colors.error else colors.secondary,
                             modifier = Modifier.testTag("pro_pack_update_message")
                         )
                     }
@@ -1888,6 +1935,89 @@ private fun AudioDebugDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Close", color = colors.primary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun SearchTraceDialog(
+    events: List<SearchTraceEvent>,
+    dumpText: String,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    val clipboard = LocalClipboardManager.current
+    var copiedFeedback by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        modifier = Modifier.testTag("search_trace_dialog"),
+        title = {
+            Column {
+                Text("Search trace (Last ${events.size})", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    text = StaticLabels.arabicFor("search trace"),
+                    style = ArabicSublineStyle,
+                    color = semantic.arabicText
+                )
+            }
+        },
+        text = {
+            if (events.isEmpty()) {
+                Text(
+                    text = "No search trace events recorded yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .testTag("search_trace_list"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(events) { ev ->
+                        Text(
+                            text = ev.formattedLine(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = colors.onSurface
+                        )
+                        HorizontalDivider(color = semantic.divider)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(dumpText))
+                        copiedFeedback = true
+                    },
+                    modifier = Modifier.testTag("search_trace_copy")
+                ) {
+                    Text(if (copiedFeedback) "Copied" else "Copy", color = colors.secondary)
+                }
+                TextButton(
+                    onClick = {
+                        copiedFeedback = false
+                        onClear()
+                    },
+                    modifier = Modifier.testTag("search_trace_clear")
+                ) {
+                    Text("Clear", color = colors.error)
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("search_trace_close")
+                ) {
+                    Text("Close", color = colors.primary)
+                }
             }
         }
     )

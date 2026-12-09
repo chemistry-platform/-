@@ -161,7 +161,10 @@ class ArabicDiacritizerTest {
         assertTrue(com.example.ui.theme.ContrastMath.contrastRatio(LightSemanticColors.arabicText, com.example.ui.theme.LightSurface) >= 7.0)
         assertEquals(ARABIC_BLUE, DarkSemanticColors.wordSubline)
         assertEquals(ARABIC_BLUE, DarkSemanticColors.definitionTranslation)
-        assertEquals(ARABIC_BLUE, DarkSemanticColors.exampleTranslation)
+        assertEquals(com.example.ui.theme.EXAMPLE_AR, DarkSemanticColors.exampleTranslation)
+        assertTrue(DarkSemanticColors.exampleTranslation != DarkSemanticColors.definitionTranslation)
+        assertTrue(com.example.ui.theme.ContrastMath.contrastRatio(DarkSemanticColors.exampleTranslation, com.example.ui.theme.DarkSurface) >= 4.5)
+        assertTrue(com.example.ui.theme.ContrastMath.contrastRatio(LightSemanticColors.exampleTranslation, com.example.ui.theme.LightSurface) >= 4.5)
         assertNotNull(NotoNaskhArabicFontFamily)
     }
 }

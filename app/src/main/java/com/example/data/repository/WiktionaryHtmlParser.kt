@@ -204,24 +204,14 @@ object WiktionaryHtmlParser {
     /**
      * Parses Wiktionary `<span class="headword-line">` inflections (e.g., `ran pa. t.`, `run pa. pple.`).
      */
-    fun parseEnglishHeadwordForms(sectionHtml: String, baseWord: String): List<WordFormItem> {
+    fun parseEnglishHeadwordForms(
+        sectionHtml: String,
+        baseWord: String,
+        posList: Collection<String> = emptyList()
+    ): List<WordFormItem> {
         if (sectionHtml.isBlank()) return emptyList()
         val seen = LinkedHashMap<String, WordFormItem>()
         val baseLower = baseWord.trim().lowercase(Locale.US)
-
-        fun mapFormLabel(rawLabel: String): Pair<String, String>? {
-            val l = rawLabel.lowercase(Locale.US)
-            return when {
-                "past participle" in l -> "pa. pple." to "اسم المفعول"
-                "simple past" in l || "past tense" in l -> "pa. t." to "الماضي"
-                "third-person singular" in l -> "3rd sg." to "المضارع المفرد"
-                "present participle" in l -> "pres. pple." to "اسم الفاعل"
-                "plural" in l -> "pl." to "الجمع"
-                "comparative" in l -> "comp." to "المقارنة"
-                "superlative" in l -> "sup." to "التفضيل"
-                else -> null
-            }
-        }
 
         val lines = HEADWORD_LINE_REGEX.findAll(sectionHtml).map { it.groupValues[1] }.ifEmpty {
             sequenceOf(sectionHtml)
@@ -230,19 +220,21 @@ object WiktionaryHtmlParser {
             for (regex in listOf(FORM_SPAN_PAIR_REGEX, FORM_PLAIN_PAIR_REGEX)) {
                 regex.findAll(lineHtml).forEach { m ->
                     val rawLabel = stripTagsClean(m.groupValues[1])
-                    val mapped = mapFormLabel(rawLabel) ?: return@forEach
+                    val mapped = com.example.core.WordFormTagMapper.mapTag(rawLabel, posList) ?: return@forEach
                     val formWord = stripTagsClean(m.groupValues[2])
                         .trim(',', ';', '(', ')', ' ')
                     if (formWord.isBlank() || formWord.length > 40 || ArabicTextUtils.containsArabicLetters(formWord)) {
                         return@forEach
                     }
-                    // Include past participle even if identical to base (e.g. "run pa. pple.")
-                    val key = "${formWord.lowercase(Locale.US)}|${mapped.first}"
-                    if (!seen.containsKey(key) && (formWord.lowercase(Locale.US) != baseLower || mapped.first == "pa. pple.")) {
+                    // Include past participle even if identical to base (e.g. "run Past participle")
+                    val key = "${formWord.lowercase(Locale.US)}|${mapped.labelEn}"
+                    if (!seen.containsKey(key) &&
+                        (formWord.lowercase(Locale.US) != baseLower || mapped.labelEn.equals("Past participle", ignoreCase = true))
+                    ) {
                         seen[key] = WordFormItem(
                             form = formWord,
-                            label = mapped.first,
-                            labelArabic = mapped.second
+                            label = mapped.labelEn,
+                            labelArabic = mapped.labelAr
                         )
                     }
                 }

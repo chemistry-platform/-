@@ -1514,7 +1514,7 @@ fun InstantTranslationCard(
                         text = result.translation,
                         isMachineTranslated = result.isMachine,
                         style = ArabicHeadingStyle,
-                        color = semantic.arabicText,
+                        color = transColor,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("instant_translation_text")
@@ -1674,7 +1674,7 @@ fun PhraseFallbackBottomSheet(
                             text = meaning,
                             isMachineTranslated = sheetData.isArabicMachine,
                             style = ArabicBodyStyle.copy(fontWeight = FontWeight.SemiBold),
-                            color = LocalSemanticColors.current.arabicText,
+                            color = LocalSemanticColors.current.definitionTranslation,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -1758,7 +1758,7 @@ fun PhraseFallbackBottomSheet(
                                     text = sheetData.exampleArabic,
                                     isMachineTranslated = sheetData.exampleIsMachine,
                                     style = ArabicBodyStyle,
-                                    color = LocalSemanticColors.current.arabicText,
+                                    color = LocalSemanticColors.current.exampleTranslation,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -2363,7 +2363,7 @@ fun SharedBilingualItemCard(
                     text = arabicExplanation,
                     isMachineTranslated = false,
                     style = ArabicBodyStyle,
-                    color = accentColor,
+                    color = semantic.definitionTranslation,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -2399,7 +2399,7 @@ fun SharedBilingualItemCard(
                         text = exampleArabic,
                         isMachineTranslated = false,
                         style = ArabicBodyStyle,
-                        color = accentColor,
+                        color = semantic.exampleTranslation,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

@@ -118,6 +118,7 @@ import com.example.ui.components.PhrasalIdiomDetailCard
 import com.example.ui.components.PhraseFallbackBottomSheet
 import com.example.ui.components.PosBadgeWithArabic
 import com.example.ui.components.PosGroupCard
+import com.example.ui.components.RelatedTermsSectionCard
 import com.example.ui.components.ReverseArabicGroupsCard
 import com.example.ui.components.SentenceDualSpeakerButtons
 import com.example.ui.components.SentenceSpeakerButton
@@ -136,6 +137,7 @@ import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.theme.rememberAnimationsEnabled
 import com.example.ui.theme.sectionTypographyFor
 import com.example.ui.theme.staggeredFadeSlideIn
+import com.example.ui.viewmodel.SearchScreenMode
 import com.example.ui.viewmodel.UsageFilterOption
 import com.example.ui.viewmodel.WordDetailViewModel
 import kotlinx.coroutines.launch
@@ -165,6 +167,7 @@ fun WordDetailScreen(
     val currentQuery by viewModel.currentQuery.collectAsStateWithLifecycle()
     val inlineQuery by viewModel.inlineQuery.collectAsStateWithLifecycle()
     val isSearchingInline by viewModel.isSearchingInline.collectAsStateWithLifecycle()
+    val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
     val inlineSuggestions by viewModel.inlineSuggestions.collectAsStateWithLifecycle()
     val hasMoreInlineSuggestions by viewModel.hasMoreInlineSuggestions.collectAsStateWithLifecycle()
     val isExpandedAllInline by viewModel.isExpandedAllInline.collectAsStateWithLifecycle()
@@ -298,10 +301,9 @@ fun WordDetailScreen(
                         leadingIcon = {
                             IconButton(
                                 onClick = {
-                                    val trimmed = inlineQuery.trim()
-                                    if (trimmed.isNotEmpty()) {
+                                    if (viewModel.inlineQuery.value.isNotBlank()) {
                                         keyboardController?.hide()
-                                        viewModel.submitInlineDirectSearch(trimmed)
+                                        viewModel.submitInlineDirectSearch()
                                     } else {
                                         runCatching { focusRequester.requestFocus() }
                                         keyboardController?.show()
@@ -357,10 +359,9 @@ fun WordDetailScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = {
-                                val trimmed = inlineQuery.trim()
-                                if (trimmed.isNotEmpty()) {
+                                if (viewModel.inlineQuery.value.isNotBlank()) {
                                     keyboardController?.hide()
-                                    viewModel.submitInlineDirectSearch(trimmed)
+                                    viewModel.submitInlineDirectSearch()
                                 }
                             }
                         )
@@ -375,7 +376,7 @@ fun WordDetailScreen(
             }
         ) { contentModifier ->
             AnimatedContent(
-                targetState = isSearchingInline,
+                targetState = isSearchingInline || searchMode == SearchScreenMode.TYPING,
                 transitionSpec = {
                     if (animationsEnabled) {
                         fadeIn(tween(180)) togetherWith fadeOut(tween(140))
@@ -755,7 +756,7 @@ fun WordDetailScreen(
                         val phrasesIdx = if (entry.prepositionsAndPhrases.isNotEmpty()) curIdx++ else -1
                         val familyIdx = if (entry.wordFamily.isNotEmpty()) curIdx++ else -1
                         val genSpecIdx = if (entry.generalTerms.isNotEmpty() || entry.specificTerms.isNotEmpty()) curIdx++ else -1
-                        val relatedIdx = if (entry.relatedWords.isNotEmpty()) curIdx++ else -1
+                        val relatedIdx = if (entry.relatedTerms.isNotEmpty() || entry.relatedWords.isNotEmpty()) curIdx++ else -1
                         val tatoebaIdx = if (entry.tatoebaSentences.isNotEmpty()) curIdx else -1
 
                         LazyColumn(
@@ -944,6 +945,8 @@ fun WordDetailScreen(
                                         },
                                         onStopAudio = { audioManager.stopPlayback() },
                                         onOpenWord = { viewModel.openWordReady(it) },
+                                        extraWordForms = entry.wordForms,
+                                        posList = entry.posGroups.map { it.partOfSpeech },
                                         onDoubleCollapse = if (verbFormsExpanded) {
                                             {
                                                 verbFormsExpanded = false
@@ -1755,7 +1758,7 @@ fun WordDetailScreen(
                                     val wordFamilyTypo = sectionTypographyFor(AppSectionTypographyKind.WORD_FAMILY)
 
                                     CollapsibleSectionCard(
-                                        title = "Related Terms",
+                                        title = "Broader & Narrower Terms",
                                         count = totalTerms,
                                         expanded = generalSpecExpanded,
                                         onToggle = { generalSpecExpanded = !generalSpecExpanded },
@@ -1815,16 +1818,20 @@ fun WordDetailScreen(
 
                             // 13. Related Terms
                             if (relatedIdx >= 0) {
-                                item(key = "sec_related", contentType = "chips_section") {
-                                    val onCollapse = if (relatedShowAll && entry.relatedWords.size > WORD_DETAIL_INITIAL_VISIBLE) {
+                                item(key = "sec_related", contentType = "related_terms_section") {
+                                    val totalRelated = entry.relatedTerms.size + entry.relatedWords.count { w ->
+                                        entry.relatedTerms.none { rt -> rt.term.equals(w, ignoreCase = true) }
+                                    }
+                                    val onCollapse = if (relatedShowAll && totalRelated > WORD_DETAIL_INITIAL_VISIBLE) {
                                         {
                                             relatedShowAll = false
                                             coroutineScope.launch { resultListState.animateScrollToItem(relatedIdx) }
                                             Unit
                                         }
                                     } else null
-                                    CollapsibleChipsSection(
-                                        title = "Related Terms",
+                                    RelatedTermsSectionCard(
+                                        relatedTerms = entry.relatedTerms,
+                                        relatedWords = entry.relatedWords,
                                         expanded = relatedExpanded,
                                         onToggle = { relatedExpanded = !relatedExpanded },
                                         showAll = relatedShowAll,
@@ -1834,10 +1841,17 @@ fun WordDetailScreen(
                                             if (!next) coroutineScope.launch { resultListState.animateScrollToItem(relatedIdx) }
                                         },
                                         onDoubleCollapse = onCollapse,
-                                        items = entry.relatedWords,
+                                        showArabicTranslations = showArabicTranslations,
+                                        playingKey = playingKey,
                                         chipMeanings = chipMeanings,
+                                        onOpenWord = { viewModel.openWordReady(it) },
                                         onChipClick = { viewModel.onChipTapped(it) },
-                                        onSpeak = speakChip
+                                        onSpeak = { text, url, key, accentOverride ->
+                                            if (playingKey == key) audioManager.stopPlayback()
+                                            else audioManager.playSentenceAudio(text, url, key, accentOverride)
+                                        },
+                                        onStopAudio = { audioManager.stopPlayback() },
+                                        onSpeakChip = speakChip
                                     )
                                 }
                             }
@@ -1976,7 +1990,7 @@ fun WordDetailScreen(
                                                             text = pair.arabic,
                                                             isMachineTranslated = false,
                                                             style = ArabicBodyStyle,
-                                                            color = examplesStyle.accent,
+                                                            color = semantic.exampleTranslation,
                                                             modifier = Modifier.fillMaxWidth()
                                                         )
                                                     }

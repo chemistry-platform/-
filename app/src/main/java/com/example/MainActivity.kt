@@ -362,10 +362,18 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
         appContainer.accountRepository.validateSessionInBackground(force = true)
     }
 
+    var triggeredOutdatedPackUpdate by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(offlinePackState) {
         val ready = offlinePackState as? OfflinePackState.Ready
         if (ready?.isInstalled == true && firstLaunchHandled == false) {
             appContainer.firstLaunchDataStore.markFirstLaunchHandled()
+        }
+        if (ready?.isInstalled == true && ready.isOutdated && !triggeredOutdatedPackUpdate) {
+            if (appContainer.networkMonitor.isOnline()) {
+                triggeredOutdatedPackUpdate = true
+                appContainer.offlinePackManager.startDownload()
+            }
         }
     }
 

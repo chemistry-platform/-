@@ -269,8 +269,8 @@ fun sectionTypographyFor(kind: AppSectionTypographyKind): SectionTypographySpec 
         arabicSubline = ArabicSublineStyle
     )
     AppSectionTypographyKind.VERB_FORMS -> SectionTypographySpec(
-        sectionTitleEn = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
-        termEn = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp),
+        sectionTitleEn = TextStyle(fontFamily = SourceSerif4FontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 25.sp),
+        termEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 24.sp),
         explanationEn = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 23.sp),
         exampleEn = TextStyle(fontFamily = MerriweatherFontFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 23.sp),
         chipEn = TextStyle(fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp),

@@ -13,6 +13,8 @@ import com.example.core.OfflinePackManager
 import com.example.core.OfflinePackState
 import com.example.core.OfflineVoicePackManager
 import com.example.core.OfflineVoicePackState
+import com.example.core.SearchTraceEvent
+import com.example.core.SearchTraceLogger
 import com.example.core.UpdateUiState
 import com.example.core.AccountSession
 import com.example.core.UserSettingsPreferences
@@ -68,6 +70,7 @@ class MoreViewModel(
     val audioDebugHistory: StateFlow<List<AudioDebugEntry>> = audioPlayerManager.audioDebugHistory
     val lastAudioNetworkBytes: StateFlow<Long> = audioPlayerManager.lastAudioNetworkBytes
     val totalAudioNetworkBytes: StateFlow<Long> = audioPlayerManager.totalAudioNetworkBytes
+    val searchTraceEvents: StateFlow<List<SearchTraceEvent>> = SearchTraceLogger.events
     val themeMode: StateFlow<ThemeMode> = themePreferences.themeMode
 
     val appLanguage: StateFlow<AppLanguage> = settingsPreferences.appLanguage
@@ -208,6 +211,12 @@ class MoreViewModel(
     fun signOut() {
         accountRepository.signOut()
     }
+
+    fun clearSearchTrace() {
+        SearchTraceLogger.clear()
+    }
+
+    fun dumpSearchTraceText(): String = SearchTraceLogger.dumpText()
 
     fun openDeleteAccountConfirm() {
         _showDeleteAccountConfirm.value = true

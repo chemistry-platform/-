@@ -68,7 +68,7 @@ class ProPackAutoDownloadWorkerTest {
 
         val sampleJson = """
             {
-              "version": 2,
+              "version": ${OfflinePackManager.REQUIRED_PACK_SCHEMA_VERSION},
               "words": [
                 {
                   "word": "because",

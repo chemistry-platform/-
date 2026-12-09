@@ -220,6 +220,23 @@ class TestBuildDictionaryPack(unittest.TestCase):
                 }
                 for i, v in enumerate(bdp.GOLDEN_VERBS_30)
             }
+            for gv in bdp.GOLDEN_18_VERBS:
+                c_meta = bdp.CURATED_CORE_WORDS[gv]
+                words_map[gv] = {
+                    "word": gv,
+                    "lang": "en",
+                    "rank": words_map.get(gv, {}).get("rank", 40),
+                    "forms": [dict(f) for f in (c_meta.get("forms") or [])],
+                    "senses": [dict(s) for s in (c_meta.get("senses") or [])],
+                }
+            words_map["human"] = {
+                "word": "human",
+                "lang": "en",
+                "rank": 120,
+                "forms": [{"form": "humans", "label": "Plural"}],
+                "senses": [dict(s) for s in bdp.CURATED_CORE_WORDS["human"]["senses"]],
+                "relatedTerms": [dict(rt) for rt in bdp.CURATED_RELATED_TERMS["human"]],
+            }
             words_map["because"] = {
                 "word": "because", "lang": "en", "rank": 50,
                 "senses": [{"pos": "conjunction", "def": "for the reason that", "ar": "لِأَنَّ"}],
@@ -461,6 +478,47 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertEqual(bdp.normalize_compound_key("hand–made"), "hand-made")
         self.assertIn("hand made", by_w["hand-made"]["variants"])
         self.assertIn("handmade", by_w["hand-made"]["variants"])
+
+    def test_v4_lemma_protection_form_tags_related_terms_and_gloss_repair(self):
+        self.assertEqual(bdp.PACK_SCHEMA_VERSION, 4)
+
+        # 1) Dialectal / Scots / rarer-target form-of must be blocked ("run" vs "rin")
+        self.assertTrue(bdp.is_dialectal_or_nonstandard_form_of("pa. pple. of rin", base_word="rin", form_rank=95, base_rank=999999))
+        self.assertTrue(bdp.is_dialectal_or_nonstandard_form_of("(Scots) To run", entry_tags={"scots"}, base_word="rin"))
+        self.assertFalse(bdp.is_dialectal_or_nonstandard_form_of("past participle of catch", base_word="catch", form_rank=900, base_rank=500))
+
+        # 2) WordFormTagMapper rules (no raw dots, no Plural on verbs)
+        self.assertEqual(bdp.map_word_form_tag("pl.", "verb"), "")
+        self.assertEqual(bdp.map_word_form_tag("pl.", "noun"), "Plural")
+        self.assertEqual(bdp.map_word_form_tag("pa. t.", "verb"), "Past simple")
+        self.assertEqual(bdp.map_word_form_tag("pa. pple.", "verb"), "Past participle")
+        self.assertEqual(bdp.map_word_form_tag("pres. pple.", "verb"), "Present participle")
+        self.assertEqual(bdp.map_word_form_tag("3rd sg.", "verb"), "Third-person singular")
+
+        # 3) Technical/noun multi-word terms vs true idioms
+        self.assertEqual(
+            bdp.classify_multiword_term_vs_idiom("human immunodeficiency virus", pos="noun", eng_def="A retrovirus affecting the immune system."),
+            "related_term",
+        )
+        self.assertEqual(
+            bdp.classify_multiword_term_vs_idiom("human flesh search engine", pos="noun", eng_def="Online crowdsourced search phenomenon."),
+            "related_term",
+        )
+        self.assertEqual(
+            bdp.classify_multiword_term_vs_idiom("European early modern human", pos="noun", eng_def="Early modern human population."),
+            "related_term",
+        )
+        self.assertEqual(
+            bdp.classify_multiword_term_vs_idiom("eat one's words", pos="verb", tags={"idiomatic"}, eng_def="To retract what one said."),
+            "idiom",
+        )
+
+        # 4) Numbered duplicate headword folding & repeated-word gloss repair
+        self.assertEqual(bdp.normalize_numbered_headword("virus 1"), "virus")
+        self.assertEqual(bdp.normalize_numbered_headword("virus (2)"), "virus")
+        repaired, changed = bdp.repair_arabic_gloss("للقيام أو القيام")
+        self.assertTrue(changed)
+        self.assertEqual(repaired, "للقيام")
 
 
 if __name__ == "__main__":

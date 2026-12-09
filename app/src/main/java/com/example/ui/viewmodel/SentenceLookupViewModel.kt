@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.core.ArabicTextUtils
 import com.example.core.MissingLanguagePackException
+import com.example.core.SearchTraceLogger
 import com.example.core.TranslationManager
 import com.example.core.UserSettingsPreferences
 import com.example.data.repository.LexiconRepository
@@ -57,6 +58,9 @@ class SentenceLookupViewModel(
 
     private val _isSearchingInline = MutableStateFlow(false)
     val isSearchingInline: StateFlow<Boolean> = _isSearchingInline.asStateFlow()
+
+    private val _searchMode = MutableStateFlow(SearchScreenMode.SHOWING_ENTRY)
+    val searchMode: StateFlow<SearchScreenMode> = _searchMode.asStateFlow()
 
     private val _isLoadingInline = MutableStateFlow(false)
     val isLoadingInline: StateFlow<Boolean> = _isLoadingInline.asStateFlow()
@@ -199,13 +203,16 @@ class SentenceLookupViewModel(
         val changed = value != _inlineQuery.value
         _inlineQuery.value = value
         if (changed) {
+            chipTapJob?.cancel()
             _isSearchingInline.value = true
+            _searchMode.value = SearchScreenMode.TYPING
             _inlineSuggestions.value = emptyList()
             _hasMoreInlineSuggestions.value = false
             _isExpandedAllInline.value = false
             _isLoadingMoreInline.value = false
             cachedFullInlineQuery = ""
             cachedFullInlineSuggestions = emptyList()
+            SearchTraceLogger.log("SentenceLookup", "keystroke", "query='$value'")
             if (value.isNotBlank()) {
                 _direction.value = if (ArabicTextUtils.containsArabicLetters(value)) {
                     LanguageDirection.AR_TO_EN
@@ -219,8 +226,10 @@ class SentenceLookupViewModel(
     }
 
     fun clearInlineSearch() {
+        chipTapJob?.cancel()
         _inlineQuery.value = ""
         _isSearchingInline.value = true
+        _searchMode.value = SearchScreenMode.TYPING
         _inlineSuggestions.value = emptyList()
         _hasMoreInlineSuggestions.value = false
         _isExpandedAllInline.value = false
@@ -228,6 +237,7 @@ class SentenceLookupViewModel(
         _isLoadingMoreInline.value = false
         cachedFullInlineQuery = ""
         cachedFullInlineSuggestions = emptyList()
+        SearchTraceLogger.log("SentenceLookup", "clear", "")
     }
 
     fun expandAllInlineSuggestions() {
@@ -283,11 +293,13 @@ class SentenceLookupViewModel(
         val cleaned = text.trim()
         if (cleaned.isEmpty()) return
         _isSearchingInline.value = false
+        _searchMode.value = SearchScreenMode.LOADING_ENTRY
         _inlineSuggestions.value = emptyList()
         _hasMoreInlineSuggestions.value = false
         _isExpandedAllInline.value = false
         _query.value = cleaned
         _inlineQuery.value = cleaned
+        SearchTraceLogger.log("SentenceLookup", "lookup_start", "len=${cleaned.length}")
         _direction.value = if (ArabicTextUtils.containsArabicLetters(cleaned)) {
             LanguageDirection.AR_TO_EN
         } else {
@@ -360,6 +372,8 @@ class SentenceLookupViewModel(
             } else {
                 repository.observeSentenceLookup(cleaned).collect { result ->
                     _state.value = result.copy(isUpdating = false)
+                    _searchMode.value = SearchScreenMode.SHOWING_ENTRY
+                    SearchTraceLogger.log("SentenceLookup", "commit_sentence", "len=${cleaned.length}")
                     val contextualMap = result.contextualWordChips
                         .filter { it.meaning.isNotBlank() }
                         .associate { it.word.trim().lowercase(Locale.US) to it.meaning }
@@ -437,19 +451,25 @@ class SentenceLookupViewModel(
         val cleaned = word.trim()
         if (cleaned.isEmpty()) return
         chipTapJob?.cancel()
+        _searchMode.value = SearchScreenMode.LOADING_ENTRY
+        SearchTraceLogger.log("SentenceLookup", "suggestion_tap", "word='$cleaned'")
         chipTapJob = viewModelScope.launch {
             repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)
+            _searchMode.value = SearchScreenMode.SHOWING_ENTRY
             _openWordEvent.emit(SentenceWordOpenRequest(cleaned, preferredSenseHint))
         }
     }
 
-    fun submitInlineDirectSearch(rawQuery: String = _inlineQuery.value) {
-        val cleaned = rawQuery.trim()
+    fun submitInlineDirectSearch(rawQuery: String? = null) {
+        val cleaned = (rawQuery ?: _inlineQuery.value).trim()
         if (cleaned.isEmpty()) return
         chipTapJob?.cancel()
+        _searchMode.value = SearchScreenMode.LOADING_ENTRY
+        SearchTraceLogger.log("SentenceLookup", "submit", "query='$cleaned'")
         chipTapJob = viewModelScope.launch {
             if (repository.isDirectDictionaryOrCompoundQuery(cleaned)) {
                 repository.ensureWordReadyForOpen(cleaned, timeoutMs = 1450L)
+                _searchMode.value = SearchScreenMode.SHOWING_ENTRY
                 _openWordEvent.emit(SentenceWordOpenRequest(cleaned))
             } else {
                 lookupSentence(cleaned)

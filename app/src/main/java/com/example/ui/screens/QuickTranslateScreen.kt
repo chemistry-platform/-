@@ -236,10 +236,9 @@ fun QuickTranslateScreen(
                             leadingIcon = {
                                 IconButton(
                                     onClick = {
-                                        val trimmed = query.trim()
-                                        if (trimmed.isNotEmpty()) {
+                                        if (viewModel.query.value.isNotBlank()) {
                                             keyboardController?.hide()
-                                            viewModel.submitDirectSearch(trimmed)
+                                            viewModel.submitDirectSearch()
                                         } else {
                                             runCatching { focusRequester.requestFocus() }
                                             keyboardController?.show()
@@ -294,10 +293,9 @@ fun QuickTranslateScreen(
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(
                                 onSearch = {
-                                    val trimmed = query.trim()
-                                    if (trimmed.isNotEmpty()) {
+                                    if (viewModel.query.value.isNotBlank()) {
                                         keyboardController?.hide()
-                                        viewModel.submitDirectSearch(trimmed)
+                                        viewModel.submitDirectSearch()
                                     }
                                 }
                             )

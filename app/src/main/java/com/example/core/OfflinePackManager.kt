@@ -50,6 +50,9 @@ private const val PREFS_NAME = "offline_pack_prefs"
 private const val KEY_PACK_DISK_BYTES = "pack_disk_bytes"
 private const val KEY_PACK_ETAG = "pack_etag"
 private const val KEY_PACK_TOTAL_BYTES = "pack_total_bytes"
+private const val KEY_PACK_SCHEMA_VERSION = "pack_schema_version"
+private const val KEY_PACK_BUILD_ID = "pack_build_id"
+private const val KEY_PACK_GENERATED_AT = "pack_generated_at"
 
 sealed interface OfflinePackState {
     data class Ready(
@@ -59,7 +62,11 @@ sealed interface OfflinePackState {
         val idiomCount: Int = 0,
         val reverseCount: Int = 0,
         val updateAvailable: Boolean = false,
-        val updateCheckedMessage: String? = null
+        val updateCheckedMessage: String? = null,
+        val schemaVersion: Int = 0,
+        val buildId: String = "",
+        val generatedAt: String = "",
+        val isOutdated: Boolean = false
     ) : OfflinePackState
 
     data class Downloading(
@@ -90,7 +97,8 @@ class OfflinePackManager(
     context: Context,
     private val dao: LexiconDao,
     private val okHttpClient: OkHttpClient,
-    private val networkMonitor: NetworkMonitor
+    private val networkMonitor: NetworkMonitor,
+    private val onPackCacheInvalidated: (suspend () -> Unit)? = null
 ) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -144,14 +152,27 @@ class OfflinePackManager(
             }
             val installed = wordCount > 0 || idiomCount > 0
             val diskBytes = if (installed) prefs.getLong(KEY_PACK_DISK_BYTES, 0L) else 0L
+            val schemaVersion = if (installed) prefs.getInt(KEY_PACK_SCHEMA_VERSION, 0) else 0
+            val buildId = if (installed) prefs.getString(KEY_PACK_BUILD_ID, "").orEmpty() else ""
+            val generatedAt = if (installed) prefs.getString(KEY_PACK_GENERATED_AT, "").orEmpty() else ""
+            val isOutdated = installed && schemaVersion < REQUIRED_PACK_SCHEMA_VERSION
+            val effectiveMsg = when {
+                isOutdated && updateMsg.isNullOrBlank() -> "Pro Pack is outdated, updating"
+                isOutdated && updateMsg == "Up to date" -> "Pro Pack is outdated, updating"
+                else -> updateMsg
+            }
             _state.value = OfflinePackState.Ready(
                 isInstalled = installed,
                 wordCount = wordCount,
                 diskSizeBytes = diskBytes,
                 idiomCount = idiomCount,
                 reverseCount = reverseCount,
-                updateAvailable = updateAvailable,
-                updateCheckedMessage = updateMsg
+                updateAvailable = updateAvailable || isOutdated,
+                updateCheckedMessage = effectiveMsg,
+                schemaVersion = schemaVersion,
+                buildId = buildId,
+                generatedAt = generatedAt,
+                isOutdated = isOutdated
             )
         } catch (e: CancellationException) {
             throw e
@@ -162,11 +183,19 @@ class OfflinePackManager(
 
     fun checkForUpdates() {
         if (downloadJob?.isActive == true) return
-        if (AppUpdateManager.parseRepoOwnerAndName(BuildConfig.GITHUB_REPO) == null || !networkMonitor.isOnline()) {
-            scope.launch { refreshStatus(updateAvailable = false, updateMsg = "Up to date") }
-            return
-        }
         scope.launch {
+            val isSchemaOutdated = withContext(Dispatchers.IO) {
+                val installed = dao.getOfflinePackCount() > 0 || dao.getPackIdiomCount() > 0
+                installed && prefs.getInt(KEY_PACK_SCHEMA_VERSION, 0) < REQUIRED_PACK_SCHEMA_VERSION
+            }
+            if (isSchemaOutdated) {
+                refreshStatus(updateAvailable = true, updateMsg = "Pro Pack is outdated, updating")
+                return@launch
+            }
+            if (AppUpdateManager.parseRepoOwnerAndName(BuildConfig.GITHUB_REPO) == null || !networkMonitor.isOnline()) {
+                refreshStatus(updateAvailable = false, updateMsg = "Up to date")
+                return@launch
+            }
             val (hasUpdate, msg) = withContext(Dispatchers.IO) {
                 runCatching {
                     val req = Request.Builder()
@@ -273,7 +302,8 @@ class OfflinePackManager(
             val alreadyInstalled = withContext(Dispatchers.IO) {
                 dao.getOfflinePackCount() > 0 || dao.getPackIdiomCount() > 0
             }
-            if (alreadyInstalled) {
+            val isOutdated = alreadyInstalled && prefs.getInt(KEY_PACK_SCHEMA_VERSION, 0) < REQUIRED_PACK_SCHEMA_VERSION
+            if (alreadyInstalled && !isOutdated) {
                 val hasUpdate = withContext(Dispatchers.IO) {
                     runCatching {
                         val req = Request.Builder()
@@ -441,10 +471,17 @@ class OfflinePackManager(
         onProgress: ((Int) -> Unit)? = null
     ): Long = withContext(Dispatchers.IO) {
         dao.clearAllOfflinePackData()
+        dao.clearApiCache()
+        dao.clearTranslationCache()
+        onPackCacheInvalidated?.invoke()
 
         var totalJsonBytes = 0L
         var totalEntries = 0
         var hasExplicitReverseAr = false
+        var detectedVersion = 0
+        var detectedSchemaVersion = 0
+        var detectedBuildId = ""
+        var detectedGeneratedAt = ""
 
         val wordBatch = ArrayList<OfflinePackWordEntity>(350)
         val idiomBatch = ArrayList<PackIdiomEntity>(350)
@@ -525,7 +562,49 @@ class OfflinePackManager(
                         val field = pendingField
                         pendingField = null
                         when (field) {
-                            "version", "generated_at", "meta", "stats" -> {
+                            "version" -> {
+                                handledAsContainer = true
+                                detectedVersion = readIntOrDefault(reader, 0)
+                            }
+                            "packSchemaVersion" -> {
+                                handledAsContainer = true
+                                detectedSchemaVersion = readIntOrDefault(reader, 0)
+                            }
+                            "packBuildId" -> {
+                                handledAsContainer = true
+                                detectedBuildId = readStringOrNull(reader).orEmpty().trim()
+                            }
+                            "generated_at" -> {
+                                handledAsContainer = true
+                                detectedGeneratedAt = readStringOrNull(reader).orEmpty().trim()
+                            }
+                            "meta" -> {
+                                handledAsContainer = true
+                                if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                                    reader.beginObject()
+                                    while (reader.hasNext()) {
+                                        when (reader.nextName()) {
+                                            "packSchemaVersion" -> {
+                                                val v = readIntOrDefault(reader, 0)
+                                                if (v > 0) detectedSchemaVersion = v
+                                            }
+                                            "packBuildId" -> {
+                                                val b = readStringOrNull(reader).orEmpty().trim()
+                                                if (b.isNotBlank()) detectedBuildId = b
+                                            }
+                                            "generated_at" -> {
+                                                val g = readStringOrNull(reader).orEmpty().trim()
+                                                if (g.isNotBlank()) detectedGeneratedAt = g
+                                            }
+                                            else -> reader.skipValue()
+                                        }
+                                    }
+                                    reader.endObject()
+                                } else {
+                                    reader.skipValue()
+                                }
+                            }
+                            "stats" -> {
                                 handledAsContainer = true
                                 reader.skipValue()
                             }
@@ -652,6 +731,18 @@ class OfflinePackManager(
             flushDerivedReverse()
         }
 
+        val resolvedSchema = when {
+            detectedSchemaVersion > 0 -> detectedSchemaVersion
+            detectedVersion > 0 -> detectedVersion
+            else -> 1
+        }
+        prefs.edit()
+            .putInt(KEY_PACK_SCHEMA_VERSION, resolvedSchema)
+            .putString(KEY_PACK_BUILD_ID, detectedBuildId)
+            .putString(KEY_PACK_GENERATED_AT, detectedGeneratedAt)
+            .apply()
+        onPackCacheInvalidated?.invoke()
+
         totalJsonBytes
     }
 
@@ -680,10 +771,16 @@ class OfflinePackManager(
             withContext(Dispatchers.IO) {
                 if (partFile.exists()) partFile.delete()
                 dao.clearAllOfflinePackData()
+                dao.clearApiCache()
+                dao.clearTranslationCache()
+                onPackCacheInvalidated?.invoke()
                 prefs.edit()
                     .remove(KEY_PACK_DISK_BYTES)
                     .remove(KEY_PACK_TOTAL_BYTES)
                     .remove(KEY_PACK_ETAG)
+                    .remove(KEY_PACK_SCHEMA_VERSION)
+                    .remove(KEY_PACK_BUILD_ID)
+                    .remove(KEY_PACK_GENERATED_AT)
                     .apply()
             }
             refreshStatus()
@@ -773,7 +870,8 @@ class OfflinePackManager(
                     root.put(name, readStringArray(reader))
                 }
                 "colloquialArabic", "informalSlang", "usefulPhrases",
-                "compoundAdjectives", "compoundNouns", "compoundVerbs" -> {
+                "compoundAdjectives", "compoundNouns", "compoundVerbs",
+                "relatedTerms", "variants" -> {
                     root.put(name, readObjectArray(reader))
                 }
                 "forms" -> {
@@ -1081,6 +1179,8 @@ class OfflinePackManager(
                     "synonyms" -> obj.put("synonyms", readStringArray(reader))
                     "antonyms" -> obj.put("antonyms", readStringArray(reader))
                     "tags" -> obj.put("tags", readStringArray(reader))
+                    "verified" -> obj.put("verified", readBooleanOrDefault(reader, false))
+                    "rareOrArchaic" -> obj.put("rareOrArchaic", readBooleanOrDefault(reader, false))
                     else -> reader.skipValue()
                 }
             }
@@ -1307,9 +1407,26 @@ class OfflinePackManager(
         }
     }
 
+    private fun readBooleanOrDefault(reader: JsonReader, fallback: Boolean): Boolean {
+        return when (reader.peek()) {
+            JsonToken.NULL -> {
+                reader.nextNull()
+                fallback
+            }
+            JsonToken.BOOLEAN -> runCatching { reader.nextBoolean() }.getOrDefault(fallback)
+            JsonToken.STRING -> reader.nextString().trim().equals("true", ignoreCase = true)
+            JsonToken.NUMBER -> runCatching { reader.nextInt() != 0 }.getOrDefault(fallback)
+            else -> {
+                reader.skipValue()
+                fallback
+            }
+        }
+    }
+
     private class PackUnavailableException(message: String) : Exception(message)
 
     companion object {
+        const val REQUIRED_PACK_SCHEMA_VERSION = 4
         const val UNIQUE_AUTO_DOWNLOAD_WORK = "pro_pack_auto_download"
         const val UNIQUE_AUTO_UPDATE_WORK = "pro_pack_auto_update"
     }

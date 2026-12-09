@@ -8,7 +8,7 @@ enum class InflectionKind(val arBadge: String, val enBadge: String) {
     THIRD_PERSON_SINGULAR("المفرد الغائب", "3rd person singular"),
     PAST_SIMPLE("الماضي البسيط", "Simple past"),
     PAST_PARTICIPLE("التصريف الثالث", "Past participle"),
-    PRESENT_PARTICIPLE("اسم الفاعل / المستمر", "Present participle"),
+    PRESENT_PARTICIPLE("المضارع المستمر (V-ing)", "Present participle"),
     PLURAL("الجمع", "Plural"),
     COMPARATIVE("صيغة المقارنة", "Comparative"),
     SUPERLATIVE("صيغة التفضيل", "Superlative"),
@@ -91,6 +91,38 @@ object InflectionFormHelper {
         "within", "without", "ahead", "apart", "aside", "after"
     )
 
+    val TOP_180_PROTECTED_LEMMAS: Set<String> = setOf(
+        "be", "have", "do", "say", "go", "get", "make", "know", "think", "take",
+        "see", "come", "want", "look", "use", "find", "give", "tell", "work", "call",
+        "try", "ask", "need", "feel", "become", "leave", "put", "mean", "keep", "let",
+        "begin", "seem", "help", "talk", "turn", "start", "show", "hear", "play", "run",
+        "move", "like", "live", "believe", "hold", "bring", "happen", "write", "provide", "sit",
+        "stand", "lose", "pay", "meet", "include", "continue", "set", "learn", "change", "lead",
+        "understand", "watch", "follow", "stop", "create", "speak", "read", "allow", "add", "spend",
+        "grow", "open", "walk", "win", "offer", "remember", "love", "consider", "appear", "buy",
+        "wait", "serve", "die", "send", "expect", "build", "stay", "fall", "cut", "reach",
+        "kill", "remain", "eat", "catch", "undertake", "sleep", "drink", "swim", "fly", "sing",
+        "drive", "ride", "wear", "break", "choose", "draw", "throw", "teach", "tear", "forget",
+        "forgive", "freeze", "hide", "bite", "blow", "shake", "shine", "shoot", "shut", "sink",
+        "spin", "split", "spread", "spring", "steal", "stick", "strike", "swear", "sweep", "swing",
+        "wake", "bother", "rock", "slay", "bear", "beat", "arise", "rise", "hang",
+        "time", "person", "year", "way", "day", "thing", "man", "world", "life", "hand",
+        "part", "child", "eye", "woman", "place", "week", "case", "point", "government", "company",
+        "number", "group", "problem", "fact", "water", "house", "family", "student", "system", "program",
+        "question", "power", "money", "story", "night", "month", "book", "home", "room", "mother",
+        "area", "country", "school", "state", "food", "head", "side", "body", "heart", "mind",
+        "face", "friend", "father", "hour", "game", "line", "end", "member", "law", "car",
+        "city", "community", "name", "president", "team", "minute", "idea", "kid", "back", "parent",
+        "reason", "morning", "office", "door", "art", "war", "history", "party", "result", "education",
+        "human", "an"
+    )
+
+    private val BLOCKED_DIALECT_TARGETS = setOf("rin")
+    private val DIALECT_FORM_TAGS = setOf(
+        "scots", "dialectal", "regional", "obsolete", "archaic", "dated", "rare",
+        "nonstandard", "eye-dialect", "eye dialect", "northern-england", "scotland", "ulster"
+    )
+
     private val KNOWN_IRREGULAR_NOUN_PLURALS: Map<String, Pair<String, String>> = mapOf(
         "children" to ("child" to "أَطْفَال"),
         "men" to ("man" to "رِجَال"),
@@ -164,6 +196,25 @@ object InflectionFormHelper {
         }
     }
 
+    fun isProtectedLemma(word: String): Boolean {
+        val lower = word.trim().lowercase(Locale.US)
+        if (lower !in TOP_180_PROTECTED_LEMMAS) return false
+        return lower !in KNOWN_IRREGULAR_VERB_INFLECTIONS && lower !in KNOWN_IRREGULAR_NOUN_PLURALS
+    }
+
+    fun isBlockedDialectFormOf(
+        definition: String,
+        targetBase: String,
+        senseTags: Collection<String> = emptyList()
+    ): Boolean {
+        val baseLower = targetBase.trim().lowercase(Locale.US)
+        if (baseLower in BLOCKED_DIALECT_TARGETS) return true
+        if (senseTags.any { it.trim().lowercase(Locale.US) in DIALECT_FORM_TAGS }) return true
+        val lowerDef = definition.lowercase(Locale.US)
+        return listOf("scots", "dialectal", "obsolete form", "archaic form", "eye dialect", "misspelling", "nonstandard")
+            .any { lowerDef.contains(it) }
+    }
+
     fun isFormOfGloss(definition: String): Boolean {
         if (definition.length < 8 || !containsWordOfFast(definition)) return false
         val clean = definition.replace(WHITESPACE_REGEX, " ").trim()
@@ -182,6 +233,7 @@ object InflectionFormHelper {
                 ?.lowercase(Locale.US)
                 .orEmpty()
             if (base.length >= 2) {
+                if (isBlockedDialectFormOf(clean, base)) return null
                 return ParsedFormOf(
                     baseWord = base,
                     labelEn = "${kind.enBadge} of \"$base\"",

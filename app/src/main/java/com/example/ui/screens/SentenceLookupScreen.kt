@@ -230,10 +230,9 @@ fun SentenceLookupScreen(
                     leadingIcon = {
                         IconButton(
                             onClick = {
-                                val trimmed = inlineQuery.trim()
-                                if (trimmed.isNotEmpty()) {
+                                if (viewModel.inlineQuery.value.isNotBlank()) {
                                     keyboardController?.hide()
-                                    viewModel.submitInlineDirectSearch(trimmed)
+                                    viewModel.submitInlineDirectSearch()
                                 } else {
                                     runCatching { focusRequester.requestFocus() }
                                     keyboardController?.show()
@@ -289,10 +288,9 @@ fun SentenceLookupScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(
                         onSearch = {
-                            val trimmed = inlineQuery.trim()
-                            if (trimmed.isNotEmpty()) {
+                            if (viewModel.inlineQuery.value.isNotBlank()) {
                                 keyboardController?.hide()
-                                viewModel.submitInlineDirectSearch(trimmed)
+                                viewModel.submitInlineDirectSearch()
                             }
                         }
                     )
@@ -1258,7 +1256,7 @@ fun SentenceLookupScreen(
                                                     text = pair.arabic,
                                                     isMachineTranslated = false,
                                                     style = ArabicBodyStyle,
-                                                    color = semantic.arabicText,
+                                                    color = semantic.exampleTranslation,
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                             }
