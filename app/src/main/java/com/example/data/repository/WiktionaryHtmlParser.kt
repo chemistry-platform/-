@@ -25,10 +25,19 @@ data class WiktionaryEnglishSectionData(
     val wordForms: List<WordFormItem> = emptyList()
 )
 
+data class WiktionaryArabicInflection(
+    val baseLemma: String,
+    val vocalizedForm: String = "",
+    val labelEn: String = "",
+    val labelAr: String = ""
+)
+
 data class WiktionaryArabicPageData(
     val vocalizedHeadwords: List<String> = emptyList(),
     val transliteration: String = "",
     val senses: List<SenseItem> = emptyList(),
+    val inflections: List<WiktionaryArabicInflection> = emptyList(),
+    val shortEnglishEquivalents: List<String> = emptyList(),
     val synonyms: List<String> = emptyList(),
     val antonyms: List<String> = emptyList(),
     val derivedTerms: List<String> = emptyList(),
@@ -257,11 +266,18 @@ object WiktionaryHtmlParser {
         val vocalizedHeadwords = LinkedHashSet<String>()
         var firstTranslit = ""
         val senses = ArrayList<SenseItem>()
+        val inflections = ArrayList<WiktionaryArabicInflection>()
+        val shortEnglishSet = LinkedHashSet<String>()
         val synonyms = LinkedHashSet<String>()
         val antonyms = LinkedHashSet<String>()
         val derived = LinkedHashSet<String>()
         val related = LinkedHashSet<String>()
         val idioms = LinkedHashSet<String>()
+
+        val arFormOfRegex = Regex(
+            "(?:inflection|plural|dual|feminine|masculine|past|non-past|imperfect|imperative|jussive|subjunctive|passive|active|verbal noun|participle|form)\\s+of\\s+([\\u0600-\\u06FF\\s]{1,40})(.*)",
+            RegexOption.IGNORE_CASE
+        )
 
         var currentVocalized = ArabicTextUtils.canonicalizeArabicWithDiacritics(searchedQuery)
         var senseCounter = 1
@@ -319,13 +335,45 @@ object WiktionaryHtmlParser {
                         val defOnlyHtml = liHtml
                             .replace(Regex("<ul[^>]*>.*?</ul>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
                             .replace(DL_OR_EXAMPLE_REGEX, "")
-                        val engDef = stripTagsClean(defOnlyHtml).trim()
-                        if (engDef.isNotBlank() && engDef.length >= 2) {
-                            val usageInfo = ArabicTextUtils.extractUsageFromWiktionaryHtml(defOnlyHtml, engDef)
+                        val rawEngDef = stripTagsClean(defOnlyHtml).trim()
+                        val formMatch = arFormOfRegex.find(rawEngDef)
+                        if (formMatch != null) {
+                            val baseLemma = formMatch.groupValues[1].trim()
+                                .replace(Regex("[^\\u0600-\\u06FF\\s]"), "")
+                                .trim()
+                            val tail = formMatch.groupValues[2]
+                            val vocToken = Regex("[\\u0600-\\u06FF]+").find(tail)?.value
+                                ?.takeIf { ArabicTextUtils.hasArabicDiacritics(it) }
+                                ?: currentVocalized
+                            val (lblEn, lblAr) = com.example.core.VerbFormsGenerator.mapArabicGrammaticalLabel(rawEngDef)
+                            if (baseLemma.isNotBlank() && ArabicTextUtils.containsArabicLetters(baseLemma)) {
+                                inflections.add(
+                                    WiktionaryArabicInflection(
+                                        baseLemma = ArabicTextUtils.canonicalizeArabicWithDiacritics(baseLemma),
+                                        vocalizedForm = vocToken,
+                                        labelEn = lblEn,
+                                        labelAr = lblAr
+                                    )
+                                )
+                            }
+                            return@forEach
+                        }
+                        val cleanEngDef = com.example.core.SentenceVerificationGate.sanitizeWiktionaryArabicInflectionText(rawEngDef)
+                        if (!cleanEngDef.isNullOrBlank() && cleanEngDef.length >= 2) {
+                            val usageInfo = ArabicTextUtils.extractUsageFromWiktionaryHtml(defOnlyHtml, cleanEngDef)
                             val labels = LinkedHashSet(usageInfo.usageLabels)
                             val displayHw = currentVocalized.ifBlank { searchedQuery }
                             if (ArabicTextUtils.hasArabicDiacritics(displayHw)) {
                                 labels.add(displayHw)
+                            }
+                            cleanEngDef.split(',', ';', '؛').forEach { part ->
+                                val eq = part.trim()
+                                    .replace(Regex("^to\\s+", RegexOption.IGNORE_CASE), "")
+                                    .replace(Regex("\\s*\\([^)]*\\)"), "")
+                                    .trim()
+                                if (eq.length >= 2 && eq.split(Regex("\\s+")).size <= 4) {
+                                    shortEnglishSet.add(eq)
+                                }
                             }
                             senses.add(
                                 SenseItem(
@@ -333,7 +381,7 @@ object WiktionaryHtmlParser {
                                     partOfSpeech = mappedPos,
                                     partOfSpeechArabic = mapPosToArabicStatic(mappedPos),
                                     definition = displayHw,
-                                    definitionArabic = engDef,
+                                    definitionArabic = cleanEngDef,
                                     definitionArabicIsMachine = false,
                                     examples = exList.take(2),
                                     exampleTranslations = exTrans,
@@ -366,6 +414,8 @@ object WiktionaryHtmlParser {
             vocalizedHeadwords = vocalizedHeadwords.toList(),
             transliteration = firstTranslit,
             senses = senses,
+            inflections = inflections,
+            shortEnglishEquivalents = shortEnglishSet.take(6),
             synonyms = synonyms.toList().take(25),
             antonyms = antonyms.toList().take(25),
             derivedTerms = derived.toList().take(25),

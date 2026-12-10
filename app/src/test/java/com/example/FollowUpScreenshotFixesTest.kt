@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
@@ -27,6 +31,7 @@ import com.example.core.AppUpdateManager
 import com.example.core.AudioPlayerManager
 import com.example.core.BilingualMessage
 import com.example.core.InflectionFormHelper
+import com.example.core.LinguisticRanker
 import com.example.core.NetworkMonitor
 import com.example.core.OfflinePackManager
 import com.example.core.OfflinePackState
@@ -35,6 +40,7 @@ import com.example.core.SearchTraceLogger
 import com.example.core.SentenceVerificationGate
 import com.example.core.TranslationManager
 import com.example.core.UserSettingsPreferences
+import com.example.core.VerbFormsGenerator
 import com.example.core.WordFormTagMapper
 import com.example.data.local.AppDatabase
 import com.example.data.remote.AccountRemoteApi
@@ -87,6 +93,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -465,10 +472,11 @@ class FollowUpScreenshotFixesTest {
             }
         }
         composeRule.waitForIdle()
-        // Meaning 7 and 8 must be omitted by the 6-item total cap across POS groups
+        // English HeadwordCard shows all verified quick meanings without the legacy 6-item cap
         composeRule.onAllNodesWithText("مَعْنَى 1", substring = true).assertCountEquals(1)
         composeRule.onAllNodesWithText("مَعْنَى 6", substring = true).assertCountEquals(1)
-        composeRule.onAllNodesWithText("مَعْنَى 7", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("مَعْنَى 7", substring = true).assertCountEquals(1)
+        composeRule.onAllNodesWithText("مَعْنَى 8", substring = true).assertCountEquals(1)
         // Word forms hidden in HeadwordCard because verbForms is non-empty (rendered in VerbFormsSection)
         composeRule.onAllNodesWithTag("headword_word_forms").assertCountEquals(0)
         // Dialect variant chip visible when scrolled into view
@@ -695,5 +703,192 @@ class FollowUpScreenshotFixesTest {
         assertFalse(repaired.orEmpty().contains("القيام أو القيام"))
         val glossary = SentenceVerificationGate.repairArabicGloss("للقيلولة في الصباح، إلى الاستيقاظ")
         assertFalse(glossary.isNullOrBlank())
+    }
+
+    @Test
+    fun strictExampleMatchesSense_rejectsRunScreenshotMismatchesAndAcceptsTruePairs() {
+        // Negative screenshot cases for "run"
+        assertFalse(
+            SentenceVerificationGate.strictExampleMatchesSense(
+                exampleEn = "Better run.",
+                exampleAr = "من الأفضل أن تجري.",
+                headword = "run",
+                partOfSpeech = "verb",
+                engDef = "To execute a computer program or command.",
+                arGloss = "يُشَغِّلُ بَرْنَامَجًا",
+                isArabicEntry = false
+            )
+        )
+        assertFalse(
+            SentenceVerificationGate.strictExampleMatchesSense(
+                exampleEn = "Run away.",
+                exampleAr = "أهربوا.",
+                headword = "run",
+                partOfSpeech = "verb",
+                engDef = "To flow smoothly as a liquid or current.",
+                arGloss = "يَتَدَفَّقُ",
+                isArabicEntry = false
+            )
+        )
+        assertFalse(
+            SentenceVerificationGate.strictExampleMatchesSense(
+                exampleEn = "He runs.",
+                exampleAr = "هو يجري.",
+                headword = "run",
+                partOfSpeech = "verb",
+                engDef = "To compete as a candidate in an election.",
+                arGloss = "يَتَرَشَّحُ لِمَنْصِب",
+                isArabicEntry = false
+            )
+        )
+
+        // Positive matched EN -> AR pairs (including hollow/assimilated Arabic verbs)
+        assertTrue(
+            SentenceVerificationGate.strictExampleMatchesSense(
+                exampleEn = "I run in the park every morning.",
+                exampleAr = "أَجْرِي فِي الحَدِيقَةِ كُلَّ صَبَاحٍ.",
+                headword = "run",
+                partOfSpeech = "verb",
+                engDef = "To move swiftly on foot in the morning park.",
+                arGloss = "يَجْرِي",
+                isArabicEntry = false
+            )
+        )
+        assertTrue(
+            SentenceVerificationGate.strictExampleMatchesSense(
+                exampleEn = "You can run this computer program here.",
+                exampleAr = "يُمْكِنُكَ تَشْغِيلُ هَذَا البَرْنَامَجِ هُنَا.",
+                headword = "run",
+                partOfSpeech = "verb",
+                engDef = "To execute a computer program.",
+                arGloss = "تَشْغِيل",
+                isArabicEntry = false
+            )
+        )
+        assertTrue(
+            SentenceVerificationGate.strictExampleMatchesSense(
+                exampleEn = "We will arrive before sunset.",
+                exampleAr = "سَنَصِلُ قَبْلَ الغُرُوبِ.",
+                headword = "arrive",
+                partOfSpeech = "verb",
+                engDef = "To reach a destination before sunset.",
+                arGloss = "يَصِلُ",
+                isArabicEntry = false
+            )
+        )
+    }
+
+    @Test
+    fun arabicInflections_resolveToLemmaAndNeverLeakRawWiktionaryProse() {
+        val rawHtml = """
+            <html><body>
+            <h2><span id="Arabic">Arabic</span></h2>
+            <h3>Verb</h3>
+            <strong class="Arab headword">يَأْكُلُ</strong>
+            <ol>
+              <li>inflection of <i class="Arab mention" lang="ar"><a href="/wiki/أكل">أَكَلَ</a></i> (<span class="tr">ʔakala</span>) <span class="IPA">/jaʔ.ku.lu/</span>: third-person masculine singular non-past active indicative</li>
+            </ol>
+            </body></html>
+        """.trimIndent()
+        val parsed = WiktionaryHtmlParser.parseArabicSectionFromPageHtml(rawHtml, "ياكل")
+        assertTrue("Raw inflection text leaked into senses: ${parsed.senses}", parsed.senses.isEmpty())
+        assertEquals(1, parsed.inflections.size)
+        assertEquals("أَكَلَ", parsed.inflections.first().baseLemma)
+        assertEquals("Present, third person masculine singular", parsed.inflections.first().labelEn)
+        assertEquals("المضارع للمفرد الغائب", parsed.inflections.first().labelAr)
+
+        // Curated form-to-lemma coverage across everyday inflections
+        val expectedLemmas = mapOf(
+            "ياكل" to "أَكَلَ",
+            "يأكل" to "أَكَلَ",
+            "أكلت" to "أَكَلَ",
+            "اكلوا" to "أَكَلَ",
+            "كلي" to "أَكَلَ",
+            "يكتب" to "كَتَبَ",
+            "كتبوا" to "كَتَبَ",
+            "يذهب" to "ذَهَبَ",
+            "ذهبوا" to "ذَهَبَ"
+        )
+        for ((query, expectedBase) in expectedLemmas) {
+            val resolved = VerbFormsGenerator.resolveArabicFormToLemma(query)
+            assertNotNull("Expected lemma resolution for $query", resolved)
+            assertEquals(expectedBase, resolved!!.baseLemma)
+            val forms = VerbFormsGenerator.generateArabicVerbForms(resolved.baseLemma)
+            assertEquals("Expected 6 Arabic verb forms for ${resolved.baseLemma}", 6, forms.size)
+        }
+    }
+
+    @Test
+    fun everydayMeaningRanksBeforeComputing_andPosGroupShows8InitialBeforeSeeMore() {
+        val computingSense = SenseItem(
+            index = 1,
+            partOfSpeech = "verb",
+            partOfSpeechArabic = "فعل",
+            definition = "To execute a computer program or software command.",
+            definitionArabic = "يُشَغِّلُ بَرْنَامَجًا",
+            usageLabels = listOf("حوسبة"),
+            isTechnical = true,
+            isVerifiedArabic = true
+        )
+        val politicsSense = SenseItem(
+            index = 2,
+            partOfSpeech = "verb",
+            partOfSpeechArabic = "فعل",
+            definition = "To compete as a candidate in an election.",
+            definitionArabic = "يَتَرَشَّحُ لِمَنْصِب",
+            usageLabels = listOf("سياسة"),
+            isTechnical = true,
+            isVerifiedArabic = true
+        )
+        val everydaySense = SenseItem(
+            index = 5,
+            partOfSpeech = "verb",
+            partOfSpeechArabic = "فعل",
+            definition = "To move swiftly on foot so both feet leave the ground.",
+            definitionArabic = "يَجْرِي؛ يَرْكُض",
+            isVerifiedArabic = true
+        )
+        val ranked = LinguisticRanker.dedupAndRankSenses(listOf(computingSense, politicsSense, everydaySense))
+        assertTrue(ranked.first().definition.contains("move swiftly on foot", ignoreCase = true))
+
+        val manySenses = (1..22).map { i ->
+            SenseItem(
+                index = i,
+                partOfSpeech = "verb",
+                partOfSpeechArabic = "فعل",
+                definition = "Distinct run sense number $i",
+                definitionArabic = "مَعْنَى $i",
+                isVerifiedArabic = true
+            )
+        }
+        composeRule.setContent {
+            var showAll by remember { mutableStateOf(false) }
+            AlMakhzanjiTheme(themeMode = ThemeMode.DARK) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    PosGroupCard(
+                        word = "run",
+                        group = PosSenseGroup("verb", "فعل", manySenses),
+                        showAll = showAll,
+                        onToggleShowAll = { showAll = !showAll },
+                        onCollapseToTen = { showAll = false },
+                        showArabicTranslations = true,
+                        playingKey = null,
+                        chipMeanings = emptyMap(),
+                        onSpeakSentence = { _, _, _, _ -> },
+                        onStopAudio = {},
+                        onChipClick = {},
+                        onOpenWord = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        // First 8 senses visible initially; sense 9 and sense 22 hidden until "See more" is clicked
+        composeRule.onNodeWithText("Distinct run sense number 8", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Distinct run sense number 9", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Distinct run sense number 22", substring = true).assertCountEquals(0)
+        composeRule.onNodeWithTag("see_more_row").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Distinct run sense number 22", substring = true).performScrollTo().assertIsDisplayed()
     }
 }

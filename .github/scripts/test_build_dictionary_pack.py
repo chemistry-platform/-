@@ -213,13 +213,15 @@ class TestBuildDictionaryPack(unittest.TestCase):
         # Evaluate directly with synthetic 100-form ambiguous distribution:
         # 97.0% passes gate; 96.0% fails gate without weakening threshold.
         def _eval_with_ambig_pct(voc_forms_ok: int, unvoc_forms_bad: int) -> dict:
-            words_map = {
-                v: {
+            from collections import defaultdict
+            words_map = {}
+            rev = defaultdict(dict)
+            for i, v in enumerate(bdp.GOLDEN_VERBS_30):
+                ar_g = "يَأْكُلُ" if v == "eat" else "يَفْعَلُ"
+                words_map[v] = {
                     "word": v, "lang": "en", "rank": i + 1,
-                    "senses": [{"pos": "verb", "def": f"to {v}", "ar": "يَفْعَلُ", "examples": [f"I {v} well."]}],
+                    "senses": [{"pos": "verb", "def": f"to {v}", "ar": ar_g, "examples": [f"I {v} well."]}],
                 }
-                for i, v in enumerate(bdp.GOLDEN_VERBS_30)
-            }
             for gv in bdp.GOLDEN_18_VERBS:
                 c_meta = bdp.CURATED_CORE_WORDS[gv]
                 words_map[gv] = {
@@ -229,6 +231,7 @@ class TestBuildDictionaryPack(unittest.TestCase):
                     "forms": [dict(f) for f in (c_meta.get("forms") or [])],
                     "senses": [dict(s) for s in (c_meta.get("senses") or [])],
                 }
+            words_map["eat"]["senses"] = [{"pos": "verb", "def": "To ingest food.", "ar": "يَأْكُلُ", "examples": ["We eat food daily."]}]
             words_map["human"] = {
                 "word": "human",
                 "lang": "en",
@@ -247,11 +250,11 @@ class TestBuildDictionaryPack(unittest.TestCase):
             words_map["want"]["informalSlang"] = [
                 {"term": "wanna", "arabicMeaning": "عَايِز", "registerLabel": "colloquial", "partOfSpeech": "verb", "exampleEn": "I wanna go", "exampleAr": "عَايِز أَرُوح"}
             ]
+            bdp.apply_curated_arabic_verbs(words_map, rev)
             idioms_map = {
                 ph: {"phrase": ph, "def": "d", "defAr": "تَعْرِيفٌ وَاضِحٌ", "ar": "تَعْبِيرٌ شَائِعٌ", "ex": "This is a real sentence.", "exAr": "هَذِهِ جُمْلَةٌ حَقِيقِيَّةٌ.", "cat": "IDIOM", "rank": 10}
                 for ph in bdp.GOLDEN_15_IDIOMS
             }
-            from collections import defaultdict
             compounds_list = bdp.build_compounds_and_link_components(words_map, defaultdict(dict))
             rev = [
                 {"ar": "مر", "voc": "مُرّ", "matches": [{"en": "bitter", "pos": "adj", "def": "bitter", "rank": 50, "src": "c"}]},
@@ -642,6 +645,146 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertIn("LEMMA HIJACK DIAGNOSTIC", out_txt)
         self.assertIn("IDIOMS WITH UNVERIFIED ARABIC DIAGNOSTIC", out_txt)
         self.assertIn("GOLDEN RELATED TERMS DIAGNOSTIC", out_txt)
+
+    def test_strict_example_matches_sense_golden_30_pairs_and_negative_run_cases(self):
+        # Negative assertions requested for "run" (screenshots a/b):
+        # 1) "Better run." under computing sense -> REJECTED
+        self.assertFalse(bdp.strict_example_matches_sense(
+            example_en="Better run.",
+            example_ar="من الأفضل أن تجري.",
+            headword="run",
+            part_of_speech="verb",
+            eng_def="To execute a computer program or command.",
+            ar_gloss="يُشَغِّلُ بَرْنَامَجاً",
+        ))
+        # 2) "Run away." under liquid flow sense -> REJECTED
+        self.assertFalse(bdp.strict_example_matches_sense(
+            example_en="Run away.",
+            example_ar="اهربوا.",
+            headword="run",
+            part_of_speech="verb",
+            eng_def="To flow smoothly as a liquid or water.",
+            ar_gloss="يَجْرِي المَاءُ",
+        ))
+        # 3) "He runs." under election candidate sense -> REJECTED
+        self.assertFalse(bdp.strict_example_matches_sense(
+            example_en="He runs.",
+            example_ar="هو يجري.",
+            headword="run",
+            part_of_speech="verb",
+            eng_def="To compete as a candidate in an election.",
+            ar_gloss="يَتَرَشَّحُ لِمَنْصِبٍ",
+        ))
+
+        # 30 golden sense-example pairs across 15 core verbs (2 distinct senses each)
+        golden_30_pairs = [
+            ("run", "verb", "To move swiftly on foot across distance.", "يَجْرِي؛ يَرْكُضُ", "She runs quickly every distance at dawn.", "تَرْكُضُ سَرِيعاً كُلَّ مَسَافَةٍ عِنْدَ الفَجْرِ."),
+            ("run", "verb", "To execute a computer program or script.", "يُشَغِّلُ بَرْنَامَجاً", "Please run the computer program now.", "مِنْ فَضْلِكَ شَغِّلِ البَرْنَامَجَ الآنَ."),
+            ("play", "verb", "To take part in a sport or game.", "يَلْعَبُ", "The children play that sport after school.", "يَلْعَبُ الأَطْفَالُ تِلْكَ الرِّيَاضَةَ بَعْدَ المَدْرَسَةِ."),
+            ("play", "verb", "To perform music on an instrument.", "يَعْزِفُ", "He plays violin music every evening.", "يَعْزِفُ مُوسِيقَى الكَمَانِ كُلَّ مَسَاءٍ."),
+            ("go", "verb", "To travel or move to another place.", "يَذْهَبُ", "We go to another city by train.", "نَذْهَبُ إِلَى مَدِينَةٍ أُخْرَى بِالقِطَارِ."),
+            ("go", "verb", "To function or work smoothly.", "يَعْمَلُ", "Does your watch still work smoothly and go accurately?", "هَلْ سَاعَتُكَ مَا زَالَتْ تَعْمَلُ بِدِقَّةٍ؟"),
+            ("take", "verb", "To seize or carry something in hand.", "يَأْخُذُ", "Always take your passport in your hand.", "خُذْ جَوَازَ سَفَرِكَ فِي يَدِكَ دَائِماً."),
+            ("take", "verb", "To swallow medicine or pills daily.", "يَتَنَاوَلُ", "Remember to take this medicine before dinner.", "تَذَكَّرْ أَنْ تَتَنَاوَلَ هَذَا الدَّوَاءَ قَبْلَ العَشَاءِ."),
+            ("get", "verb", "To receive or obtain an award or letter.", "يَحْصُلُ", "Did you get the award letter yesterday?", "هَلْ حَصَلْتَ عَلَى رِسَالَةِ الجَائِزَةِ أَمْسِ؟"),
+            ("get", "verb", "To arrive at the airport station early.", "يَصِلُ", "When will they get to the airport station?", "مَتَى سَيَصِلُونَ إِلَى مَحَطَّةِ المَطَارِ؟"),
+            ("make", "verb", "To create or build bread and food.", "يَصْنَعُ", "They make fresh bread at home.", "يَصْنَعُونَ الخُبْزَ الطَّازَجَ فِي البَيْتِ."),
+            ("make", "verb", "To earn money or profit at work.", "يَكْسِبُ", "Hard work helps people make steady profit.", "العَمَلُ الجَادُّ يُسَاعِدُ النَّاسَ عَلَى كَسْبِ رِبْحٍ ثَابِتٍ."),
+            ("set", "verb", "To place plates carefully on the table.", "يَضَعُ", "Please set the plates gently on the table.", "ضَعِ الأَطْبَاقَ بِلُطْفٍ عَلَى الطَّاوِلَةِ."),
+            ("set", "verb", "To adjust or configure the alarm clock.", "يَضْبِطُ", "She will set the alarm clock for six.", "سَتَضْبِطُ سَاعَةَ المُنَبِّهِ عَلَى السَّادِسَةِ."),
+            ("put", "verb", "To move books onto the wooden shelf.", "يَضَعُ", "Put the heavy books on the shelf.", "ضَعِ الكُتُبَ الثَّقِيلَةَ عَلَى الرَّفِّ."),
+            ("put", "verb", "To express an idea in simple words.", "يُعَبِّرُ", "He can put every complex idea clearly.", "يَسْتَطِيعُ أَنْ يُعَبِّرَ عَنْ كُلِّ فِكْرَةٍ بِوُضُوحٍ."),
+            ("turn", "verb", "To rotate a key inside the lock.", "يُدِيرُ", "Turn the metal key inside the door lock.", "أَدِرِ المِفْتَاحَ المَعْدِنِيَّ دَاخِلَ قُفْلِ البَابِ."),
+            ("turn", "verb", "To change into green or bright gold.", "يَتَحَوَّلُ", "In autumn the leaves turn bright gold.", "تَتَحَوَّلُ الأَوْرَاقُ فِي الخَرِيفِ إِلَى الذَّهَبِيِّ."),
+            ("look", "verb", "To direct your eyes toward the bright sky.", "يَنْظُرُ", "Look toward the bright night sky.", "اُنْظُرْ نَحْوَ السَّمَاءِ المُضِيئَةِ لَيْلاً."),
+            ("look", "verb", "To search carefully for missing house keys.", "يَبْحَثُ", "We must look for the missing keys together.", "يَجِبُ أَنْ نَبْحَثَ عَنِ المَفَاتِيحِ المَفْقُودَةِ مَعاً."),
+            ("call", "verb", "To telephone your mother on Sunday evening.", "يَتَّصِلُ", "Please call your mother every Sunday evening.", "اِتَّصِلْ بِوَالِدَتِكَ كُلَّ مَسَاءِ أَحَدٍ."),
+            ("call", "verb", "To name a newborn daughter Layla.", "يُسَمِّي", "They decided to call their daughter Layla.", "قَرَّرُوا أَنْ يُسَمُّوا ابْنَتَهُمْ لَيْلَى."),
+            ("break", "verb", "To smash a fragile glass window.", "يَكْسِرُ", "Do not break that fragile glass bottle.", "لا تَكْسِرْ تِلْكَ الزُّجَاجَةَ الهَشَّةَ."),
+            ("break", "verb", "To interrupt or pause a long workday.", "يَسْتَرِيحُ", "Let us break from work for twenty minutes.", "لِنَسْتَرِحْ مِنَ العَمَلِ عِشْرِينَ دَقِيقَةً."),
+            ("hold", "verb", "To grasp a warm cup tightly.", "يُمْسِكُ", "Hold the warm tea cup carefully.", "أَمْسِكْ كُوبَ الشَّايِ الدَّافِئَ بِحَذَرٍ."),
+            ("hold", "verb", "To host an international summit meeting.", "يَعْقِدُ", "The committee will hold a summit meeting tomorrow.", "سَتَعْقِدُ اللَّجْنَةُ اجْتِمَاعَ قِمَّةٍ غَداً."),
+            ("bring", "verb", "To carry fresh fruit to your neighbor.", "يُحْضِرُ", "Always bring fresh water and fruit.", "أَحْضِرْ دَائِماً المَاءَ وَالفَاكِهَةَ الطَّازَجَةَ."),
+            ("bring", "verb", "To cause positive change across neighborhoods.", "يَجْلِبُ", "These reforms will bring positive change quickly.", "سَتَجْلِبُ هَذِهِ الإِصْلاحَاتُ تَغْيِيراً إِيجَابِيّاً."),
+            ("keep", "verb", "To retain a paper receipt safely.", "يَحْتَفِظُ", "Keep your paper receipt for two weeks.", "اِحْتَفِظْ بِالإِيصَالِ الوَرَقِيِّ لِمُدَّةِ أُسْبُوعَيْنِ."),
+            ("keep", "verb", "To continue walking steadily down the road.", "يُوَاصِلُ", "Keep walking straight down the quiet road.", "وَاصِلِ المَشْيَ مُبَاشَرَةً فِي الطَّرِيقِ الهَادِئِ."),
+        ]
+        self.assertEqual(len(golden_30_pairs), 30)
+        for hw, pos, eng_def, ar_gloss, ex_en, ex_ar in golden_30_pairs:
+            ok = bdp.strict_example_matches_sense(
+                example_en=ex_en,
+                example_ar=ex_ar,
+                headword=hw,
+                part_of_speech=pos,
+                eng_def=eng_def,
+                ar_gloss=ar_gloss,
+            )
+            self.assertTrue(ok, f"Expected golden sense-example pair to match: {hw} | {eng_def} | {ex_en}")
+
+    def test_everyday_first_sense_ordering_for_run_and_golden_verbs(self):
+        wmap = {
+            "run": {
+                "word": "run",
+                "lang": "en",
+                "rank": 80,
+                "senses": [
+                    {"pos": "verb", "def": "(computing) To execute a computer program.", "ar": "يُشَغِّلُ بَرْنَامَجاً", "_tags": ["computing"], "_src_idx": 5},
+                    {"pos": "verb", "def": "(politics) To compete as a candidate in an election.", "ar": "يَتَرَشَّحُ لِمَنْصِبٍ", "_tags": ["politics"], "_src_idx": 6},
+                    {"pos": "verb", "def": "To move swiftly on foot so both feet leave the ground.", "ar": "يَجْرِي؛ يَرْكُضُ", "examples": ["Children run in the park."], "_tags": [], "_src_idx": 0},
+                ],
+            }
+        }
+        bdp.finalize_word_senses(wmap)
+        run_verbs = [s for s in wmap["run"]["senses"] if s["pos"] == "verb"]
+        self.assertEqual(run_verbs[0]["def"], "To move swiftly on foot so both feet leave the ground.")
+        self.assertFalse(bdp.is_specialized_domain_sense(run_verbs[0]))
+        self.assertTrue(bdp.is_specialized_domain_sense(run_verbs[1]))
+        self.assertNotIn("_src_idx", run_verbs[0])
+
+    def test_arabic_inflections_and_curated_verbs_clean_meanings_and_verb_forms(self):
+        # Ensure parse of raw Wiktionary Arabic inflection strings never leaks raw text or IPA/romanization
+        is_infl, base_lemma, voc_form, lbl_en, lbl_ar = bdp.extract_arabic_form_of_info(
+            "inflection of أَكَلَ (ʔakala): يَأْكُلُ (yaʔkulu) /jaʔ.ku.lu/: third-person masculine singular non-past active indicative"
+        )
+        self.assertTrue(is_infl)
+        self.assertEqual(base_lemma, "أَكَلَ")
+        self.assertEqual(voc_form, "يَأْكُلُ")
+        self.assertEqual(lbl_en, "Present, third person masculine singular")
+        self.assertEqual(lbl_ar, "المضارع للمفرد الغائب")
+
+        from collections import defaultdict
+        words_map = {}
+        rev = defaultdict(dict)
+        bdp.apply_curated_arabic_verbs(words_map, rev)
+
+        # Verify all 8 required Arabic inflections resolve cleanly to base lemmas with clean glosses & verbForms
+        expected_forms = {
+            "ياكل": "أَكَلَ",
+            "يأكل": "أَكَلَ",
+            "أكلت": "أَكَلَ",
+            "اكلوا": "أَكَلَ",
+            "يكتب": "كَتَبَ",
+            "كتبوا": "كَتَبَ",
+            "يذهب": "ذَهَبَ",
+            "ذهبوا": "ذَهَبَ",
+        }
+        for q, expected_lemma in expected_forms.items():
+            matched = [e for e in words_map.values() if e.get("lang") == "ar" and bdp.normalize_arabic_key(e.get("word")) == bdp.normalize_arabic_key(q)]
+            self.assertTrue(matched, f"Expected entry for Arabic form {q}")
+            entry = matched[0]
+            inf = entry.get("inflectionOf") or {}
+            self.assertEqual(inf.get("base"), expected_lemma)
+            self.assertTrue(inf.get("labelAr"))
+            self.assertGreaterEqual(len(entry.get("shortEn") or []), 4)
+            self.assertLessEqual(len(entry.get("shortEn") or []), 6)
+            lemma_entry = words_map.get(f"ar:{expected_lemma}")
+            self.assertIsNotNone(lemma_entry, f"Expected base lemma entry {expected_lemma}")
+            self.assertGreaterEqual(len(lemma_entry.get("verbForms") or []), 5)
+            # No raw "inflection of", IPA slashes, or romanization "(ʔakala)" anywhere
+            for s in entry.get("senses") or []:
+                self.assertNotIn("inflection of", (s.get("def") or "").lower())
+                self.assertNotIn("ʔ", (s.get("def") or ""))
+                self.assertNotIn("/", (s.get("def") or ""))
 
 
 if __name__ == "__main__":

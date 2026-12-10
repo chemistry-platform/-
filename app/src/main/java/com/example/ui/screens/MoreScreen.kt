@@ -1490,19 +1490,21 @@ private fun ProPackCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (state.isInstalled) colors.secondary else colors.onSurfaceVariant
                     )
-                    if (state.isInstalled) {
-                        val metaParts = listOfNotNull(
+                    val metaParts = if (state.isInstalled) {
+                        listOfNotNull(
                             "Schema v${state.schemaVersion}",
                             state.buildId.takeIf { it.isNotBlank() },
                             state.generatedAt.takeIf { it.isNotBlank() }
                         )
-                        Text(
-                            text = metaParts.joinToString(" • "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (state.isOutdated) colors.error else colors.onSurfaceVariant,
-                            modifier = Modifier.testTag("pro_pack_schema_info")
-                        )
+                    } else {
+                        listOf("Schema v${com.example.core.OfflinePackManager.REQUIRED_PACK_SCHEMA_VERSION} • Ready to download")
                     }
+                    Text(
+                        text = metaParts.joinToString(" • "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (state.isOutdated) colors.error else colors.onSurfaceVariant,
+                        modifier = Modifier.testTag("pro_pack_schema_info")
+                    )
                     if (!state.updateCheckedMessage.isNullOrBlank()) {
                         Text(
                             text = state.updateCheckedMessage,

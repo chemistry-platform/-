@@ -2449,7 +2449,12 @@ fun FullWidthSeeMoreFooter(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .clickableOrDoubleTap(
+                        onClick = onClick,
+                        onDoubleClick = if (isExpanded) onDoubleTapCollapse else null
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag("see_more_row"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {

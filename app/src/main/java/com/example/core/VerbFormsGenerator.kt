@@ -662,13 +662,15 @@ object VerbFormsGenerator {
             VerbFormDetail("Present", "المضارع", "يَذْهَبُ", "goes", "Present simple", "يَذْهَبُ بالقطار.", "He goes by train."),
             VerbFormDetail("Imperative", "الأمر", "اِذْهَبْ", "go!", "Imperative", "اِذْهَبْ الآن.", "Go now."),
             VerbFormDetail("Masdar", "المصدر", "ذَهَاب", "going", "Verbal Noun", "تذكرةُ ذَهَابٍ وعودة.", "A round-trip ticket."),
-            VerbFormDetail("Active participle", "اسم الفاعل", "ذَاهِب", "going", "Participle", "أنا ذَاهِبٌ إلى العمل.", "I am going to work.")
+            VerbFormDetail("Active participle", "اسم الفاعل", "ذَاهِب", "going", "Participle", "أنا ذَاهِبٌ إلى العمل.", "I am going to work."),
+            VerbFormDetail("Passive participle", "اسم المفعول", "مَذْهُوب", "gone to", "Participle", "هذا مكانٌ مَذْهُوبٌ إليه.", "This is a frequented place.")
         ),
         "اكل" to listOf(
             VerbFormDetail("Past", "الماضي", "أَكَلَ", "ate", "Past simple", "أَكَلَ الطعامَ الصحي.", "He ate healthy food."),
             VerbFormDetail("Present", "المضارع", "يَأْكُلُ", "eats", "Present simple", "يَأْكُلُ الفاكهةَ يومياً.", "He eats fruit daily."),
             VerbFormDetail("Imperative", "الأمر", "كُلْ", "eat!", "Imperative", "كُلْ بهدوء.", "Eat calmly."),
             VerbFormDetail("Masdar", "المصدر", "أَكْل", "eating", "Verbal Noun", "الأَكْلُ المتوازنُ مفيد.", "Balanced eating is beneficial."),
+            VerbFormDetail("Active participle", "اسم الفاعل", "آكِل", "eater / eating", "Participle", "هو آكِلٌ للطعامِ الصحي.", "He is an eater of healthy food."),
             VerbFormDetail("Passive participle", "اسم المفعول", "مَأْكُول", "eaten / edible", "Participle", "الطعامُ مَأْكُول.", "The food has been eaten.")
         ),
         "فهم" to listOf(
@@ -692,20 +694,148 @@ object VerbFormsGenerator {
             VerbFormDetail("Present", "المضارع", "يَعْمَلُ", "works", "Present simple", "يَعْمَلُ في شركةٍ كبرى.", "He works at a major company."),
             VerbFormDetail("Imperative", "الأمر", "اِعْمَلْ", "work!", "Imperative", "اِعْمَلْ بإخلاص.", "Work sincerely."),
             VerbFormDetail("Masdar", "المصدر", "عَمَل", "work", "Verbal Noun", "العَمَلُ الجادُ يُثمر.", "Hard work bears fruit."),
-            VerbFormDetail("Active participle", "اسم الفاعل", "عَامِل", "worker", "Participle", "هذا عَامِلٌ ماهر.", "This is a skilled worker.")
+            VerbFormDetail("Active participle", "اسم الفاعل", "عَامِل", "worker", "Participle", "هذا عَامِلٌ ماهر.", "This is a skilled worker."),
+            VerbFormDetail("Passive participle", "اسم المفعول", "مَعْمُول", "made / done", "Participle", "هذا عملٌ مَعْمُولٌ بإتقان.", "This is work done well.")
         ),
         "قال" to listOf(
             VerbFormDetail("Past", "الماضي", "قَالَ", "said", "Past simple", "قَالَ الحقيقةَ بوضوح.", "He said the truth clearly."),
             VerbFormDetail("Present", "المضارع", "يَقُولُ", "says", "Present simple", "يَقُولُ دائماً الصواب.", "He always says what is right."),
             VerbFormDetail("Imperative", "الأمر", "قُلْ", "say!", "Imperative", "قُلْ خيراً.", "Speak good."),
             VerbFormDetail("Masdar", "المصدر", "قَوْل", "saying", "Verbal Noun", "صَدَقَ القَوْلُ.", "The saying proved true."),
+            VerbFormDetail("Active participle", "اسم الفاعل", "قَائِل", "speaker / saying", "Participle", "مَنْ القَائِلُ لهذه العبارة؟", "Who is the speaker of this phrase?"),
             VerbFormDetail("Passive participle", "اسم المفعول", "مَقُول", "said / spoken", "Participle", "هذا كلامٌ مَقُول.", "These are spoken words.")
+        ),
+        "شرب" to listOf(
+            VerbFormDetail("Past", "الماضي", "شَرِبَ", "drank", "Past simple", "شَرِبَ الماءَ الباردَ.", "He drank cold water."),
+            VerbFormDetail("Present", "المضارع", "يَشْرَبُ", "drinks", "Present simple", "يَشْرَبُ الشايَ صباحاً.", "He drinks tea in the morning."),
+            VerbFormDetail("Imperative", "الأمر", "اِشْرَبْ", "drink!", "Imperative", "اِشْرَبْ ماءً كافياً.", "Drink enough water."),
+            VerbFormDetail("Masdar", "المصدر", "شُرْب", "drinking", "Verbal Noun", "شُرْبُ الماءِ ضروريٌّ.", "Drinking water is essential."),
+            VerbFormDetail("Active participle", "اسم الفاعل", "شَارِب", "drinker", "Participle", "شَارِبُ القهوةِ مستمتع.", "The coffee drinker is enjoying it."),
+            VerbFormDetail("Passive participle", "اسم المفعول", "مَشْرُوب", "drink / beverage", "Participle", "هذا مَشْرُوبٌ منعش.", "This is a refreshing drink.")
         )
     )
 
+    data class ArabicResolvedFormInfo(
+        val baseLemma: String,
+        val vocalizedForm: String,
+        val labelEn: String,
+        val labelAr: String,
+        val formMeaningEn: String,
+        val shortEnglishEquivalents: List<String> = emptyList()
+    )
+
+    private val curatedArabicShortEnglish: Map<String, List<String>> = mapOf(
+        "اكل" to listOf("eat", "consume", "have a meal", "erode"),
+        "كتب" to listOf("write", "compose", "record", "inscribe"),
+        "ذهب" to listOf("go", "leave", "depart", "travel"),
+        "قرا" to listOf("read", "recite", "study", "peruse"),
+        "فهم" to listOf("understand", "comprehend", "grasp", "realize"),
+        "علم" to listOf("know", "learn", "be aware", "inform"),
+        "عمل" to listOf("work", "do", "make", "operate"),
+        "قال" to listOf("say", "speak", "tell", "state"),
+        "شرب" to listOf("drink", "sip", "absorb", "imbibe")
+    )
+
+    private val curatedArabicInflections: Map<String, ArabicResolvedFormInfo> = mapOf(
+        "ياكل" to ArabicResolvedFormInfo("أَكَلَ", "يَأْكُلُ", "Present, third person masculine singular", "المضارع للمفرد الغائب", "eats", curatedArabicShortEnglish["اكل"].orEmpty()),
+        "ياكلو" to ArabicResolvedFormInfo("أَكَلَ", "يَأْكُلُونَ", "Present, third person masculine plural", "المضارع لجمع الغائبين", "they eat", curatedArabicShortEnglish["اكل"].orEmpty()),
+        "ياكلون" to ArabicResolvedFormInfo("أَكَلَ", "يَأْكُلُونَ", "Present, third person masculine plural", "المضارع لجمع الغائبين", "they eat", curatedArabicShortEnglish["اكل"].orEmpty()),
+        "اكلت" to ArabicResolvedFormInfo("أَكَلَ", "أَكَلْتُ", "Past, first/second/third person", "الماضي للمفرد", "ate", curatedArabicShortEnglish["اكل"].orEmpty()),
+        "اكلوا" to ArabicResolvedFormInfo("أَكَلَ", "أَكَلُوا", "Past, third person masculine plural", "الماضي لجمع الغائبين", "they ate", curatedArabicShortEnglish["اكل"].orEmpty()),
+        "كلي" to ArabicResolvedFormInfo("أَكَلَ", "كُلِي", "Imperative, feminine singular", "الأمر للمفردة المؤنثة", "eat!", curatedArabicShortEnglish["اكل"].orEmpty()),
+        "كل" to ArabicResolvedFormInfo("أَكَلَ", "كُلْ", "Imperative, masculine singular", "الأمر للمفرد المذكر", "eat!", curatedArabicShortEnglish["اكل"].orEmpty()),
+        "تاكل" to ArabicResolvedFormInfo("أَكَلَ", "تَأْكُلُ", "Present, feminine/second person", "المضارع للمفردة الغائبة", "eats / you eat", curatedArabicShortEnglish["اكل"].orEmpty()),
+        "ناكل" to ArabicResolvedFormInfo("أَكَلَ", "نَأْكُلُ", "Present, first person plural", "المضارع للمتكلمين", "we eat", curatedArabicShortEnglish["اكل"].orEmpty()),
+        "يكتب" to ArabicResolvedFormInfo("كَتَبَ", "يَكْتُبُ", "Present, third person masculine singular", "المضارع للمفرد الغائب", "writes", curatedArabicShortEnglish["كتب"].orEmpty()),
+        "كتبوا" to ArabicResolvedFormInfo("كَتَبَ", "كَتَبُوا", "Past, third person masculine plural", "الماضي لجمع الغائبين", "they wrote", curatedArabicShortEnglish["كتب"].orEmpty()),
+        "كتبت" to ArabicResolvedFormInfo("كَتَبَ", "كَتَبْتُ", "Past, singular", "الماضي للمفرد", "wrote", curatedArabicShortEnglish["كتب"].orEmpty()),
+        "اكتب" to ArabicResolvedFormInfo("كَتَبَ", "اُكْتُبْ", "Imperative, masculine singular", "الأمر للمفرد المذكر", "write!", curatedArabicShortEnglish["كتب"].orEmpty()),
+        "يذهب" to ArabicResolvedFormInfo("ذَهَبَ", "يَذْهَبُ", "Present, third person masculine singular", "المضارع للمفرد الغائب", "goes", curatedArabicShortEnglish["ذهب"].orEmpty()),
+        "ذهبوا" to ArabicResolvedFormInfo("ذَهَبَ", "ذَهَبُوا", "Past, third person masculine plural", "الماضي لجمع الغائبين", "they went", curatedArabicShortEnglish["ذهب"].orEmpty()),
+        "ذهبت" to ArabicResolvedFormInfo("ذَهَبَ", "ذَهَبْتُ", "Past, singular", "الماضي للمفرد", "went", curatedArabicShortEnglish["ذهب"].orEmpty()),
+        "اذهب" to ArabicResolvedFormInfo("ذَهَبَ", "اِذْهَبْ", "Imperative, masculine singular", "الأمر للمفرد المذكر", "go!", curatedArabicShortEnglish["ذهب"].orEmpty())
+    )
+
+    fun mapArabicGrammaticalLabel(rawLabel: String): Pair<String, String> {
+        val low = rawLabel.lowercase(Locale.US)
+        return when {
+            "imperative" in low && "fem" in low ->
+                "Imperative, feminine singular" to "الأمر للمفردة المؤنثة"
+            "imperative" in low ->
+                "Imperative, masculine singular" to "الأمر للمفرد المذكر"
+            ("non-past" in low || "present" in low || "imperfect" in low) && "third" in low && "plural" in low ->
+                "Present, third person masculine plural" to "المضارع لجمع الغائبين"
+            ("non-past" in low || "present" in low || "imperfect" in low) && "third" in low && "fem" in low ->
+                "Present, third person feminine singular" to "المضارع للمفردة الغائبة"
+            ("non-past" in low || "present" in low || "imperfect" in low) && "third" in low ->
+                "Present, third person masculine singular" to "المضارع للمفرد الغائب"
+            ("non-past" in low || "present" in low || "imperfect" in low) && "first" in low && "plural" in low ->
+                "Present, first person plural" to "المضارع للمتكلمين"
+            ("non-past" in low || "present" in low || "imperfect" in low) ->
+                "Present tense verb form" to "الفعل المضارع"
+            "past" in low && "third" in low && "plural" in low ->
+                "Past, third person masculine plural" to "الماضي لجمع الغائبين"
+            "past" in low && "third" in low && "fem" in low ->
+                "Past, third person feminine singular" to "الماضي للمفردة الغائبة"
+            "past" in low ->
+                "Past tense verb form" to "الفعل الماضي"
+            "verbal noun" in low || "masdar" in low ->
+                "Verbal noun (Masdar)" to "المصدر"
+            "active" in low && "participle" in low ->
+                "Active participle" to "اسم الفاعل"
+            "passive" in low && "participle" in low ->
+                "Passive participle" to "اسم المفعول"
+            "plural" in low ->
+                "Plural form" to "صيغة الجمع"
+            else ->
+                "Inflected verb form" to "صيغة صرفية"
+        }
+    }
+
+    fun resolveArabicFormToLemma(arabicQuery: String): ArabicResolvedFormInfo? {
+        val norm = ArabicTextUtils.normalizeArabicForMatching(arabicQuery)
+        if (norm.isBlank()) return null
+        return curatedArabicInflections[norm]
+    }
+
+    fun getCuratedArabicShortEquivalents(arabicWord: String): List<String> {
+        val norm = ArabicTextUtils.normalizeArabicForMatching(arabicWord)
+        return curatedArabicShortEnglish[norm]
+            ?: curatedArabicInflections[norm]?.shortEnglishEquivalents
+            ?: emptyList()
+    }
+
+    fun parseVerbFormsFromJson(arr: org.json.JSONArray?): List<VerbFormDetail> {
+        if (arr == null || arr.length() == 0) return emptyList()
+        val out = ArrayList<VerbFormDetail>(arr.length())
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val form = obj.optString("form", "").trim()
+            val name = obj.optString("name", "").trim()
+            if (form.isEmpty() || name.isEmpty()) continue
+            out.add(
+                VerbFormDetail(
+                    formName = name,
+                    formNameArabic = obj.optString("nameAr", "").trim(),
+                    wordForm = form,
+                    arabicMeaning = obj.optString("meaning", "").trim(),
+                    tenseName = obj.optString("tense", "").trim(),
+                    exampleSentence = obj.optString("ex", "").trim(),
+                    sentenceTranslation = obj.optString("exAr", "").trim()
+                )
+            )
+        }
+        return out
+    }
+
     fun generateArabicVerbForms(arabicWord: String): List<VerbFormDetail> {
         val norm = ArabicTextUtils.normalizeArabicForMatching(arabicWord)
-        return curatedArabicVerbs[norm].orEmpty()
+        curatedArabicVerbs[norm]?.let { return it }
+        val resolved = curatedArabicInflections[norm]
+        if (resolved != null) {
+            curatedArabicVerbs[ArabicTextUtils.normalizeArabicForMatching(resolved.baseLemma)]?.let { return it }
+        }
+        return emptyList()
     }
 
     fun resolveEnglishDerivativeBase(query: String): Pair<String, String>? {

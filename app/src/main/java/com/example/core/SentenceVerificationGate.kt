@@ -310,6 +310,210 @@ object SentenceVerificationGate {
         return lowerEx.contains(cleanTarget) || (stem.length >= 3 && Regex("\\b${Regex.escape(stem)}[a-z'-]*\\b").containsMatchIn(lowerEx))
     }
 
+    private val SPECIALIZED_PHRASAL_PARTICLES = setOf(
+        "away", "off", "out", "over", "into", "down", "back", "up", "through", "across"
+    )
+
+    private val AR_TRANSLIT_AFTER_ARABIC_REGEX = Regex("([\\u0600-\\u06FF])\\s*\\([^)]{1,48}\\)")
+    private val AR_PHONETIC_PAREN_REGEX = Regex("\\s*\\([^)]*[ʔʕḥḫḍṣṭẓġšžāīūēōʸʷ][^)]*\\)")
+    private val AR_IPA_SLASH_REGEX = Regex("\\s*/[^/\\n]{2,40}/")
+    private val RAW_WIKTIONARY_INFLECTION_REGEX = Regex(
+        "^(?:inflection|plural|dual|feminine|masculine|past|non-past|imperfect|imperative|jussive|subjunctive|passive|active|verbal noun|participle|form|alternative form|alternative spelling)\\s+of\\b",
+        RegexOption.IGNORE_CASE
+    )
+    private val AR_WEAK_VOWELS_REGEX = Regex("[اوي]")
+
+    private fun extractArabicAffixStems(text: String): Set<String> {
+        val out = LinkedHashSet<String>()
+        Regex("[\\u0600-\\u06FF]+").findAll(text).forEach { m ->
+            var nk = ArabicTextUtils.normalizeArabicForMatching(m.value).trim()
+            if (nk.isEmpty() || nk in AR_STOPWORDS) return@forEach
+            if (nk.length == 3 && nk[0] in charArrayOf('ي', 'ت', 'ن')) {
+                out.add(nk.substring(1))
+            }
+            for (pref in listOf("وال", "بال", "كال", "فال", "ولل", "وست", "وسي", "وسن", "لي", "لن", "لت", "وي", "ون", "وت", "في", "فن", "فت", "فس", "ست", "سي", "سن", "سا", "ال", "و", "ف", "ب", "ل", "ك", "س", "ي", "ت", "ن")) {
+                val minRootLen = if (pref.length >= 2) 2 else 3
+                if (nk.startsWith(pref) && nk.length - pref.length >= minRootLen) {
+                    nk = nk.substring(pref.length)
+                    break
+                }
+            }
+            for (suf in listOf("تما", "تم", "تن", "ون", "ين", "ات", "ان", "وا", "هم", "هن", "كم", "نا", "ها", "ت", "ه", "ة", "ي")) {
+                val minRem = if (suf.length >= 2) 2 else 3
+                if (nk.endsWith(suf) && nk.length - suf.length >= minRem) {
+                    nk = nk.substring(0, nk.length - suf.length)
+                    break
+                }
+            }
+            if (nk.length >= 2) {
+                out.add(nk)
+                val cons = AR_WEAK_VOWELS_REGEX.replace(nk, "")
+                if (cons.length >= 2) out.add(cons)
+            }
+        }
+        return out
+    }
+
+    private fun headwordSurfaceForms(headword: String): Set<String> {
+        val h = headword.trim().lowercase(Locale.US)
+        if (h.isEmpty()) return emptySet()
+        val out = LinkedHashSet<String>()
+        out.add(h)
+        out.add("${h}s")
+        out.add("${h}es")
+        out.add("${h}ed")
+        out.add("${h}d")
+        out.add("${h}ing")
+        if (h.endsWith("e") && h.length > 2) out.add("${h.dropLast(1)}ing")
+        when (h) {
+            "run" -> out.addAll(listOf("ran", "runs", "running"))
+            "eat" -> out.addAll(listOf("ate", "eaten", "eats", "eating"))
+            "go" -> out.addAll(listOf("went", "gone", "goes", "going"))
+            "take" -> out.addAll(listOf("took", "taken", "takes", "taking"))
+            "get" -> out.addAll(listOf("got", "gotten", "gets", "getting"))
+            "make" -> out.addAll(listOf("made", "makes", "making"))
+            "see" -> out.addAll(listOf("saw", "seen", "sees", "seeing"))
+            "come" -> out.addAll(listOf("came", "comes", "coming"))
+            "give" -> out.addAll(listOf("gave", "given", "gives", "giving"))
+            "write" -> out.addAll(listOf("wrote", "written", "writes", "writing"))
+            "break" -> out.addAll(listOf("broke", "broken", "breaks", "breaking"))
+            "hold" -> out.addAll(listOf("held", "holds", "holding"))
+            "bring" -> out.addAll(listOf("brought", "brings", "bringing"))
+            "keep" -> out.addAll(listOf("kept", "keeps", "keeping"))
+            "set" -> out.addAll(listOf("sets", "setting"))
+            "put" -> out.addAll(listOf("puts", "putting"))
+        }
+        return out
+    }
+
+    private fun looksVerbOnlyInSentence(sentenceEn: String, headLow: String): Boolean {
+        val toks = Regex("[a-z'-]+").findAll(sentenceEn.lowercase(Locale.US)).map { it.value }.toList()
+        val surf = headwordSurfaceForms(headLow)
+        for (i in toks.indices) {
+            val t = toks[i]
+            if (t == "${headLow}s" && i > 0 && toks[i - 1] in setOf("he", "she", "it", "who", "that", "which")) {
+                return true
+            }
+            if ((t.endsWith("ed") || t.endsWith("ing")) && t in surf && i > 0 &&
+                toks[i - 1] in setOf("is", "are", "was", "were", "will", "can", "could", "to", "did", "didn't")
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun looksNounContextInSentence(sentenceEn: String, headLow: String): Boolean {
+        val pat = Regex("\\b(?:a|an|the|his|her|my|our|your|their|this|that|good|quick|long|short|morning|daily)\\s+${Regex.escape(headLow)}s?\\b", RegexOption.IGNORE_CASE)
+        return pat.containsMatchIn(sentenceEn)
+    }
+
+    /**
+     * Strict deterministic 3-check verifier for external / Tatoeba examples (EN <-> AR symmetric):
+     *  (a) >= 1 shared content stem between sentence & sense definition/synonyms (excluding headword & stopwords)
+     *  (b) Headword matches allowed POS morphology and does not contain an unrelated phrasal particle
+     *  (c) Target translation contains the normalized stem/root of >= 1 verified sense equivalent
+     */
+    fun strictExampleMatchesSense(
+        exampleEn: String,
+        exampleAr: String,
+        headword: String,
+        partOfSpeech: String,
+        engDef: String,
+        arGloss: String = "",
+        synonyms: List<String> = emptyList(),
+        isArabicEntry: Boolean = false
+    ): Boolean {
+        val cleanExEn = exampleEn.trim()
+        val cleanExAr = exampleAr.trim()
+        val hTrim = headword.trim()
+        if (cleanExEn.isEmpty() || hTrim.isEmpty()) return false
+        if (isTemplateExample(cleanExEn)) return false
+
+        val posLow = partOfSpeech.trim().lowercase(Locale.US)
+        if (!isArabicEntry) {
+            val hLow = hTrim.lowercase(Locale.US)
+            val surf = headwordSurfaceForms(hLow)
+            val enTokens = Regex("[a-z'-]+").findAll(cleanExEn.lowercase(Locale.US)).map { it.value }.toSet()
+            if (surf.none { it in enTokens } && !exampleMatchesWord(cleanExEn, hLow)) return false
+
+            val defLow = engDef.lowercase(Locale.US)
+            val exLow = cleanExEn.lowercase(Locale.US)
+            Regex("\\b${Regex.escape(hLow)}(?:s|ed|ing)?\\s+([a-z]+)\\b").findAll(exLow).forEach { pm ->
+                val part = pm.groupValues[1]
+                if (part in SPECIALIZED_PHRASAL_PARTICLES && !Regex("\\b${Regex.escape(part)}\\b").containsMatchIn(defLow)) {
+                    return false
+                }
+            }
+
+            if (posLow == "noun" && looksVerbOnlyInSentence(cleanExEn, hLow)) return false
+            if (posLow == "verb" && looksNounContextInSentence(cleanExEn, hLow)) return false
+
+            val excluded = surf
+            val defSource = buildString {
+                append(engDef)
+                if (synonyms.isNotEmpty()) {
+                    append(' ')
+                    append(synonyms.joinToString(" "))
+                }
+            }
+            val defTokens = extractContentTokens(defSource, isArabic = false) - excluded
+            val exTokens = extractContentTokens(cleanExEn, isArabic = false) - excluded
+            if (defTokens.isEmpty() || exTokens.isEmpty()) return false
+
+            var overlap = defTokens.count { it in exTokens }
+            if (overlap == 0) {
+                overlap = if (defTokens.any { dt ->
+                        dt.length >= 4 && exTokens.any { et -> et.length >= 4 && (dt.startsWith(et) || et.startsWith(dt)) }
+                    }
+                ) 1 else 0
+            }
+            if (overlap == 0) return false
+
+            if (cleanExAr.isNotEmpty() && arGloss.isNotBlank()) {
+                val glossStems = extractArabicAffixStems(arGloss)
+                val exArStems = extractArabicAffixStems(cleanExAr)
+                if (glossStems.isNotEmpty() && exArStems.isNotEmpty() && glossStems.none { it in exArStems }) {
+                    return false
+                }
+            }
+            return true
+        } else {
+            val hwStems = extractArabicAffixStems(hTrim)
+            val exArStems = extractArabicAffixStems(cleanExAr)
+            if (cleanExAr.isEmpty() || hwStems.none { it in exArStems }) return false
+
+            val eqTokens = extractContentTokens(engDef, isArabic = false)
+            val exEnTokens = extractContentTokens(cleanExEn, isArabic = false)
+            if (eqTokens.isEmpty() || exEnTokens.isEmpty()) return false
+            val matchesEn = eqTokens.any { dt ->
+                dt in exEnTokens || (dt.length >= 4 && exEnTokens.any { et -> et.length >= 4 && (dt.startsWith(et) || et.startsWith(dt)) })
+            }
+            return matchesEn
+        }
+    }
+
+    /**
+     * Rejects raw Wiktionary Arabic inflection prose, romanization parens `(ʔakala)`, and IPA `/jaʔ.ku.lu/`.
+     */
+    fun sanitizeWiktionaryArabicInflectionText(raw: String): String? {
+        val step1 = AR_TRANSLIT_AFTER_ARABIC_REGEX.replace(raw.trim(), "$1")
+        val step2 = AR_PHONETIC_PAREN_REGEX.replace(step1, "")
+        val cleaned = AR_IPA_SLASH_REGEX.replace(step2, "")
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', '.', ':', ';', '؛')
+        if (cleaned.isEmpty()) return null
+        if (RAW_WIKTIONARY_INFLECTION_REGEX.containsMatchIn(cleaned)) return null
+        if (cleaned.contains('ʔ') || cleaned.contains('ʕ')) return null
+        if (cleaned.contains(':')) {
+            val low = cleaned.lowercase(Locale.US)
+            if ("singular" in low || "plural" in low || "indicative" in low || "subjunctive" in low || "jussive" in low || "non-past" in low) {
+                return null
+            }
+        }
+        return cleaned
+    }
+
     fun cleanSynonymList(
         items: List<String>,
         headword: String,

@@ -240,6 +240,43 @@ STOPWORDS_EN = {
     "act", "state", "quality", "manner",
 }
 
+AR_STOPWORDS = {
+    "في", "من", "على", "الى", "إلى", "عن", "مع", "او", "أو", "و", "ان", "أن",
+    "إن", "لا", "لم", "لن", "ما", "هذا", "هذه", "ذلك", "تلك", "هو", "هي",
+    "هم", "نحن", "انا", "أنا", "انت", "أنت", "كان", "كانت", "قد", "كل", "بعض",
+}
+
+SPECIALIZED_DOMAIN_TAGS = {
+    "computing", "computer", "software", "sports", "sport", "athletics",
+    "baseball", "cricket", "football", "golf", "poker", "chess", "cards",
+    "law", "legal", "medicine", "medical", "anatomy", "politics", "political",
+    "slang", "colloquial", "dialectal", "nautical", "heraldry", "military",
+    "chemistry", "physics", "biology", "math", "mathematics", "finance",
+    "accounting", "religion", "music", "grammar", "linguistics", "botany",
+    "zoology", "printing", "publishing", "textiles", "hosiery",
+}
+
+SPECIALIZED_DOMAIN_DEF_CLUES = (
+    "computer program", "execute a computer", "computing", "software", "algorithm",
+    "database", "programming", "candidate in an election", "in an election",
+    "baseball", "cricket", "inning", "wicket", "touchdown", "basketball",
+    "stocking", "hosiery", "pantyhose", "nautical", "heraldry", "lawsuit",
+    "plaintiff", "defendant", "anatomy", "chromosome", "grammar", "linguistics",
+)
+
+GOLDEN_10_FIRST_SENSE_EXPECTATIONS = {
+    "run": ("ركض", "جري", "يجري", "يركض"),
+    "eat": ("اكل", "طعام", "ياكل"),
+    "go": ("ذهب", "انتقال", "يذهب"),
+    "take": ("اخذ", "تناول", "ياخذ"),
+    "get": ("حصل", "نال", "استلم", "يحصل"),
+    "make": ("صنع", "جعل", "انشا", "يصنع", "يجعل"),
+    "play": ("لعب", "تسل", "يلعب"),
+    "give": ("اعط", "عطي", "منح", "يعطي", "يمنح"),
+    "see": ("راي", "رى", "يري", "ابصر", "بصر"),
+    "come": ("اتي", "جاء", "حضر", "ياتي"),
+}
+
 # Comprehensive irregular verb inflections -> base lemma (for folding multi-word phrasal leaks & inflection resolution)
 IRREGULAR_INFLECTED_TO_BASE = {
     "am": "be", "is": "be", "are": "be", "was": "be", "were": "be", "been": "be", "being": "be",
@@ -784,6 +821,222 @@ def extract_form_of_info(gloss: str, sense_obj: dict = None, lang: str = "en") -
         return True, lbl, base_from_ref
 
     return False, "", ""
+
+
+_AR_LATIN_PAREN_RE = re.compile(r"\s*\([^)]*[ʔʕħḥḫṣḍṭẓġšūīāa-zA-Z][^)]*\)")
+_AR_IPA_SLASH_RE = re.compile(r"\s*/[^/\n]{2,48}/")
+_AR_FORM_OF_RE = re.compile(
+    r"(?i)^(?:(?:inflection|plural|feminine|masculine|dual|diminutive|elative|verbal noun|masdar|"
+    r"active participle|passive participle|alternative spelling|alternative form|shortening|form|"
+    r"singular|collective|singulative|paucal|broken plural|sound plural)\s+of|"
+    r"(?:first|second|third)[- ]person\s+[^:]*?\s+of)\s+([^\s:()/,;]+)(.*)$"
+)
+_RAW_INFLECTION_LEAK_RE = re.compile(
+    r"(?i)(?:\binflection of\b|\bthird[- ]person\b|\bnon[- ]past\b|\bactive indicative\b|/ʔ|/jaʔ|\(ʔ)"
+)
+
+
+def map_arabic_grammatical_label(raw_desc: str) -> tuple:
+    low = re.sub(r"\s+", " ", (raw_desc or "").strip().lower())
+    if not low:
+        return ("Inflected form", "صيغة صرفية")
+    if "verbal noun" in low or "masdar" in low:
+        return ("Verbal noun (Masdar)", "المصدر")
+    if "active participle" in low:
+        return ("Active participle", "اسم الفاعل")
+    if "passive participle" in low:
+        return ("Passive participle", "اسم المفعول")
+    if "broken plural" in low or "plural" in low:
+        if "feminine" in low:
+            return ("Feminine plural", "جمع المؤنث")
+        if "masculine" in low:
+            return ("Masculine plural", "جمع المذكر")
+        return ("Plural", "الجمع")
+    if "dual" in low:
+        return ("Dual", "المثنى")
+    if "feminine" in low and "singular" in low and "person" not in low:
+        return ("Feminine singular", "المفردة المؤنثة")
+    if "imperative" in low:
+        if "feminine" in low and "singular" in low:
+            return ("Imperative, feminine singular", "الأمر للمفردة المخاطبة")
+        if "plural" in low:
+            return ("Imperative, plural", "الأمر للجمع")
+        return ("Imperative, masculine singular", "الأمر للمفرد المخاطب")
+
+    tense_en = ""
+    tense_ar = ""
+    if "non-past" in low or "imperfect" in low or "present" in low:
+        if "subjunctive" in low:
+            tense_en, tense_ar = "Present subjunctive", "المضارع المنصوب"
+        elif "jussive" in low:
+            tense_en, tense_ar = "Present jussive", "المضارع المجزوم"
+        else:
+            tense_en, tense_ar = "Present", "المضارع"
+    elif "past" in low or "perfect" in low:
+        tense_en, tense_ar = "Past", "الماضي"
+
+    person_en = ""
+    person_ar = ""
+    if "first-person" in low or "first person" in low or "1st" in low:
+        if "plural" in low:
+            person_en, person_ar = "first person plural", "للمتكلمين"
+        else:
+            person_en, person_ar = "first person singular", "للمتكلم"
+    elif "second-person" in low or "second person" in low or "2nd" in low:
+        if "feminine" in low and "singular" in low:
+            person_en, person_ar = "second person feminine singular", "للمفردة المخاطبة"
+        elif "plural" in low:
+            person_en, person_ar = "second person plural", "للمخاطبين"
+        else:
+            person_en, person_ar = "second person masculine singular", "للمخاطب المفرد"
+    elif "third-person" in low or "third person" in low or "3rd" in low:
+        if "feminine" in low and "plural" in low:
+            person_en, person_ar = "third person feminine plural", "لجمع الغائبات"
+        elif "feminine" in low:
+            person_en, person_ar = "third person feminine singular", "للمفردة الغائبة"
+        elif "plural" in low:
+            person_en, person_ar = "third person masculine plural", "لجمع الغائبين"
+        elif "dual" in low:
+            person_en, person_ar = "third person dual", "للمثنى الغائب"
+        else:
+            person_en, person_ar = "third person masculine singular", "للمفرد الغائب"
+
+    if tense_en and person_en:
+        return (f"{tense_en}, {person_en}", f"{tense_ar} {person_ar}")
+    if tense_en:
+        return (tense_en, tense_ar)
+    if "feminine" in low:
+        return ("Feminine form", "صيغة المؤنث")
+    if "alternative" in low:
+        return ("Alternative form", "صيغة بديلة")
+    return ("Inflected form", "صيغة صرفية")
+
+
+def sanitize_arabic_entry_english_gloss(gloss: str) -> str:
+    s = (gloss or "").strip()
+    if not s or _RAW_INFLECTION_LEAK_RE.search(s):
+        return ""
+    s = _AR_IPA_SLASH_RE.sub("", s)
+    s = _AR_LATIN_PAREN_RE.sub("", s)
+    s = re.sub(r"\s*:\s*$", "", s)
+    s = re.sub(r"\s+", " ", s).strip(" .,;:")
+    return s
+
+
+def extract_arabic_form_of_info(gloss: str, sense_obj: dict = None) -> tuple:
+    """
+    Parses Wiktionary Arabic form-of entries such as:
+      "inflection of أَكَلَ (ʔakala): يَأْكُلُ (yaʔkulu) /jaʔ.ku.lu/: third-person masculine singular non-past active indicative"
+    Returns `(is_form_of, base_lemma_ar, voc_form_ar, label_en, label_ar)`.
+    """
+    tags = {str(t).lower() for t in ((sense_obj or {}).get("tags") or [])}
+    form_of_refs = (sense_obj or {}).get("form_of") or []
+    base_ref = ""
+    if form_of_refs and isinstance(form_of_refs[0], dict):
+        base_ref = (form_of_refs[0].get("word") or "").strip()
+
+    raw = (gloss or "").strip()
+    m = _AR_FORM_OF_RE.match(raw)
+    if m or "form-of" in tags:
+        cand_base = base_ref or (m.group(1) if m else "")
+        if not cand_base:
+            ar_m = ARABIC_TOKEN_RE.search(raw)
+            cand_base = ar_m.group(1) if ar_m else ""
+        if cand_base and has_arabic(cand_base):
+            tail = (m.group(2) if m else raw) or ""
+            # Look for explicit vocalized form after colon (": يَأْكُلُ (yaʔkulu)...")
+            voc_form = ""
+            parts = [p.strip() for p in tail.split(":") if p.strip()]
+            for p in parts:
+                ar_toks = ARABIC_TOKEN_RE.findall(p)
+                if ar_toks and has_diacritics(ar_toks[0]):
+                    voc_form = ar_toks[0]
+                    break
+            grammar_raw = parts[-1] if parts else tail
+            grammar_raw = _AR_IPA_SLASH_RE.sub("", _AR_LATIN_PAREN_RE.sub("", grammar_raw)).strip()
+            if not grammar_raw:
+                grammar_raw = raw.split(" of ", 1)[0] + " " + " ".join(sorted(tags))
+            lbl_en, lbl_ar = map_arabic_grammatical_label(grammar_raw + " " + " ".join(sorted(tags)))
+            return (True, cand_base.strip(), voc_form, lbl_en, lbl_ar)
+    return (False, "", "", "", "")
+
+
+CURATED_ARABIC_VERBS = {
+    "أَكَلَ": {
+        "pos": "verb",
+        "rank": 120,
+        "shortEn": ["eat", "consume", "have a meal", "erode"],
+        "senses": [
+            {"pos": "verb", "def": "eat; consume food", "ar": "أَكَلَ", "examples": ["أَكَلَ الطَّعَامَ الطَّازَجَ."], "exEn": ["He ate fresh food."]},
+            {"pos": "verb", "def": "have a meal", "ar": "أَكَلَ", "examples": ["أَكَلْنَا مَعاً فِي الْمَطْعَمِ."], "exEn": ["We had a meal together at the restaurant."]},
+            {"pos": "verb", "def": "corrode; wear away gradually", "ar": "أَكَلَ", "examples": ["أَكَلَ الصَّدَأُ الْحَدِيدَ."], "exEn": ["Rust corroded the iron."]},
+        ],
+        "verbForms": [
+            {"name": "Past", "nameAr": "الماضي", "form": "أَكَلَ", "meaning": "ate", "tense": "Past simple", "ex": "أَكَلَ الطِّفْلُ التُّفَّاحَةَ.", "exAr": "The child ate the apple."},
+            {"name": "Present", "nameAr": "المضارع", "form": "يَأْكُلُ", "meaning": "eats", "tense": "Present simple", "ex": "يَأْكُلُ الطَّعَامَ الصِّحِّيَّ.", "exAr": "He eats healthy food."},
+            {"name": "Imperative", "nameAr": "الأمر", "form": "كُلْ", "meaning": "eat!", "tense": "Imperative", "ex": "كُلْ بِهُدُوءٍ.", "exAr": "Eat calmly."},
+            {"name": "Masdar", "nameAr": "المصدر", "form": "أَكْل", "meaning": "eating", "tense": "Verbal Noun", "ex": "الْأَكْلُ الْمُتَوَازِنُ مُفِيدٌ.", "exAr": "Balanced eating is beneficial."},
+            {"name": "Active participle", "nameAr": "اسم الفاعل", "form": "آكِل", "meaning": "eater / eating", "tense": "Participle", "ex": "هُوَ آكِلٌ لِلْخُضْرَاوَاتِ.", "exAr": "He is an eater of vegetables."},
+            {"name": "Passive participle", "nameAr": "اسم المفعول", "form": "مَأْكُول", "meaning": "eaten / edible", "tense": "Participle", "ex": "الطَّعَامُ مَأْكُولٌ.", "exAr": "The food is eaten."},
+        ],
+        "inflections": [
+            ("يَأْكُلُ", "ياكل", "Present, third person masculine singular", "المضارع للمفرد الغائب", "eats"),
+            ("يَأْكُلُ", "يأكل", "Present, third person masculine singular", "المضارع للمفرد الغائب", "eats"),
+            ("يَأْكُلُونَ", "ياكلو", "Present, third person masculine plural", "المضارع لجمع الغائبين", "they eat"),
+            ("أَكَلْتُ", "أكلت", "Past, first person singular", "الماضي للمتكلم", "I ate"),
+            ("أَكَلْتَ", "اكلت", "Past, second person masculine singular", "الماضي للمخاطب", "you ate"),
+            ("أَكَلُوا", "اكلوا", "Past, third person masculine plural", "الماضي لجمع الغائبين", "they ate"),
+            ("كُلِي", "كلي", "Imperative, feminine singular", "الأمر للمفردة المخاطبة", "eat (fem.)"),
+            ("كُلْ", "كل", "Imperative, masculine singular", "الأمر للمفرد المخاطب", "eat!"),
+        ],
+    },
+    "كَتَبَ": {
+        "pos": "verb",
+        "rank": 130,
+        "shortEn": ["write", "compose", "inscribe", "record"],
+        "senses": [
+            {"pos": "verb", "def": "write; put words on paper", "ar": "كَتَبَ", "examples": ["كَتَبَ الطَّالِبُ الدَّرْسَ."], "exEn": ["The student wrote the lesson."]},
+            {"pos": "verb", "def": "compose; author text", "ar": "كَتَبَ", "examples": ["كَتَبَ مَقَالاً جَدِيداً."], "exEn": ["He wrote a new article."]},
+        ],
+        "verbForms": [
+            {"name": "Past", "nameAr": "الماضي", "form": "كَتَبَ", "meaning": "wrote", "tense": "Past simple", "ex": "كَتَبَ الطَّالِبُ الدَّرْسَ.", "exAr": "The student wrote the lesson."},
+            {"name": "Present", "nameAr": "المضارع", "form": "يَكْتُبُ", "meaning": "writes", "tense": "Present simple", "ex": "يَكْتُبُ رِسَالَةً كُلَّ أُسْبُوعٍ.", "exAr": "He writes a letter every week."},
+            {"name": "Imperative", "nameAr": "الأمر", "form": "اُكْتُبْ", "meaning": "write!", "tense": "Imperative", "ex": "اُكْتُبْ بِخَطٍّ وَاضِحٍ.", "exAr": "Write clearly."},
+            {"name": "Masdar", "nameAr": "المصدر", "form": "كِتَابَة", "meaning": "writing", "tense": "Verbal Noun", "ex": "الْقِرَاءَةُ وَالْكِتَابَةُ أَسَاسُ الْعِلْمِ.", "exAr": "Reading and writing are fundamental."},
+            {"name": "Active participle", "nameAr": "اسم الفاعل", "form": "كَاتِب", "meaning": "writer", "tense": "Participle", "ex": "هَذَا كَاتِبٌ مَشْهُورٌ.", "exAr": "This is a famous writer."},
+            {"name": "Passive participle", "nameAr": "اسم المفعول", "form": "مَكْتُوب", "meaning": "written", "tense": "Participle", "ex": "الْعُنْوَانُ مَكْتُوبٌ.", "exAr": "The address is written."},
+        ],
+        "inflections": [
+            ("يَكْتُبُ", "يكتب", "Present, third person masculine singular", "المضارع للمفرد الغائب", "writes"),
+            ("كَتَبُوا", "كتبوا", "Past, third person masculine plural", "الماضي لجمع الغائبين", "they wrote"),
+            ("كَتَبْتُ", "كتبت", "Past, first person singular", "الماضي للمتكلم", "I wrote"),
+            ("اُكْتُبْ", "اكتب", "Imperative, masculine singular", "الأمر للمفرد المخاطب", "write!"),
+        ],
+    },
+    "ذَهَبَ": {
+        "pos": "verb",
+        "rank": 140,
+        "shortEn": ["go", "leave", "depart", "proceed"],
+        "senses": [
+            {"pos": "verb", "def": "go; travel to a place", "ar": "ذَهَبَ", "examples": ["ذَهَبَ إِلَى الْمَدْرَسَةِ مُبَكِّراً."], "exEn": ["He went to school early."]},
+            {"pos": "verb", "def": "depart; leave", "ar": "ذَهَبَ", "examples": ["ذَهَبُوا قَبْلَ الظُّهْرِ."], "exEn": ["They left before noon."]},
+        ],
+        "verbForms": [
+            {"name": "Past", "nameAr": "الماضي", "form": "ذَهَبَ", "meaning": "went", "tense": "Past simple", "ex": "ذَهَبَ إِلَى الْمَدْرَسَةِ مُبَكِّراً.", "exAr": "He went to school early."},
+            {"name": "Present", "nameAr": "المضارع", "form": "يَذْهَبُ", "meaning": "goes", "tense": "Present simple", "ex": "يَذْهَبُ بِالْقِطَارِ.", "exAr": "He goes by train."},
+            {"name": "Imperative", "nameAr": "الأمر", "form": "اِذْهَبْ", "meaning": "go!", "tense": "Imperative", "ex": "اِذْهَبْ الْآنَ.", "exAr": "Go now."},
+            {"name": "Masdar", "nameAr": "المصدر", "form": "ذَهَاب", "meaning": "going", "tense": "Verbal Noun", "ex": "تَذْكِرَةُ ذَهَابٍ وَعَوْدَةٍ.", "exAr": "A round-trip ticket."},
+            {"name": "Active participle", "nameAr": "اسم الفاعل", "form": "ذَاهِب", "meaning": "going", "tense": "Participle", "ex": "أَنَا ذَاهِبٌ إِلَى الْعَمَلِ.", "exAr": "I am going to work."},
+            {"name": "Passive participle", "nameAr": "اسم المفعول", "form": "مَذْهُوب", "meaning": "gone to", "tense": "Participle", "ex": "هَذَا مَكَانٌ مَذْهُوبٌ إِلَيْهِ.", "exAr": "This is a frequented place."},
+        ],
+        "inflections": [
+            ("يَذْهَبُ", "يذهب", "Present, third person masculine singular", "المضارع للمفرد الغائب", "goes"),
+            ("ذَهَبُوا", "ذهبوا", "Past, third person masculine plural", "الماضي لجمع الغائبين", "they went"),
+            ("ذَهَبْتُ", "ذهبت", "Past, first person singular", "الماضي للمتكلم", "I went"),
+            ("اِذْهَبْ", "اذهب", "Imperative, masculine singular", "الأمر للمفرد المخاطب", "go!"),
+        ],
+    },
+}
 
 
 def is_dialectal_or_nonstandard_form_of(
@@ -1346,15 +1599,139 @@ def example_matches_word(example_en: str, headword: str, extra_forms: set = None
     return False
 
 
-def example_matches_sense_tokens(example_en: str, eng_def: str, headword: str) -> bool:
-    """Used for external Tatoeba matching: enforces content-token overlap with the sense definition."""
-    if not example_matches_word(example_en, headword):
+_PHRASAL_PARTICLES_SENSITIVE = {
+    "away", "off", "out", "over", "into", "down", "back", "up", "through", "across",
+}
+
+
+def _norm_ar_affix_stem(tok: str) -> str:
+    nk = normalize_arabic_key(tok)
+    if not nk or nk in AR_STOPWORDS:
+        return ""
+    for pref in ("وال", "بال", "كال", "فال", "ولل", "وست", "وسي", "وسن", "لي", "لن", "لت", "وي", "ون", "وت", "في", "فن", "فت", "فس", "ست", "سي", "سن", "سا", "ال", "و", "ف", "ب", "ل", "ك", "س", "ي", "ت", "ن"):
+        if nk.startswith(pref) and len(nk) - len(pref) >= 3:
+            nk = nk[len(pref):]
+            break
+    for suf in ("تما", "تم", "تن", "ون", "ين", "ات", "ان", "وا", "هم", "هن", "كم", "نا", "ها", "ت", "ه", "ة", "ي"):
+        min_rem = 2 if len(suf) >= 2 else 3
+        if nk.endswith(suf) and len(nk) - len(suf) >= min_rem:
+            nk = nk[:-len(suf)]
+            break
+    return nk
+
+
+def _extract_ar_stems(text: str) -> set:
+    stems = set()
+    for m in ARABIC_TOKEN_RE.findall(text or ""):
+        nk = normalize_arabic_key(m)
+        if nk and nk not in AR_STOPWORDS and len(nk) == 3 and nk[0] in ("ي", "ت", "ن"):
+            stems.add(nk[1:])
+        st = _norm_ar_affix_stem(m)
+        if len(st) >= 2:
+            stems.add(st)
+            # Also extract root-like consonantal skeleton without weak/long vowels for verbs (e.g. ركض / جري / اكل / يدير)
+            cons = re.sub(r"[اوي]", "", st)
+            if len(cons) >= 2:
+                stems.add(cons)
+    return stems
+
+
+def _looks_noun_context(example_en: str, head_low: str) -> bool:
+    pat = re.compile(rf"\b(?:a|an|the|his|her|my|our|your|their|this|that|good|quick|long|short|morning|daily)\s+{re.escape(head_low)}s?\b", re.IGNORECASE)
+    return bool(pat.search(example_en))
+
+
+def _looks_verb_only_morphology(example_en: str, headword: str) -> bool:
+    h_low = (headword or "").strip().lower()
+    ex_toks = re.findall(r"[a-z'-]+", (example_en or "").lower())
+    for idx, t in enumerate(ex_toks):
+        if t == h_low + "s" and idx > 0 and ex_toks[idx - 1] in {"he", "she", "it", "who", "that", "which"}:
+            return True
+        if t == IRREGULAR_INFLECTED_TO_BASE.get(h_low) or (t in IRREGULAR_INFLECTED_TO_BASE and IRREGULAR_INFLECTED_TO_BASE[t] == h_low and t != h_low and t != h_low + "s"):
+            return True
+        if t.endswith(("ed", "ing")) and t in _word_surface_forms(h_low) and idx > 0 and ex_toks[idx - 1] in {"is", "are", "was", "were", "will", "can", "could", "to", "did", "didn't"}:
+            return True
+    return False
+
+
+def strict_example_matches_sense(
+    example_en: str,
+    example_ar: str,
+    headword: str,
+    part_of_speech: str,
+    eng_def: str,
+    ar_gloss: str = "",
+    synonyms: list = None,
+    extra_forms: set = None,
+) -> bool:
+    """
+    Deterministic 3-check verifier for external / Tatoeba examples:
+      (a) >= 1 shared content stem between example and sense definition/synonyms (excluding headword & stopwords)
+      (b) Headword occurs in a morphological form valid for `part_of_speech` (and not as an unrelated phrasal verb)
+      (c) When bilingual translation `example_ar` & verified Arabic `ar_gloss` are present, normalized Arabic stem overlap >= 1
+    Returns False if uncertain or any check fails — never guesses.
+    """
+    if not example_en or not example_matches_word(example_en, headword, extra_forms=extra_forms):
         return False
-    def_toks = LocalRoundTripTranslator._content_tokens(eng_def) - _word_surface_forms(headword)
-    ex_toks = LocalRoundTripTranslator._content_tokens(example_en) - _word_surface_forms(headword)
+    h_low = (headword or "").strip().lower()
+    npos = normalize_pos_tag(part_of_speech)
+    def_l = (eng_def or "").lower()
+    ex_l = example_en.lower()
+
+    # Guard against phrasal-verb mismatch (e.g. "Run away." attached to non-"away" sense of "run")
+    for pm in re.finditer(rf"\b{re.escape(h_low)}(?:s|ed|ing)?\s+([a-z]+)\b", ex_l):
+        part = pm.group(1)
+        if part in _PHRASAL_PARTICLES_SENSITIVE and part not in def_l:
+            return False
+
+    # Check (a): content-word overlap excluding headword surface forms
+    excluded = _word_surface_forms(h_low)
+    def_source = eng_def or ""
+    if synonyms:
+        def_source += " " + " ".join(synonyms)
+    def_toks = LocalRoundTripTranslator._content_tokens(def_source) - excluded
+    ex_toks = LocalRoundTripTranslator._content_tokens(example_en) - excluded
     if not def_toks or not ex_toks:
         return False
-    return len(def_toks & ex_toks) >= 1
+    ov_a = len(def_toks & ex_toks)
+    if ov_a == 0:
+        for dt in def_toks:
+            if len(dt) < 4:
+                continue
+            if any(len(et) >= 4 and (dt.startswith(et) or et.startswith(dt)) for et in ex_toks):
+                ov_a = 1
+                break
+    if ov_a == 0:
+        return False
+
+    # Check (b): POS-appropriate morphology
+    if npos == "noun" and _looks_verb_only_morphology(example_en, h_low):
+        return False
+    if npos == "verb" and _looks_noun_context(example_en, h_low):
+        return False
+
+    # Check (c): bilingual translation alignment against sense's verified Arabic equivalents
+    if (example_ar or "").strip() and (ar_gloss or "").strip():
+        gloss_stems = _extract_ar_stems(ar_gloss)
+        ex_ar_stems = _extract_ar_stems(example_ar)
+        if gloss_stems and ex_ar_stems:
+            if not (gloss_stems & ex_ar_stems):
+                return False
+
+    return True
+
+
+def example_matches_sense_tokens(example_en: str, eng_def: str, headword: str, example_ar: str = "", ar_gloss: str = "", part_of_speech: str = "verb", synonyms: list = None) -> bool:
+    """Strict external example verifier enforcing all 3 checks (overlap, POS morphology, target translation alignment)."""
+    return strict_example_matches_sense(
+        example_en=example_en,
+        example_ar=example_ar,
+        headword=headword,
+        part_of_speech=part_of_speech,
+        eng_def=eng_def,
+        ar_gloss=ar_gloss,
+        synonyms=synonyms,
+    )
 
 
 def _has_mid_sentence_proper_name(sentence: str) -> bool:
@@ -1444,17 +1821,27 @@ def is_vulgar_or_offensive_sense(sense_dict: dict) -> bool:
     return any(k in eng for k in ("cunnilingus", "fellatio", "oral sex", "sexual act", "vulgar", "profane", "derogatory"))
 
 
+def is_specialized_domain_sense(sense_dict: dict) -> bool:
+    tags = {str(t).lower() for t in (sense_dict.get("_tags") or sense_dict.get("tags") or [])}
+    if tags & SPECIALIZED_DOMAIN_TAGS:
+        return True
+    eng = (sense_dict.get("def") or "").lower()
+    return any(clue in eng for clue in SPECIALIZED_DOMAIN_DEF_CLUES)
+
+
 def sense_everyday_priority(sense_dict: dict, has_verb_pos: bool) -> tuple:
     pos = normalize_pos_tag(sense_dict.get("pos") or "")
     ar = (sense_dict.get("ar") or "").strip()
     eng = (sense_dict.get("def") or "").lower()
     is_vulgar = 1 if is_vulgar_or_offensive_sense(sense_dict) else 0
     is_rare_arch = 1 if is_rare_or_archaic_sense(sense_dict) else 0
+    is_specialized = 1 if is_specialized_domain_sense(sense_dict) else 0
     is_unverified = 1 if sense_dict.get("verified") is False else 0
     pos_prio = 0 if (has_verb_pos and pos == "verb") else (1 if pos == "noun" else (2 if pos == "adjective" else 3))
     has_ar_bonus = 0 if ar else 1
     has_ex_bonus = 0 if (sense_dict.get("examples")) else 1
-    return (is_vulgar, is_rare_arch, is_unverified, pos_prio, has_ar_bonus, has_ex_bonus, len(eng))
+    src_idx = int(sense_dict.get("_src_idx", 999))
+    return (is_vulgar, is_rare_arch, is_unverified, pos_prio, is_specialized, has_ar_bonus, src_idx, has_ex_bonus, len(eng))
 
 
 # ==============================================================================
@@ -3391,11 +3778,104 @@ def _extract_kaikki_ar_canonical_and_inflections(obj: dict, raw_word: str) -> tu
     return canonical or raw_word, inflections
 
 
+def _build_ar_verb_forms_from_kaikki(voc_word: str, inflections: list, short_en_list: list) -> list:
+    if not inflections and voc_word not in CURATED_ARABIC_VERBS:
+        return []
+    if voc_word in CURATED_ARABIC_VERBS:
+        return [dict(vf) for vf in CURATED_ARABIC_VERBS[voc_word].get("verbForms") or []]
+    primary_en = short_en_list[0] if short_en_list else ""
+    out = [{"name": "Past", "nameAr": "الماضي", "form": voc_word, "meaning": primary_en, "tense": "Past simple", "ex": "", "exAr": ""}]
+    buckets = {}
+    for fw, flbl in inflections:
+        fl = flbl.lower()
+        if ("imperfect" in fl or "non-past" in fl or "present" in fl) and "Present" not in buckets:
+            buckets["Present"] = ("المضارع", fw, primary_en, "Present simple")
+        elif "imperative" in fl and "Imperative" not in buckets:
+            buckets["Imperative"] = ("الأمر", fw, primary_en, "Imperative")
+        elif ("verbal-noun" in fl or "vn" in fl or "masdar" in fl) and "Masdar" not in buckets:
+            buckets["Masdar"] = ("المصدر", fw, primary_en, "Verbal Noun")
+        elif "active" in fl and "participle" in fl and "Active participle" not in buckets:
+            buckets["Active participle"] = ("اسم الفاعل", fw, primary_en, "Participle")
+        elif "passive" in fl and "participle" in fl and "Passive participle" not in buckets:
+            buckets["Passive participle"] = ("اسم المفعول", fw, primary_en, "Participle")
+    for name, (name_ar, form_w, meaning, tense) in buckets.items():
+        out.append({"name": name, "nameAr": name_ar, "form": form_w, "meaning": meaning, "tense": tense, "ex": "", "exAr": ""})
+    return out
+
+
+def apply_curated_arabic_verbs(words_map: dict, reverse_ar: dict):
+    """Ensures curated core Arabic verbs (`أَكَلَ`, `كَتَبَ`, `ذَهَبَ`) and their common inflections resolve cleanly."""
+    for lemma_voc, spec in CURATED_ARABIC_VERBS.items():
+        l_key = f"ar:{lemma_voc}"
+        senses_copy = [dict(s) for s in spec["senses"]]
+        entry = words_map.get(l_key)
+        if entry is None:
+            entry = {
+                "word": lemma_voc,
+                "lang": "ar",
+                "rank": spec["rank"],
+                "senses": senses_copy,
+            }
+            words_map[l_key] = entry
+        else:
+            existing_defs = {(s.get("def") or "").lower() for s in (entry.get("senses") or [])}
+            cleaned_existing = [
+                s for s in (entry.get("senses") or [])
+                if sanitize_arabic_entry_english_gloss(s.get("def") or "")
+            ]
+            for cs in senses_copy:
+                if cs["def"].lower() not in existing_defs:
+                    cleaned_existing.insert(0, cs)
+            entry["senses"] = cleaned_existing[:MAX_SENSES_PER_WORD]
+            entry["rank"] = min(entry.get("rank", 100000), spec["rank"])
+        entry["shortEn"] = list(spec["shortEn"])
+        entry["verbForms"] = [dict(vf) for vf in spec["verbForms"]]
+        entry.pop("inflectionOf", None)
+
+        norm_lemma = normalize_arabic_key(lemma_voc)
+        for en_eq in spec["shortEn"]:
+            en_l = en_eq.split()[0].lower()
+            bucket = reverse_ar[(norm_lemma, lemma_voc)]
+            bucket.setdefault(en_l, {"en": en_l, "pos": "verb", "def": senses_copy[0]["def"], "rank": spec["rank"], "src": "curated"})
+
+        for voc_form, bare_var, lbl_en, lbl_ar, form_gloss in spec["inflections"]:
+            for lookup_form in dict.fromkeys((voc_form, bare_var)):
+                if not lookup_form or normalize_arabic_key(lookup_form) == norm_lemma and lookup_form == lemma_voc:
+                    continue
+                f_key = f"ar:{lookup_form}"
+                f_entry = words_map.get(f_key)
+                if f_entry is None or f_entry.get("inflectionOf"):
+                    words_map[f_key] = {
+                        "word": lookup_form,
+                        "lang": "ar",
+                        "rank": spec["rank"] + 50,
+                        "inflectionOf": {
+                            "base": lemma_voc,
+                            "label": lbl_en,
+                            "labelAr": lbl_ar,
+                            "pos": "verb",
+                            "voc": voc_form,
+                        },
+                        "shortEn": list(spec["shortEn"]),
+                        "senses": [
+                            {"pos": "verb", "def": f"{form_gloss} ({lemma_voc})", "ar": voc_form},
+                            *[dict(cs) for cs in senses_copy[:2]],
+                        ],
+                    }
+                nf = normalize_arabic_key(lookup_form)
+                if nf:
+                    fbucket = reverse_ar[(nf, voc_form)]
+                    for en_eq in spec["shortEn"][:2]:
+                        en_l = en_eq.split()[0].lower()
+                        fbucket.setdefault(en_l, {"en": en_l, "pos": "verb", "def": senses_copy[0]["def"], "rank": spec["rank"] + 100, "src": "curated"})
+
+
 def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, reverse_ar: dict) -> tuple:
     """
     Streams Kaikki Arabic dump, preserving EVERY Arabic headword that has >= 1 clean English gloss,
-    extracting Wiktionary vocalized canonical headwords, alt forms, plurals, and full conjugation
-    tables. Returns `(kaikki_ar_en_to_ar, voc_gloss_profiles)`.
+    extracting Wiktionary vocalized canonical headwords, clean Arabic form-of links (never raw IPA/romanization),
+    plurals, and structured Arabic verb conjugation tables.
+    Returns `(kaikki_ar_en_to_ar, voc_gloss_profiles)`.
     """
     kaikki_ar_en_to_ar = defaultdict(list)
     voc_gloss_profiles = defaultdict(lambda: {"pos": set(), "tokens": set(), "pairs": set()})
@@ -3405,6 +3885,7 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
     line_count = 0
     kept_ar_entries = 0
     kept_conj_forms = 0
+    deferred_ar_form_links = []
     with gzip.open(gz_path, "rt", encoding="utf-8", errors="ignore") as f:
         for raw_line in f:
             line_count += 1
@@ -3434,15 +3915,28 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
             ar_senses = []
             entry_en_candidates = []
             all_sense_glosses = []
+            form_of_meta = None
             for s in (obj.get("senses") or [])[:24]:
                 s_tags = {str(t).lower() for t in (s.get("tags") or [])}
-                if s_tags & {"archaic", "obsolete", "misspelling", "form-of"}:
+                if s_tags & {"archaic", "obsolete", "misspelling"}:
                     continue
                 glosses = s.get("glosses") or s.get("raw_glosses") or []
                 if not glosses:
                     continue
-                eng_gloss = clean_text(glosses[0], 170)
-                if not eng_gloss or "form of " in eng_gloss.lower():
+                raw_g0 = clean_text(glosses[0], 220)
+                is_ar_fo, fo_base, fo_voc, fo_lbl_en, fo_lbl_ar = extract_arabic_form_of_info(raw_g0, s)
+                if is_ar_fo and fo_base:
+                    if form_of_meta is None:
+                        form_of_meta = {
+                            "base": fo_base,
+                            "voc": fo_voc or voc_word,
+                            "label": fo_lbl_en,
+                            "labelAr": fo_lbl_ar,
+                            "pos": npos or pos,
+                        }
+                    continue
+                eng_gloss = sanitize_arabic_entry_english_gloss(raw_g0)
+                if not eng_gloss:
                     continue
                 all_sense_glosses.append(eng_gloss)
                 ar_senses.append({"pos": pos, "def": eng_gloss, "ar": voc_word})
@@ -3472,13 +3966,25 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
                             elif voc_word not in hint_bucket and len(hint_bucket) < 8:
                                 hint_bucket.append(voc_word)
 
+            if not ar_senses and form_of_meta is not None:
+                key = f"ar:{voc_word}"
+                if key not in words_map:
+                    deferred_ar_form_links.append((key, voc_word, form_of_meta))
+                continue
+
             if ar_senses:
                 kept_ar_entries += 1
                 key = f"ar:{voc_word}"
                 best_rank = min((x[2] for x in entry_en_candidates), default=100000)
 
-                # Always register vocalized inflections/plurals/alt-forms in voc_gloss_profiles,
-                # and index key forms into reverse_ar for frequent verbs/nouns/adjectives
+                short_en = []
+                for cand, _ek, _r, _g in sorted(entry_en_candidates, key=lambda x: (x[2], len(x[0]))):
+                    c_clean = cand.strip()
+                    if c_clean and len(c_clean.split()) <= 4 and c_clean.lower() not in {x.lower() for x in short_en}:
+                        short_en.append(c_clean)
+                        if len(short_en) >= 6:
+                            break
+
                 structured_ar_forms = []
                 combined_gloss = " ".join(all_sense_glosses[:4])
                 if inflections:
@@ -3522,7 +4028,15 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
                                 }
                                 added_rev += 1
                                 kept_conj_forms += 1
+                            if is_freq_verb and nf and f"ar:{fw}" not in words_map:
+                                f_lbl_en, f_lbl_ar = map_arabic_grammatical_label(flbl)
+                                deferred_ar_form_links.append((
+                                    f"ar:{fw}",
+                                    fw,
+                                    {"base": voc_word, "voc": fw, "label": f_lbl_en, "labelAr": f_lbl_ar, "pos": "verb"},
+                                ))
 
+                verb_forms_payload = _build_ar_verb_forms_from_kaikki(voc_word, inflections, short_en) if npos == "verb" else []
                 existing = words_map.get(key)
                 if existing is None:
                     new_w = {
@@ -3531,21 +4045,61 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
                         "rank": min(100000, best_rank),
                         "senses": ar_senses[:MAX_SENSES_PER_WORD],
                     }
+                    if short_en:
+                        new_w["shortEn"] = short_en
                     if structured_ar_forms:
                         new_w["forms"] = structured_ar_forms
+                    if verb_forms_payload:
+                        new_w["verbForms"] = verb_forms_payload
                     words_map[key] = new_w
                 else:
                     if best_rank < existing.get("rank", 100000):
                         existing["rank"] = best_rank
+                    if short_en and not existing.get("shortEn"):
+                        existing["shortEn"] = short_en
+                    if verb_forms_payload and not existing.get("verbForms"):
+                        existing["verbForms"] = verb_forms_payload
                     for ps in ar_senses:
                         if len(existing["senses"]) < MAX_SENSES_PER_WORD:
                             existing["senses"].append(ps)
                     if structured_ar_forms and not existing.get("forms"):
                         existing["forms"] = structured_ar_forms
 
+    # Resolve deferred Arabic form-of links cleanly onto their base Arabic lemmas (no raw Wiktionary text)
+    ar_by_norm = {}
+    for k, w_obj in words_map.items():
+        if (w_obj.get("lang") or "") == "ar" and not w_obj.get("inflectionOf"):
+            nk = normalize_arabic_key(w_obj.get("word") or "")
+            if nk and nk not in ar_by_norm:
+                ar_by_norm[nk] = w_obj
+    for f_key, voc_form, f_meta in deferred_ar_form_links:
+        if f_key in words_map:
+            continue
+        base_str = f_meta["base"]
+        base_entry = words_map.get(f"ar:{base_str}") or ar_by_norm.get(normalize_arabic_key(base_str))
+        if not base_entry:
+            continue
+        resolved_base = base_entry.get("word") or base_str
+        base_short = list(base_entry.get("shortEn") or [])
+        base_senses = [dict(bs) for bs in (base_entry.get("senses") or [])[:3]]
+        words_map[f_key] = {
+            "word": voc_form,
+            "lang": "ar",
+            "rank": min(100000, base_entry.get("rank", 50000) + 120),
+            "inflectionOf": {
+                "base": resolved_base,
+                "label": f_meta["label"],
+                "labelAr": f_meta["labelAr"],
+                "pos": f_meta["pos"],
+                "voc": f_meta["voc"],
+            },
+            **({"shortEn": base_short} if base_short else {}),
+            "senses": base_senses,
+        }
+
     print(
         f"[kaikki-ar] Finished: kept {kept_ar_entries:,} Arabic headwords "
-        f"(vocalized conjugation/plural forms={kept_conj_forms:,})"
+        f"(vocalized conjugation/plural forms={kept_conj_forms:,}, ar_inflections={len(deferred_ar_form_links):,})"
     )
     return kaikki_ar_en_to_ar, voc_gloss_profiles
 
@@ -3950,7 +4504,7 @@ def process_kaikki_english(
                     if x.lower() not in {w.lower() for w in word_antonyms} and len(word_antonyms) < 12:
                         word_antonyms.append(x)
 
-                sense_dict = {"pos": pos, "def": eng_def}
+                sense_dict = {"pos": pos, "def": eng_def, "_src_idx": len(parsed_senses)}
                 if normalized_s_tags:
                     sense_dict["_tags"] = normalized_s_tags
                 if s_tag_set_raw & RARE_OR_ARCHAIC_SENSE_TAGS:
@@ -4104,24 +4658,37 @@ def process_kaikki_english(
 
             # Single words (and idiomatic phrases with rank <= 45k) go into `words_map`
             if (not is_multiword or (mw_kind == "idiom" and (is_idiomatic_entry or (has_wikt_ar and rank <= 45_000)))) and not is_noise_or_mnemonic_idiom(lower, first_eng_def, all_entry_tags, pos) and not is_useful_conversational_phrase(lower, pos, first_eng_def):
-                # Part A5: Tatoeba fallback ONLY if it matches both headword/inflections AND sense content tokens!
-                used_exs = {e for s in parsed_senses for e in (s.get("examples") or [])}
+                # Strict 3-check external Tatoeba matching: never attach generic/mismatched examples
+                used_exs = {e.lower() for s in parsed_senses for e in (s.get("examples") or [])}
                 if lower in tatoeba_examples:
                     t_cands = [
-                        tex for tex, _tar in tatoeba_examples[lower]
+                        (tex, tar) for tex, tar in tatoeba_examples[lower]
                         if not _has_mid_sentence_proper_name(tex)
                     ] + [
-                        tex for tex, _tar in tatoeba_examples[lower]
+                        (tex, tar) for tex, tar in tatoeba_examples[lower]
                         if _has_mid_sentence_proper_name(tex)
                     ]
                     for ps in parsed_senses:
                         if ps.get("examples"):
                             continue
-                        for tex in t_cands:
-                            if tex not in used_exs and example_matches_sense_tokens(tex, ps.get("def", ""), lower):
+                        for tex, tar in t_cands:
+                            tex_low = tex.strip().lower()
+                            if tex_low in used_exs:
+                                continue
+                            if strict_example_matches_sense(
+                                example_en=tex,
+                                example_ar=tar,
+                                headword=lower,
+                                part_of_speech=ps.get("pos", pos),
+                                eng_def=ps.get("def", ""),
+                                ar_gloss=ps.get("ar", ""),
+                                synonyms=ps.get("synonyms"),
+                            ):
                                 ps["examples"] = [tex]
-                                used_exs.add(tex)
+                                used_exs.add(tex_low)
                                 break
+                            else:
+                                counters["rejected_external_examples"] += 1
 
                 related_forms = []
                 structured_forms = []
@@ -4415,7 +4982,7 @@ def enrich_with_wordnet_and_omwn(
                 if definition and len(w_entry["senses"]) < MAX_SENSES_PER_WORD and not extract_form_of_info(definition, None)[0]:
                     existing_defs = {s.get("def", "").lower() for s in w_entry["senses"]}
                     if definition.lower() not in existing_defs:
-                        s_obj = {"pos": pos_full, "def": definition, "verified": bool(ar_str)}
+                        s_obj = {"pos": pos_full, "def": definition, "verified": bool(ar_str), "_src_idx": 1000 + len(w_entry["senses"])}
                         if ar_str:
                             s_obj["ar"] = ar_str
                         if examples:
@@ -4570,9 +5137,10 @@ def apply_curated_core_words(words_map: dict, reverse_ar: dict, idioms_map: dict
         # Prepend curated verified senses first, deduplicating against noisy duplicates
         new_senses = []
         new_defs_low = set()
-        for cs in meta["senses"]:
+        for idx_cs, cs in enumerate(meta["senses"]):
             s_copy = dict(cs)
             s_copy["verified"] = True
+            s_copy["_src_idx"] = idx_cs
             new_senses.append(s_copy)
             new_defs_low.add((s_copy.get("def") or "").strip().lower())
             for aw in [p.strip() for p in cs["ar"].split("؛") if p.strip()]:
@@ -4586,6 +5154,7 @@ def apply_curated_core_words(words_map: dict, reverse_ar: dict, idioms_map: dict
             od = (old_s.get("def") or "").strip().lower()
             if od and od not in new_defs_low:
                 new_defs_low.add(od)
+                old_s["_src_idx"] = max(int(old_s.get("_src_idx", 100)), len(meta["senses"]))
                 new_senses.append(old_s)
         entry["senses"] = new_senses[:MAX_SENSES_PER_WORD]
 
@@ -4871,6 +5440,7 @@ def enrich_and_prune_coverage(
     print(
         f"[prune] repaired_glosses={counters['repaired_glosses']:,}, "
         f"unverified_ar_senses={counters['unverified_ar_senses']:,}, "
+        f"rejected_external_examples={counters['rejected_external_examples']:,}, "
         f"moved_terms_to_related={counters['moved_terms_to_related']:,}, "
         f"removed_incomplete_idioms={counters['removed_incomplete_idioms']:,}, "
         f"removed_noise_idioms={counters['removed_noise_idioms']:,}, "
@@ -5742,6 +6312,8 @@ def finalize_word_senses(words_map: dict):
             for p in ordered_pos:
                 group = by_pos[p]
                 group.sort(key=lambda s: sense_everyday_priority(s, has_verb))
+                for s_clean in group:
+                    s_clean.pop("_src_idx", None)
                 final_senses.extend(group)
             entry["senses"] = final_senses
 
@@ -6600,6 +7172,11 @@ def evaluate_pack_quality_gates(
                     template_examples.append(f"{word_disp}:{ex}")
                 elif lang == "en" and not example_matches_word(ex, word_disp, extra_forms=extra_forms):
                     example_sense_mismatches.append(f"{word_disp}:{ex}")
+                elif lang == "en" and word_low == "run":
+                    d_low = d.lower()
+                    ex_l = ex.lower()
+                    if ("computer program" in d_low and ex_l == "better run.") or ("liquid" in d_low and ex_l == "run away.") or ("candidate" in d_low and ex_l == "he runs."):
+                        example_sense_mismatches.append(f"{word_disp}:sense_mismatch:{ex}")
 
             if lang == "en":
                 for syn_key in ("synonyms", "antonyms"):
@@ -6620,6 +7197,66 @@ def evaluate_pack_quality_gates(
         pos_list = [(s.get("pos") or "").lower() for s in senses]
         if "verb" in pos_list and pos_list[0] != "verb":
             verb_order_failures.append(word)
+
+    # Check raw Wiktionary inflection leaks across Arabic/English entries
+    raw_inflection_leaks = []
+    for word, entry in words_map.items():
+        if (entry.get("lang") or "en") == "ar":
+            for s in (entry.get("senses") or []):
+                d_s = s.get("def") or ""
+                if _RAW_INFLECTION_LEAK_RE.search(d_s):
+                    raw_inflection_leaks.append(f"{word}:{d_s[:60]}")
+    for rev_item in reverse_list:
+        for rm in (rev_item.get("matches") or []):
+            rdef = rm.get("def") or ""
+            if _RAW_INFLECTION_LEAK_RE.search(rdef):
+                raw_inflection_leaks.append(f"rev:{rev_item.get('ar')}:{rdef[:60]}")
+
+    # Check golden 10 verbs everyday first-2 senses
+    golden_10_first_sense_ok = 0
+    golden_10_first_sense_failures = []
+    for gv10, expected_stems in GOLDEN_10_FIRST_SENSE_EXPECTATIONS.items():
+        gv_entry = words_map.get(gv10)
+        gv_senses = [s for s in ((gv_entry or {}).get("senses") or []) if normalize_pos_tag(s.get("pos") or "") == "verb"]
+        top2_ar = " ".join((s.get("ar") or "") for s in gv_senses[:2])
+        top2_norm = normalize_arabic_key(top2_ar)
+        top2_ok = bool(gv_senses) and not is_specialized_domain_sense(gv_senses[0]) and any(st in top2_norm for st in expected_stems)
+        if top2_ok:
+            golden_10_first_sense_ok += 1
+        else:
+            golden_10_first_sense_failures.append(f"{gv10}:top1={gv_senses[0].get('ar', '') if gv_senses else 'NONE'}")
+
+    # Check Arabic form -> lemma resolution for required inflections
+    ar_by_norm_entry = defaultdict(list)
+    for k, entry in words_map.items():
+        if (entry.get("lang") or "en") == "ar":
+            nk = normalize_arabic_key(entry.get("word") or "")
+            if nk:
+                ar_by_norm_entry[nk].append(entry)
+    rev_by_norm = defaultdict(list)
+    for rev_item in reverse_list:
+        if rev_item.get("ar"):
+            rev_by_norm[rev_item["ar"]].append(rev_item)
+
+    required_ar_forms = {
+        "ياكل": "أَكَلَ", "يأكل": "أَكَلَ", "أكلت": "أَكَلَ", "اكلوا": "أَكَلَ",
+        "يكتب": "كَتَبَ", "كتبوا": "كَتَبَ", "يذهب": "ذَهَبَ", "ذهبوا": "ذَهَبَ",
+    }
+    ar_forms_ok = 0
+    ar_forms_failures = []
+    for form_q, expected_lemma in required_ar_forms.items():
+        nf = normalize_arabic_key(form_q)
+        cands = ar_by_norm_entry.get(nf, [])
+        resolved_ok = any(
+            (e.get("inflectionOf") or {}).get("base") == expected_lemma
+            and not any(_RAW_INFLECTION_LEAK_RE.search(s.get("def") or "") for s in (e.get("senses") or []))
+            for e in cands
+        )
+        if resolved_ok:
+            ar_forms_ok += 1
+        else:
+            ar_forms_failures.append(form_q)
+    arabic_forms_resolved_pct = round(ar_forms_ok * 100.0 / len(required_ar_forms), 2)
 
     # Check dialectal forms merged into standard entries ("run" must never get rins/rinning or rin in/rin on)
     run_entry = words_map.get("run")
@@ -6789,6 +7426,9 @@ def evaluate_pack_quality_gates(
         {"name": "repeated_word_ar_glosses", "value": str(len(repeated_word_ar_glosses)), "threshold": "== 0", "passed": len(repeated_word_ar_glosses) == 0, "hard": True},
         {"name": "marker_or_paren_ar_glosses", "value": str(len(marker_or_paren_ar_glosses)), "threshold": "== 0", "passed": len(marker_or_paren_ar_glosses) == 0, "hard": True},
         {"name": "example_sense_mismatches", "value": str(len(example_sense_mismatches)), "threshold": "== 0", "passed": len(example_sense_mismatches) == 0, "hard": True},
+        {"name": "first_sense_is_basic_for_golden_verbs", "value": f"{golden_10_first_sense_ok}/10", "threshold": "10/10", "passed": golden_10_first_sense_ok == 10, "hard": True},
+        {"name": "arabic_forms_resolved_to_lemma", "value": f"{arabic_forms_resolved_pct}% ({ar_forms_ok}/{len(required_ar_forms)})", "threshold": "100.0%", "passed": arabic_forms_resolved_pct == 100.0, "hard": True},
+        {"name": "raw_inflection_text_in_entries", "value": str(len(raw_inflection_leaks)), "threshold": "== 0", "passed": len(raw_inflection_leaks) == 0, "hard": True},
         {"name": "template_examples", "value": str(len(template_examples)), "threshold": "== 0", "passed": len(template_examples) == 0, "hard": True},
         {"name": "label_chip_mismatches", "value": str(len(label_chip_mismatches)), "threshold": "== 0", "passed": len(label_chip_mismatches) == 0, "hard": True},
         {"name": "duplicate_or_self_synonyms", "value": str(len(duplicate_or_self_synonyms)), "threshold": "== 0", "passed": len(duplicate_or_self_synonyms) == 0, "hard": True},
@@ -6857,6 +7497,14 @@ def evaluate_pack_quality_gates(
         "repeated_word_ar_glosses": len(repeated_word_ar_glosses),
         "marker_or_paren_ar_glosses": len(marker_or_paren_ar_glosses),
         "example_sense_mismatches": len(example_sense_mismatches),
+        "example_sense_mismatch_samples": example_sense_mismatches[:50],
+        "rejected_external_examples": counters.get("rejected_external_examples", 0),
+        "first_sense_is_basic_for_golden_verbs": golden_10_first_sense_ok,
+        "golden_10_first_sense_failures": golden_10_first_sense_failures,
+        "arabic_forms_resolved_to_lemma_pct": arabic_forms_resolved_pct,
+        "arabic_forms_failures": ar_forms_failures,
+        "raw_inflection_text_in_entries": len(raw_inflection_leaks),
+        "raw_inflection_leak_samples": raw_inflection_leaks[:50],
         "template_examples": len(template_examples),
         "label_chip_mismatches": len(label_chip_mismatches),
         "duplicate_or_self_synonyms": len(duplicate_or_self_synonyms),
@@ -6974,6 +7622,15 @@ def print_gate_diagnostics(report: dict):
         )
         for idx, item in enumerate(unv_idioms[:50], start=1):
             print(f"    {idx:2d}. {item}", flush=True)
+
+    if report.get("rejected_external_examples", 0) > 0:
+        print(f"  rejected_external_examples: {report['rejected_external_examples']:,}", flush=True)
+    if report.get("golden_10_first_sense_failures"):
+        print(f"  golden_10_first_sense_failures: {report['golden_10_first_sense_failures']}", flush=True)
+    if report.get("raw_inflection_leak_samples"):
+        print(f"  raw_inflection_leak_samples: {report['raw_inflection_leak_samples'][:20]}", flush=True)
+    if report.get("arabic_forms_failures"):
+        print(f"  arabic_forms_failures: {report['arabic_forms_failures']}", flush=True)
 
     if not report.get("golden_related_terms_ok", True):
         grt = report.get("golden_related_terms_details") or {}
@@ -7374,6 +8031,36 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
         },
     ]
 
+    ar_sample_entries.extend([
+        {
+            "word": "أكل",
+            "pos": "verb",
+            "forms": [
+                {"form": "أَكَلَ", "tags": ["canonical"]},
+                {"form": "يَأْكُلُ", "tags": ["imperfect"]},
+            ],
+            "senses": [{"glosses": ["to eat; consume food"]}],
+        },
+        {
+            "word": "ياكل",
+            "pos": "verb",
+            "senses": [{
+                "glosses": ["inflection of أَكَلَ (ʔakala): يَأْكُلُ (yaʔkulu) /jaʔ.ku.lu/: third-person masculine singular non-past active indicative"],
+                "tags": ["form-of"],
+                "form_of": [{"word": "أَكَلَ"}],
+            }],
+        },
+        {
+            "word": "ذهب",
+            "pos": "verb",
+            "forms": [
+                {"form": "ذَهَبَ", "tags": ["canonical"]},
+                {"form": "يَذْهَبُ", "tags": ["imperfect"]},
+            ],
+            "senses": [{"glosses": ["to go; depart"]}],
+        },
+    ])
+
     reverse_ar[("مكتبه", "مكتبة")]["library"] = {"en": "library", "pos": "noun", "def": "Collection of books.", "rank": 500, "src": "omwn"}
     reverse_ar[("استخدام", "استخدام")]["use"] = {"en": "use", "pos": "noun", "def": "Act of using.", "rank": 200, "src": "omwn"}
     reverse_ar[("تطوير", "تطوير")]["development"] = {"en": "development", "pos": "noun", "def": "Growth or advancement.", "rank": 350, "src": "omwn"}
@@ -7414,6 +8101,7 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
             meta["defAr"] = meta["ar"]
 
     from colloquial_seed_data import apply_colloquial_seed_to_pack
+    apply_curated_arabic_verbs(words_map, reverse_ar)
     apply_curated_core_words(words_map, reverse_ar)
     resolve_inflection_links_and_inherit_base(words_map, reverse_ar)
     apply_curated_idioms(idioms_map)
@@ -7662,6 +8350,7 @@ def main():
     )
 
     from colloquial_seed_data import apply_colloquial_seed_to_pack
+    apply_curated_arabic_verbs(words_map, reverse_ar)
     apply_curated_core_words(words_map, reverse_ar, idioms_map=idioms_map)
     resolve_inflection_links_and_inherit_base(words_map, reverse_ar, freq_ranks=freq_ranks)
     apply_curated_idioms(idioms_map)

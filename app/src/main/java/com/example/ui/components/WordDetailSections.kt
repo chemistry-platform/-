@@ -86,7 +86,7 @@ import com.example.ui.theme.sectionTypographyFor
 import com.example.ui.theme.staggeredFadeSlideIn
 import java.util.Locale
 
-internal const val WORD_DETAIL_INITIAL_VISIBLE = 10
+internal const val WORD_DETAIL_INITIAL_VISIBLE = 8
 
 @Composable
 internal fun InflectedFormHeaderCard(
@@ -113,7 +113,9 @@ internal fun InflectedFormHeaderCard(
         )
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .padding(14.dp)
+                .testTag("form_card"),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -278,7 +280,9 @@ internal fun HeadwordCard(
     var wordFormsExpanded by remember(entry.word) { mutableStateOf(false) }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("entry_card"),
         color = colors.surface,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(semantic.borderWidth, semantic.divider)
@@ -440,18 +444,22 @@ internal fun HeadwordCard(
                     language = AppLanguage.ENGLISH
                 )
             }
-            val cappedPosSummaries = remember(posSummaries) {
-                val out = ArrayList<Pair<String, List<String>>>()
-                var budget = 6
-                for (posSummary in posSummaries) {
-                    if (budget <= 0) break
-                    val taken = posSummary.meanings.take(budget)
-                    if (taken.isNotEmpty()) {
-                        out.add(posSummary.partOfSpeech to taken)
-                        budget -= taken.size
+            val cappedPosSummaries = remember(posSummaries, entry.isArabicWord) {
+                if (!entry.isArabicWord) {
+                    posSummaries.map { it.partOfSpeech to it.meanings }
+                } else {
+                    val out = ArrayList<Pair<String, List<String>>>()
+                    var budget = 6
+                    for (posSummary in posSummaries) {
+                        if (budget <= 0) break
+                        val taken = posSummary.meanings.take(budget)
+                        if (taken.isNotEmpty()) {
+                            out.add(posSummary.partOfSpeech to taken)
+                            budget -= taken.size
+                        }
                     }
+                    out
                 }
-                out
             }
             if ((cappedPosSummaries.isNotEmpty() || entry.machineTranslations.isNotEmpty()) && (entry.isArabicWord || showArabicTranslations)) {
                 val meaningsStyle = semantic.sections.styleFor(SectionKind.MEANINGS)
@@ -543,7 +551,7 @@ internal fun HeadwordCard(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    entry.machineTranslations.take(6).forEach { arText ->
+                                    entry.machineTranslations.forEach { arText ->
                                         Surface(
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 40.dp)
@@ -940,7 +948,9 @@ internal fun PosGroupCard(
             }
 
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier
+                    .padding(14.dp)
+                    .testTag("sense_list"),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 var shownMoreMeaningsHeader = false

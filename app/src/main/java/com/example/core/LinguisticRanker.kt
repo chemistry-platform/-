@@ -55,7 +55,15 @@ object LinguisticRanker {
     )
 
     private val TECHNICAL_LABELS = setOf(
-        "فني", "حوسبة", "أعمال ومالية", "قانون", "طب", "رياضة", "نحو ولغة", "رياضيات", "بحري"
+        "فني", "حوسبة", "أعمال ومالية", "قانون", "طب", "رياضة", "نحو ولغة", "رياضيات", "بحري", "سياسة", "عامية", "لهجة"
+    )
+
+    private val SPECIALIZED_DOMAIN_DEF_CLUES = listOf(
+        "computer program", "execute a computer", "computing", "software", "algorithm",
+        "database", "programming", "candidate in an election", "in an election",
+        "baseball", "cricket", "inning", "wicket", "touchdown", "basketball",
+        "stocking", "hosiery", "pantyhose", "nautical", "heraldry", "lawsuit",
+        "plaintiff", "defendant", "anatomy", "chromosome", "grammar", "linguistics"
     )
 
     private val FIGURATIVE_LABELS = setOf("مجازي", "اصطلاحي")
@@ -74,6 +82,14 @@ object LinguisticRanker {
             return true
         }
         return VULGAR_DEF_REGEX.containsMatchIn(sense.definition)
+    }
+
+    fun isSpecializedDomainSense(sense: SenseItem): Boolean {
+        if (sense.isTechnical) return true
+        if (sense.usageLabels.any { it in TECHNICAL_LABELS || it == "عامية" }) return true
+        val lower = sense.definition.lowercase(Locale.US)
+        if (SPECIALIZED_DOMAIN_DEF_CLUES.any { it in lower }) return true
+        return false
     }
 
     fun posPriority(pos: String): Int =
@@ -201,7 +217,9 @@ object LinguisticRanker {
 
         val isFig = sense.isFigurative || labels.any { it in FIGURATIVE_LABELS } ||
             defLower.startsWith("(figuratively)") || defLower.startsWith("(figurative)")
-        val isTech = sense.isTechnical || labels.any { it in TECHNICAL_LABELS }
+        val defLowerAll = sense.definition.lowercase(Locale.US)
+        val isTech = sense.isTechnical || labels.any { it in TECHNICAL_LABELS } ||
+            SPECIALIZED_DOMAIN_DEF_CLUES.any { it in defLowerAll }
 
         val note = sense.usageNote?.takeIf { it.isNotBlank() } ?: buildUsageNoteFromLabels(
             labels = labels,
@@ -378,14 +396,25 @@ object LinguisticRanker {
         if (!sense.definitionArabic.isNullOrBlank() && !sense.definitionArabicIsMachine) {
             score += 22
         }
+        // Everyday senses get a strong priority boost over specialized domain senses (computing, politics, baseball...) and archaic/rare senses
+        if (!isSpecializedDomainSense(sense) &&
+            !sense.isRareOrArchaic &&
+            sense.usageLabels.none { it in ARCHAIC_OR_RARE_LABELS } &&
+            !isVulgarOrOffensive(sense)
+        ) {
+            score += 45
+        }
+        // Preserve early dictionary order bonus (first core Wiktionary/FreeDict senses stay ahead)
+        score += maxOf(0, 14 - sense.index)
+
         // Examples and synonyms indicate well-established everyday senses
         if (sense.examples.isNotEmpty()) score += 10
         if (sense.synonyms.isNotEmpty()) score += 6
 
-        // Ranking order: everyday (0 penalty) > contextual > figurative (-18) > technical (-28) > archaic/rare (-60) > vulgar/offensive (-500)
+        // Ranking order: everyday (0 penalty) > figurative (-18) > specialized/technical (-60) > archaic/rare (-90) > vulgar/offensive (-500)
         if (sense.isFigurative) score -= 18
-        if (sense.isTechnical) score -= 28
-        if (sense.usageLabels.any { it in ARCHAIC_OR_RARE_LABELS }) score -= 60
+        if (sense.isTechnical || isSpecializedDomainSense(sense)) score -= 60
+        if (sense.usageLabels.any { it in ARCHAIC_OR_RARE_LABELS } || sense.isRareOrArchaic) score -= 90
         if (isVulgarOrOffensive(sense)) score -= 500
         if (sense.spellingVariantLabel != null) score -= 50
 
@@ -649,6 +678,25 @@ object LinguisticRanker {
         maxPerPos: Int = Int.MAX_VALUE,
         language: AppLanguage = AppLanguage.ENGLISH
     ): List<PosHeadwordMeanings> {
+        if (entry.isArabicWord && entry.shortEnglishEquivalents.isNotEmpty()) {
+            val primaryPos = entry.posGroups.firstOrNull()?.partOfSpeech?.ifBlank { "verb" } ?: "verb"
+            val primaryPosAr = entry.posGroups.firstOrNull()?.partOfSpeechArabic?.ifBlank { "فعل" } ?: "فعل"
+            val cleanEquivs = entry.shortEnglishEquivalents
+                .mapNotNull { SentenceVerificationGate.sanitizeWiktionaryArabicInflectionText(it) }
+                .distinctBy { it.lowercase(Locale.US) }
+                .take(minOf(6, maxPerPos))
+            if (cleanEquivs.isNotEmpty()) {
+                return listOf(
+                    PosHeadwordMeanings(
+                        partOfSpeech = primaryPos,
+                        partOfSpeechArabic = primaryPosAr,
+                        posBadgeLabel = formatPosBadgeLabel(primaryPos, primaryPosAr, language),
+                        meanings = cleanEquivs,
+                        isMachineOnly = false
+                    )
+                )
+            }
+        }
         if (entry.posGroups.isEmpty() || maxPerPos <= 0) return emptyList()
         val isTargetArabic = !entry.isArabicWord
 
@@ -674,17 +722,22 @@ object LinguisticRanker {
                 if (rawGloss.isEmpty()) continue
                 val pieces = splitConciseGlosses(rawGloss, isTargetArabic)
                 for (piece in pieces) {
-                    val key = meaningDedupKey(piece, isTargetArabic)
+                    val sanitized = if (entry.isArabicWord) {
+                        SentenceVerificationGate.sanitizeWiktionaryArabicInflectionText(piece) ?: continue
+                    } else {
+                        piece
+                    }
+                    val key = meaningDedupKey(sanitized, isTargetArabic)
                     if (key.isEmpty()) continue
                     val existing = bucket.keyToValue[key]
                     if (existing == null) {
                         if (bucket.keyToValue.size >= maxPerPos) break
-                        bucket.keyToValue[key] = piece
+                        bucket.keyToValue[key] = sanitized
                     } else if (isTargetArabic &&
                         !ArabicTextUtils.hasArabicDiacritics(existing) &&
-                        ArabicTextUtils.hasArabicDiacritics(piece)
+                        ArabicTextUtils.hasArabicDiacritics(sanitized)
                     ) {
-                        bucket.keyToValue[key] = piece
+                        bucket.keyToValue[key] = sanitized
                     }
                     if (sense.definitionArabicIsMachine) {
                         bucket.hasMachine = true
@@ -704,9 +757,14 @@ object LinguisticRanker {
             for (mt in entry.machineTranslations) {
                 val pieces = splitConciseGlosses(mt, isTargetArabic)
                 for (piece in pieces) {
-                    val key = meaningDedupKey(piece, isTargetArabic)
+                    val sanitized = if (entry.isArabicWord) {
+                        SentenceVerificationGate.sanitizeWiktionaryArabicInflectionText(piece) ?: continue
+                    } else {
+                        piece
+                    }
+                    val key = meaningDedupKey(sanitized, isTargetArabic)
                     if (key.isNotEmpty() && key !in allExistingKeys && primaryBucket.keyToValue.size < maxPerPos) {
-                        primaryBucket.keyToValue[key] = piece
+                        primaryBucket.keyToValue[key] = sanitized
                         allExistingKeys.add(key)
                         primaryBucket.hasMachine = true
                     }

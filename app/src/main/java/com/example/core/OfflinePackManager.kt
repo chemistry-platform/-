@@ -866,12 +866,12 @@ class OfflinePackManager(
                         summaryDef = arr.optJSONObject(0)?.optString("definition").orEmpty()
                     }
                 }
-                "collocations", "phrases", "idioms", "family", "confusables", "synonyms", "antonyms" -> {
+                "collocations", "phrases", "idioms", "family", "confusables", "synonyms", "antonyms", "shortEn" -> {
                     root.put(name, readStringArray(reader))
                 }
                 "colloquialArabic", "informalSlang", "usefulPhrases",
                 "compoundAdjectives", "compoundNouns", "compoundVerbs",
-                "relatedTerms", "variants" -> {
+                "relatedTerms", "variants", "verbForms" -> {
                     root.put(name, readObjectArray(reader))
                 }
                 "forms" -> {

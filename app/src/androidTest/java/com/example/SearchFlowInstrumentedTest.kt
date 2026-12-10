@@ -4,15 +4,18 @@ import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.example.core.AccountSession
 import com.example.core.AccountSessionStore
 import com.example.core.AppUpdateManager
@@ -55,7 +58,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
-import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
@@ -117,57 +119,12 @@ class SearchFlowInstrumentedTest {
             onPackCacheInvalidated = { repository.clearMemoryCaches() }
         )
 
-        val seedPack = """
-            {
-              "version": 4,
-              "packSchemaVersion": 4,
-              "packBuildId": "android-test-v4",
-              "words": [
-                {
-                  "word": "human",
-                  "lang": "en",
-                  "rank": 120,
-                  "senses": [
-                    {"pos": "noun", "def": "A person.", "ar": "إِنْسَان؛ بَشَر", "verified": true}
-                  ],
-                  "relatedTerms": [
-                    {
-                      "term": "humanity",
-                      "pos": "noun",
-                      "ar": "الإِنْسَانِيَّة",
-                      "def": "Human beings collectively.",
-                      "ex": "Acts of humanity inspire others.",
-                      "exAr": "أَعْمَالُ الإِنْسَانِيَّةِ تُلْهِمُ الآخَرِينَ."
-                    }
-                  ]
-                },
-                {
-                  "word": "go",
-                  "lang": "en",
-                  "rank": 20,
-                  "forms": [
-                    {"form": "goes", "label": "3rd sg."},
-                    {"form": "went", "label": "pa. t."},
-                    {"form": "gone", "label": "pa. pple."}
-                  ],
-                  "senses": [
-                    {
-                      "pos": "verb",
-                      "def": "To move from one place to another.",
-                      "ar": "يَذْهَب؛ يَنْطَلِق",
-                      "ex": "We go to school early.",
-                      "exAr": "نَذْهَبُ إِلَى المَدْرَسَةِ مُبَكِّرًا.",
-                      "verified": true
-                    }
-                  ]
-                }
-              ],
-              "idioms": [],
-              "reverse_ar": []
-            }
-        """.trimIndent()
+        val testAssets = InstrumentationRegistry.getInstrumentation().context.assets
         runBlocking {
-            packManager.importPackFromJsonStream(ByteArrayInputStream(seedPack.toByteArray()))
+            testAssets.open("test_dictionary_pack.json").use { stream ->
+                packManager.importPackFromJsonStream(stream)
+            }
+            packManager.refreshStatus()
         }
     }
 
@@ -178,7 +135,7 @@ class SearchFlowInstrumentedTest {
     }
 
     @Test
-    fun searchHumanThenGo_showsGoCleanlyWithUnifiedVerbFormsAndNoRawDots() {
+    fun searchHumanGoAndRun_showsEverydayFirst8InitialAndExpandsAll22() {
         val vm = WordDetailViewModel(
             repository = repository,
             translationManager = translationManager,
@@ -204,8 +161,9 @@ class SearchFlowInstrumentedTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("word_detail_result_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("entry_card").assertIsDisplayed()
 
-        // Replace inline search with "go" and submit via search button
+        // Search "go": no raw Wiktionary dots and VerbFormsSection present
         composeRule.onNodeWithTag("word_detail_search_field").performTextReplacement("go")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("word_detail_search_button").performClick()
@@ -216,10 +174,73 @@ class SearchFlowInstrumentedTest {
         }
         composeRule.waitForIdle()
 
-        // Confirm raw Wiktionary tag strings never appear
         composeRule.onAllNodesWithText("pa. pple.", substring = true).assertCountEquals(0)
         composeRule.onAllNodesWithText("pa. t.", substring = true).assertCountEquals(0)
-        // Confirm "Verb forms" section exists
+        composeRule.onNodeWithTag("word_detail_result_list")
+            .performScrollToNode(hasTestTag("verb_forms_section"))
+        composeRule.onNodeWithTag("verb_forms_section").assertIsDisplayed()
+
+        // Search "run": 8 initially visible with everyday sense #1, specialized sense #22 hidden behind "See more"
+        composeRule.onNodeWithTag("word_detail_search_field").performTextReplacement("run")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("word_detail_search_button").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            val s = vm.uiState.value
+            s is WordLoadState.Success && s.entry.word == "run"
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("word_detail_result_list")
+            .performScrollToNode(hasText("Move swiftly on foot", substring = true))
+        composeRule.onAllNodesWithText("unravel along a line of knitted stitches", substring = true).assertCountEquals(0)
+
+        composeRule.onNodeWithTag("word_detail_result_list")
+            .performScrollToNode(hasTestTag("pos_see_more_verb"))
+        composeRule.onNodeWithTag("see_more_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("pos_see_more_verb").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("word_detail_result_list")
+            .performScrollToNode(hasText("unravel along a line of knitted stitches", substring = true))
+        composeRule.onAllNodesWithText("unravel along a line of knitted stitches", substring = true)[0].assertIsDisplayed()
+    }
+
+    @Test
+    fun searchArabicInflection_yakul_resolvesToLemmaWithCleanEnglishAndVerbForms() {
+        val vm = WordDetailViewModel(
+            repository = repository,
+            translationManager = translationManager,
+            settingsPreferences = settings,
+            initialQuery = "ياكل",
+            offlinePackManager = packManager
+        )
+        runBlocking {
+            vm.uiState.first { it is WordLoadState.Success }
+        }
+
+        composeRule.setContent {
+            AlMakhzanjiTheme(themeMode = ThemeMode.DARK) {
+                WordDetailScreen(
+                    viewModel = vm,
+                    audioManager = audioManager,
+                    onBack = {},
+                    onOpenWord = { _, _, _ -> },
+                    onOpenSentence = {},
+                    onOpenLanguages = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inflected_form_header_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("form_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("entry_card").assertIsDisplayed()
+        composeRule.onAllNodesWithText("inflection of", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("ʔakala", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("/jaʔ.ku.lu/", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("eat", substring = true)[0].assertIsDisplayed()
+
         composeRule.onNodeWithTag("word_detail_result_list")
             .performScrollToNode(hasTestTag("verb_forms_section"))
         composeRule.onNodeWithTag("verb_forms_section").assertIsDisplayed()

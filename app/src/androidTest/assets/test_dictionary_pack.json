@@ -1,0 +1,178 @@
+{
+  "version": 4,
+  "packSchemaVersion": 4,
+  "packBuildId": "android-hermetic-test-v4",
+  "generated_at": "2026-12-10T00:00:00Z",
+  "words": [
+    {
+      "word": "human",
+      "lang": "en",
+      "rank": 120,
+      "senses": [
+        {"pos": "noun", "def": "A member of the species Homo sapiens; a person.", "ar": "إِنْسَان؛ بَشَر", "ex": "Every human deserves kindness and respect.", "exAr": "كُلُّ إِنْسَانٍ يَسْتَحِقُّ اللُّطْفَ وَالِاحْتِرَامَ.", "verified": true}
+      ],
+      "relatedTerms": [
+        {
+          "term": "humanity",
+          "pos": "noun",
+          "ar": "الإِنْسَانِيَّة",
+          "def": "Human beings collectively.",
+          "ex": "Acts of humanity inspire others.",
+          "exAr": "أَعْمَالُ الإِنْسَانِيَّةِ تُلْهِمُ الآخَرِينَ."
+        }
+      ]
+    },
+    {
+      "word": "go",
+      "lang": "en",
+      "rank": 20,
+      "forms": [
+        {"form": "goes", "label": "3rd sg."},
+        {"form": "went", "label": "pa. t."},
+        {"form": "gone", "label": "pa. pple."},
+        {"form": "going", "label": "pres. pple."}
+      ],
+      "senses": [
+        {
+          "pos": "verb",
+          "def": "To move or travel from one place to another.",
+          "ar": "يَذْهَب؛ يَنْطَلِق",
+          "ex": "We go to school early every morning.",
+          "exAr": "نَذْهَبُ إِلَى المَدْرَسَةِ مُبَكِّرًا كُلَّ صَبَاحٍ.",
+          "verified": true
+        },
+        {
+          "pos": "verb",
+          "def": "To leave or depart from a place.",
+          "ar": "يُغَادِر؛ يَرْحَل",
+          "ex": "I have to go home before dark.",
+          "exAr": "عَلَيَّ أَنْ أُغَادِرَ إِلَى المَنْزِلِ قَبْلَ الظَّلَامِ.",
+          "verified": true
+        }
+      ]
+    },
+    {
+      "word": "run",
+      "lang": "en",
+      "rank": 15,
+      "forms": [
+        {"form": "runs", "label": "3rd sg."},
+        {"form": "ran", "label": "pa. t."},
+        {"form": "running", "label": "pres. pple."}
+      ],
+      "senses": [
+        {"pos": "verb", "def": "To move swiftly on foot so that both feet leave the ground.", "ar": "يَجْرِي؛ يَرْكُض", "ex": "I run in the park every morning before breakfast.", "exAr": "أَجْرِي فِي الحَدِيقَةِ كُلَّ صَبَاحٍ قَبْلَ الفَطُورِ.", "verified": true},
+        {"pos": "verb", "def": "To operate or function continuously or properly.", "ar": "يَعْمَل؛ يَشْتَغِل", "ex": "This quiet engine can run all day without overheating.", "exAr": "يُمْكِنُ لِهَذَا المُحَرِّكِ الهَادِئِ أَنْ يَعْمَلَ طَوَالَ اليَوْمِ.", "verified": true},
+        {"pos": "verb", "def": "To manage or be in charge of an organization or business.", "ar": "يُدِير؛ يُشْرِفُ عَلَى", "ex": "She runs a busy bakery downtown.", "exAr": "هِيَ تُدِيرُ مَخْبَزًا مُزْدَحِمًا فِي وَسَطِ المَدِينَةِ.", "verified": true},
+        {"pos": "verb", "def": "To flow smoothly as a liquid or stream.", "ar": "يَسِيل؛ يَتَدَفَّق", "ex": "Clear water runs gently down the mountain stream.", "exAr": "يَجْرِي المَاءُ الصَّافِي بِهُدُوءٍ فِي الجَدْوَلِ الجَبَلِيِّ.", "verified": true},
+        {"pos": "verb", "def": "To hurry away in fear or escape from danger.", "ar": "يَهْرُب؛ يَفِرّ", "ex": "They had to run away when the storm struck.", "exAr": "اضْطَرُّوا إِلَى الهَرَبِ عِنْدَمَا ضَرَبَتِ العَاصِفَةُ.", "verified": true},
+        {"pos": "verb", "def": "To travel along a regular scheduled transport route.", "ar": "يَسِيرُ فِي خَطٍّ مُنْتَظِم", "ex": "The express train runs every twenty minutes.", "exAr": "يَسِيرُ القِطَارُ السَّرِيعُ كُلَّ عِشْرِينَ دَقِيقَةً.", "verified": true},
+        {"pos": "verb", "def": "To extend in space from one point to another.", "ar": "يَمْتَدّ", "ex": "A tall stone wall runs along the eastern border.", "exAr": "يَمْتَدُّ جِدَارٌ حَجَرِيٌّ طَوِيلٌ عَلَى طُولِ الحُدُودِ الشَّرْقِيَّةِ.", "verified": true},
+        {"pos": "verb", "def": "To pass through an experience or process quickly.", "ar": "يَمُرُّ بِـ", "ex": "Let me run through the checklist once more.", "exAr": "دَعْنِي أَمُرُّ عَلَى قَائِمَةِ التَّحَقُّقِ مَرَّةً أُخْرَى.", "verified": true},
+        {"pos": "verb", "def": "To continue to be valid for a period of time.", "ar": "يَسْتَمِرّ", "ex": "The warranty will run for two years.", "exAr": "يَسْتَمِرُّ الضَّمَانُ لِمُدَّةِ عَامَيْنِ.", "verified": true},
+        {"pos": "verb", "def": "To drive or take someone somewhere briefly.", "ar": "يُوصِلُ بِالسَّيَّارَة", "ex": "Could you run me to the station this afternoon?", "exAr": "هَلْ يُمْكِنُكَ إِيصَالِي إِلَى المَحَطَّةِ هَذَا المَسَاءَ؟", "verified": true},
+        {"pos": "verb", "def": "To spread color or dye when wet.", "ar": "يَسِيلُ لَوْنُهُ", "ex": "Dark ink can run if the page gets wet.", "exAr": "قَدْ يَسِيلُ الحِبْرُ الدَّاكِنُ إِذَا تَبَلَّلَتِ الصَّفْحَةُ.", "verified": true},
+        {"pos": "verb", "def": "To become scarce or completely used up.", "ar": "يَنْفَد؛ يَقِلّ", "ex": "Supplies began to run low before winter ended.", "exAr": "بَدَأَتِ الإِمْدَادَاتُ تَنْفَدُ قَبْلَ نِهَايَةِ الشِّتَاءِ.", "verified": true},
+        {"pos": "verb", "def": "To publish a story, column, or advertisement.", "ar": "يَنْشُر", "ex": "The newspaper decided to run her article on Monday.", "exAr": "قَرَّرَتِ الصَّحِيفَةُ نَشْرَ مَقَالَتِهَا يَوْمَ الإِثْنَيْنِ.", "verified": true},
+        {"pos": "verb", "def": "To compete in a race or athletic contest.", "ar": "يَتَسَابَق", "ex": "Twelve runners will run in the marathon finals.", "exAr": "سَيَتَسَابَقُ اثْنَا عَشَرَ عَدَّاءً فِي نِهَائِيَّاتِ المَارَاثُونِ.", "verified": true},
+        {"pos": "verb", "def": "To carry a temperature higher than normal.", "ar": "يُعَانِي حُمَّى", "ex": "The sick child began to run a mild fever.", "exAr": "بَدَأَ الطِّفْلُ المَرِيضُ يُعَانِي حُمَّى خَفِيفَةً.", "verified": true},
+        {"pos": "verb", "def": "To smuggle illegal goods across a border.", "ar": "يُهَرِّب", "ex": "Police stopped the gang trying to run contraband.", "exAr": "أَوْقَفَتِ الشُّرْطَةُ العِصَابَةَ التِي تُحَاوِلُ تَهْرِيبَ المَمْنُوعَاتِ.", "verified": true},
+        {"pos": "verb", "def": "To discharge watery mucus from the nose.", "ar": "يَرْشَح", "ex": "Cold wind makes my nose run.", "exAr": "الرِّيحُ البَارِدَةُ تَجْعَلُ أَنْفِي يَرْشَحُ.", "verified": true},
+        {"pos": "verb", "def": "To melt or become liquid from heat.", "ar": "يَذُوب", "ex": "Soft butter begins to run in a warm pan.", "exAr": "تَبْدَأُ الزُّبْدَةُ اللَّيِّنَةُ بِالذَّوَبَانِ فِي مِقْلَاةٍ دَافِئَةٍ.", "verified": true},
+        {"pos": "verb", "def": "To execute a computer program or software command.", "ar": "يُشَغِّلُ بَرْنَامَجًا", "ex": "You can run this script directly from your terminal.", "exAr": "يُمْكِنُكَ تَشْغِيلُ هَذَا البَرْنَامَجِ النَّصِّيِّ مُبَاشَرَةً مِنْ طَرْفِيَّتِكَ.", "tags": ["computing"], "verified": true},
+        {"pos": "verb", "def": "To compete as a candidate in an election.", "ar": "يَتَرَشَّحُ لِمَنْصِب", "ex": "She plans to run for governor in the autumn election.", "exAr": "تُخَطِّطُ لِلتَّرَشُّحِ لِمَنْصِبِ الحَاكِمِ فِي انْتِخَابَاتِ الخَرِيفِ.", "tags": ["politics"], "verified": true},
+        {"pos": "verb", "def": "To carry the ball across the field to score in football or rugby.", "ar": "يَحْمِلُ الكُرَةَ رَكْضًا", "ex": "The quarterback tried to run for a first down.", "exAr": "حَاوَلَ اللَّاعِبُ الجَرْيَ بِالكُرَةِ لِتَحْقِيقِ التَّقَدُّمِ.", "tags": ["sports"], "verified": true},
+        {"pos": "verb", "def": "To unravel along a line of knitted stitches in hosiery.", "ar": "يَنْسَلُّ الخَيْطُ (الْجَوَارِب)", "ex": "Silk stockings run quickly when snagged on rough wood.", "exAr": "تَنْسَلُّ الجَوَارِبُ الحَرِيرِيَّةُ سَرِيعًا عِنْدَ تَعَلُّقِهَا بِخَشَبٍ خَشِنٍ.", "tags": ["textiles"], "verified": true}
+      ]
+    },
+    {
+      "word": "play",
+      "lang": "en",
+      "rank": 25,
+      "forms": [
+        {"form": "plays", "label": "3rd sg."},
+        {"form": "played", "label": "pa. t."},
+        {"form": "playing", "label": "pres. pple."}
+      ],
+      "senses": [
+        {"pos": "verb", "def": "To engage in activity for enjoyment and recreation.", "ar": "يَلْعَب؛ يَلْهُو", "ex": "Children play happily in the courtyard.", "exAr": "يَلْعَبُ الأَطْفَالُ بِسَعَادَةٍ فِي الفِنَاءِ.", "verified": true},
+        {"pos": "verb", "def": "To perform on a musical instrument.", "ar": "يَعْزِف", "ex": "She plays the oud beautifully.", "exAr": "تَعْزِفُ عَلَى العُودِ بِجَمَالٍ.", "verified": true}
+      ]
+    },
+    {
+      "word": "hand-made",
+      "lang": "en",
+      "rank": 1500,
+      "senses": [
+        {"pos": "adjective", "def": "Made by hand rather than by machine.", "ar": "مَصْنُوعٌ يَدَوِيًّا", "ex": "They bought a hand-made ceramic bowl.", "exAr": "اشْتَرَوْا وَعَاءً خَزَفِيًّا مَصْنُوعًا يَدَوِيًّا.", "verified": true}
+      ]
+    },
+    {
+      "word": "أَكَلَ",
+      "lang": "ar",
+      "rank": 40,
+      "shortEn": ["eat", "consume", "have a meal", "erode"],
+      "verbForms": [
+        {"name": "Past", "nameAr": "الماضي", "form": "أَكَلَ", "meaning": "ate", "tense": "Past simple", "ex": "أَكَلَ الوَلَدُ التُّفَّاحَةَ.", "exAr": "The boy ate the apple."},
+        {"name": "Present", "nameAr": "المضارع", "form": "يَأْكُلُ", "meaning": "eats", "tense": "Present simple", "ex": "يَأْكُلُ الفَوَاكِهَ كُلَّ يَوْمٍ.", "exAr": "He eats fruit every day."},
+        {"name": "Imperative", "nameAr": "الأمر", "form": "كُلْ", "meaning": "eat!", "tense": "Imperative", "ex": "كُلْ طَعَامًا صِحِّيًّا.", "exAr": "Eat healthy food."},
+        {"name": "Masdar", "nameAr": "المصدر", "form": "أَكْل", "meaning": "eating", "tense": "Verbal Noun", "ex": "الأَكْلُ الصِّحِّيُّ مُفِيدٌ.", "exAr": "Healthy eating is beneficial."},
+        {"name": "Active participle", "nameAr": "اسم الفاعل", "form": "آكِل", "meaning": "eater", "tense": "Participle", "ex": "هو آكِلُ عُشْبٍ.", "exAr": "It is a herbivore."},
+        {"name": "Passive participle", "nameAr": "اسم المفعول", "form": "مَأْكُول", "meaning": "eaten / edible", "tense": "Participle", "ex": "هَذَا طَعَامٌ مَأْكُولٌ.", "exAr": "This is edible food."}
+      ],
+      "senses": [
+        {"pos": "verb", "def": "تَنَاوَلَ الطَّعَامَ", "ar": "to eat, consume food", "ex": "أَكَلْنَا العَشَاءَ مَعًا.", "exAr": "We ate dinner together.", "verified": true},
+        {"pos": "verb", "def": "قَضَمَ أَوْ بَدَّدَ تَدْرِيجِيًّا", "ar": "to erode, corrode, eat away", "ex": "أَكَلَ الصَّدَأُ الحَدِيدَ.", "exAr": "Rust ate away the iron.", "verified": true}
+      ]
+    },
+    {
+      "word": "يَأْكُلُ",
+      "lang": "ar",
+      "rank": 41,
+      "inflectionOf": {
+        "base": "أَكَلَ",
+        "voc": "يَأْكُلُ",
+        "label": "third-person masculine singular non-past active indicative",
+        "labelAr": "المضارع للمفرد الغائب",
+        "meaning": "eats"
+      },
+      "senses": []
+    },
+    {
+      "word": "كَتَبَ",
+      "lang": "ar",
+      "rank": 50,
+      "shortEn": ["write", "compose", "record", "inscribe"],
+      "verbForms": [
+        {"name": "Past", "nameAr": "الماضي", "form": "كَتَبَ", "meaning": "wrote", "tense": "Past simple", "ex": "كَتَبَ الرِّسَالَةَ بِأَنَاقَةٍ.", "exAr": "He wrote the letter neatly."},
+        {"name": "Present", "nameAr": "المضارع", "form": "يَكْتُبُ", "meaning": "writes", "tense": "Present simple", "ex": "يَكْتُبُ المُلَاحَظَاتِ سَرِيعًا.", "exAr": "He writes notes quickly."},
+        {"name": "Imperative", "nameAr": "الأمر", "form": "اُكْتُبْ", "meaning": "write!", "tense": "Imperative", "ex": "اُكْتُبِ اسْمَكَ هُنَا.", "exAr": "Write your name here."},
+        {"name": "Masdar", "nameAr": "المصدر", "form": "كِتَابَة", "meaning": "writing", "tense": "Verbal Noun", "ex": "الكِتَابَةُ الوَاضِحَةُ مُهِمَّةٌ.", "exAr": "Clear writing is important."},
+        {"name": "Active participle", "nameAr": "اسم الفاعل", "form": "كَاتِب", "meaning": "writer", "tense": "Participle", "ex": "هُوَ كَاتِبٌ مَشْهُورٌ.", "exAr": "He is a famous writer."},
+        {"name": "Passive participle", "nameAr": "اسم المفعول", "form": "مَكْتُوب", "meaning": "written / letter", "tense": "Participle", "ex": "هَذَا عَقْدٌ مَكْتُوبٌ.", "exAr": "This is a written contract."}
+      ],
+      "senses": [
+        {"pos": "verb", "def": "دَوَّنَ بِالحُرُوفِ وَالكَلِمَاتِ", "ar": "to write, record, compose", "ex": "كَتَبَتْ قِصَّةً قَصِيرَةً.", "exAr": "She wrote a short story.", "verified": true}
+      ]
+    },
+    {
+      "word": "ذَهَبَ",
+      "lang": "ar",
+      "rank": 55,
+      "shortEn": ["go", "leave", "depart", "travel"],
+      "verbForms": [
+        {"name": "Past", "nameAr": "الماضي", "form": "ذَهَبَ", "meaning": "went", "tense": "Past simple", "ex": "ذَهَبَ إِلَى المَكْتَبَةِ.", "exAr": "He went to the library."},
+        {"name": "Present", "nameAr": "المضارع", "form": "يَذْهَبُ", "meaning": "goes", "tense": "Present simple", "ex": "يَذْهَبُ بِالقِطَارِ.", "exAr": "He goes by train."},
+        {"name": "Imperative", "nameAr": "الأمر", "form": "اِذْهَبْ", "meaning": "go!", "tense": "Imperative", "ex": "اِذْهَبْ مُبَكِّرًا.", "exAr": "Go early."},
+        {"name": "Masdar", "nameAr": "المصدر", "form": "ذَهَاب", "meaning": "going", "tense": "Verbal Noun", "ex": "الذَّهَابُ وَالإِيَابُ.", "exAr": "Going and returning."},
+        {"name": "Active participle", "nameAr": "اسم الفاعل", "form": "ذَاهِب", "meaning": "going", "tense": "Participle", "ex": "أَنَا ذَاهِبٌ الآنَ.", "exAr": "I am going now."},
+        {"name": "Passive participle", "nameAr": "اسم المفعول", "form": "مَذْهَب", "meaning": "doctrine / path", "tense": "Participle", "ex": "لَهُ مَذْهَبٌ وَاضِحٌ.", "exAr": "He has a clear path."}
+      ],
+      "senses": [
+        {"pos": "verb", "def": "تَوَجَّهَ إِلَى مَكَانٍ مَا", "ar": "to go, depart, travel", "ex": "ذَهَبُوا إِلَى المَطَارِ.", "exAr": "They went to the airport.", "verified": true}
+      ]
+    }
+  ],
+  "idioms": [],
+  "reverse_ar": []
+}

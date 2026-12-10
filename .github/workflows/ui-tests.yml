@@ -11,6 +11,10 @@ on:
       - master
   workflow_dispatch:
 
+env:
+  JAVA_TOOL_OPTIONS: "-Djava.awt.headless=true"
+  GRADLE_OPTS: "-Djava.awt.headless=true"
+
 jobs:
   pack-and-robolectric-tests:
     name: Pack Gates & Robolectric Compose UI Tests

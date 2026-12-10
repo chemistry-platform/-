@@ -295,6 +295,7 @@ data class WordEntry(
     val tags: List<String> = emptyList(),
     val frequencyRank: Int = Int.MAX_VALUE,
     val wordForms: List<WordFormItem> = emptyList(),
+    val shortEnglishEquivalents: List<String> = emptyList(),
     val machineTranslations: List<String> = emptyList(),
     val missingTranslationPack: Boolean = false,
     val posGroups: List<PosSenseGroup> = emptyList(),
