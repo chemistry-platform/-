@@ -698,6 +698,7 @@ class WordDetailViewModel(
                 )
                 val merged = (loaded + entry.phrasalVerbsAndIdioms)
                     .distinctBy { it.phrase.trim().lowercase(Locale.US) }
+                    .sortedWith(compareByDescending<PhraseDetailItem> { it.arabicVerified })
                 _phrasalDetails.value = merged
             } finally {
                 _isLoadingPhrasals.value = false

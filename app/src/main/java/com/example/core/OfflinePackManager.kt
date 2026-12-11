@@ -1019,6 +1019,8 @@ class OfflinePackManager(
         var exAr = ""
         var cat = "IDIOM"
         var rank = Int.MAX_VALUE
+        var arStatus = ""
+        var arabicVerifiedFlag: Boolean? = null
         try {
             while (reader.hasNext()) {
                 when (reader.nextName()) {
@@ -1030,6 +1032,8 @@ class OfflinePackManager(
                     "exAr", "exampleArabic" -> exAr = readStringOrNull(reader).orEmpty().trim()
                     "cat", "category" -> cat = readStringOrNull(reader).orEmpty().trim().ifBlank { "IDIOM" }
                     "rank", "frequencyRank" -> rank = readIntOrDefault(reader, Int.MAX_VALUE)
+                    "arStatus" -> arStatus = readStringOrNull(reader).orEmpty().trim()
+                    "arabicVerified" -> arabicVerifiedFlag = readBooleanOrDefault(reader, true)
                     else -> reader.skipValue()
                 }
             }
@@ -1044,6 +1048,12 @@ class OfflinePackManager(
             .filter { it.isNotBlank() }
             .joinToString(" ")
         val tokensSearch = if (tokens.isNotBlank()) " $tokens " else ""
+        val isArabicVerified = when {
+            arabicVerifiedFlag != null -> arabicVerifiedFlag && arMeaning.isNotBlank()
+            arStatus.equals("arabic_unverified", ignoreCase = true) -> false
+            arStatus.equals("verified", ignoreCase = true) -> arMeaning.isNotBlank()
+            else -> arMeaning.isNotBlank()
+        }
         return PackIdiomEntity(
             phrase = lower,
             normalizedPhrase = lower,
@@ -1054,7 +1064,8 @@ class OfflinePackManager(
             exampleArabic = ArabicTextUtils.isolateBidiTokens(exAr),
             category = cat,
             frequencyRank = rank,
-            tokensSearch = tokensSearch
+            tokensSearch = tokensSearch,
+            arabicVerified = isArabicVerified
         )
     }
 

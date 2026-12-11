@@ -173,6 +173,31 @@
       ]
     }
   ],
-  "idioms": [],
+  "idioms": [
+    {
+      "phrase": "human touch",
+      "cat": "IDIOM",
+      "rank": 2200,
+      "def": "A warm and sympathetic personal quality.",
+      "ar": "لَمْسَةٌ إِنْسَانِيَّة",
+      "defAr": "تَعَاطُفٌ وَدِفْءٌ شَخْصِيّ",
+      "ex": "Her letters always carried a gentle human touch.",
+      "exAr": "كَانَتْ رَسَائِلُهَا تَحْمِلُ دَائِمًا لَمْسَةً إِنْسَانِيَّةً لَطِيفَةً.",
+      "arStatus": "verified",
+      "arabicVerified": true
+    },
+    {
+      "phrase": "only human",
+      "cat": "IDIOM",
+      "rank": 3500,
+      "def": "Accepting human imperfection; prone to making mistakes.",
+      "ar": "",
+      "defAr": "",
+      "ex": "Forgive him; he is only human.",
+      "exAr": "",
+      "arStatus": "arabic_unverified",
+      "arabicVerified": false
+    }
+  ],
   "reverse_ar": []
 }

@@ -1796,7 +1796,7 @@ class LexiconRepository(
                 phrase = phrase,
                 englishMeaning = strictItem.englishMeaning,
                 arabicMeaning = strictItem.arabicMeaning,
-                isArabicMachine = false,
+                isArabicMachine = strictItem.isArabicMachine,
                 missingArabicPack = !online && !packReady && strictItem.englishMeaning.isNotBlank() && strictItem.arabicMeaning.isNullOrBlank(),
                 noMeaningFound = strictItem.noMeaningFound,
                 example = strictItem.example,
@@ -3998,9 +3998,12 @@ class LexiconRepository(
         // 1b. Offline pack_idioms (>= 30k phrases)
         dao.getPackIdiomExact(key)?.let { packIdiom ->
             val engDef = packIdiom.englishDefinition.trim()
-            var arMeaning = packIdiom.arabicMeaning.trim().takeIf { it.isNotBlank() }
+            val packAr = packIdiom.arabicMeaning.trim().takeIf { it.isNotBlank() }
+            var arMeaning = packAr
+            var fromRuntimeMt = false
             if (arMeaning == null && engDef.isNotBlank() && (effectivePackReady || isOnline)) {
                 arMeaning = translateDefinitionOnlyToArabic(engDef)
+                fromRuntimeMt = !arMeaning.isNullOrBlank()
             }
             val exAr = packIdiom.exampleArabic.trim().takeIf { it.isNotBlank() }
             val noMeaning = engDef.isBlank() && arMeaning.isNullOrBlank()
@@ -4008,7 +4011,7 @@ class LexiconRepository(
                 phrase = packIdiom.phrase,
                 englishMeaning = engDef,
                 arabicMeaning = arMeaning,
-                isArabicMachine = false,
+                isArabicMachine = fromRuntimeMt,
                 example = packIdiom.exampleSentence,
                 exampleArabic = exAr,
                 exampleIsMachine = false,
@@ -4016,7 +4019,8 @@ class LexiconRepository(
                 category = packIdiom.category.ifBlank { category },
                 usageExplanation = if (noMeaning) null else "تعبير اصطلاحي يُفهم معناه من السياق لا من الترجمة الحرفية",
                 grammarStructure = grammarHint,
-                noMeaningFound = noMeaning
+                noMeaningFound = noMeaning,
+                arabicVerified = packIdiom.arabicVerified && !packAr.isNullOrBlank()
             )
         }
 
@@ -4024,21 +4028,25 @@ class LexiconRepository(
         dao.getOfflinePackWord(key)?.let { parseOfflinePackEntity(it) }?.let { packEntry ->
             val s = packEntry.posGroups.firstOrNull()?.senses?.firstOrNull()
             if (s != null && (s.definition.isNotBlank() || !s.definitionArabic.isNullOrBlank())) {
-                var arMeaning = s.definitionArabic?.takeIf { it.isNotBlank() }
+                val baseAr = s.definitionArabic?.takeIf { it.isNotBlank() }
+                var arMeaning = baseAr
+                var fromRuntimeMt = false
                 if (arMeaning == null && s.definition.isNotBlank() && (effectivePackReady || isOnline)) {
                     arMeaning = translateDefinitionOnlyToArabic(s.definition)
+                    fromRuntimeMt = !arMeaning.isNullOrBlank()
                 }
                 return@withContext PhraseDetailItem(
                     phrase = cleaned,
                     englishMeaning = s.definition,
                     arabicMeaning = arMeaning,
-                    isArabicMachine = false,
+                    isArabicMachine = fromRuntimeMt,
                     example = s.examples.firstOrNull().orEmpty(),
                     isIdiom = category == "IDIOM",
                     category = category,
                     usageExplanation = s.usageNote,
                     grammarStructure = grammarHint,
-                    noMeaningFound = false
+                    noMeaningFound = false,
+                    arabicVerified = !baseAr.isNullOrBlank()
                 )
             }
         }
@@ -4101,9 +4109,12 @@ class LexiconRepository(
         }
 
         // 3. Only translate the English DEFINITION (never the raw idiom words)
-        var arMeaning = firstSense.definitionArabic?.takeIf { it.isNotBlank() }
+        val wiktArMeaning = firstSense.definitionArabic?.takeIf { it.isNotBlank() }
+        var arMeaning = wiktArMeaning
+        var fromRuntimeMt = false
         if (arMeaning == null && engDef.isNotBlank() && (effectivePackReady || isOnline)) {
             arMeaning = translateDefinitionOnlyToArabic(engDef)
+            fromRuntimeMt = !arMeaning.isNullOrBlank()
         }
 
         if (finalExample.isNotBlank() && finalExArabic.isNullOrBlank() && (effectivePackReady || isOnline)) {
@@ -4130,7 +4141,7 @@ class LexiconRepository(
             phrase = cleaned,
             englishMeaning = engDef,
             arabicMeaning = arMeaning,
-            isArabicMachine = false,
+            isArabicMachine = fromRuntimeMt,
             example = finalExample,
             exampleArabic = finalExArabic,
             exampleIsMachine = false,
@@ -4139,7 +4150,8 @@ class LexiconRepository(
             category = resolvedCategory,
             usageExplanation = usageExplanation,
             grammarStructure = grammarHint,
-            noMeaningFound = false
+            noMeaningFound = false,
+            arabicVerified = !wiktArMeaning.isNullOrBlank()
         )
         saveSourceCache(key, SRC_PHRASE_DETAIL, json.encodeToString(item))
         item
@@ -5966,36 +5978,39 @@ class LexiconRepository(
         }
         val packItems = validPackIdioms
             .filter { p ->
-                p.phrase.trim().lowercase(Locale.US) !in usefulSetEn &&
+                !p.phrase.trim().equals(word, ignoreCase = true) &&
+                    p.phrase.trim().lowercase(Locale.US) !in usefulSetEn &&
                     !p.category.equals("USEFUL_PHRASE", ignoreCase = true) &&
                     !ContextualTranslationAnalyzer.isUsefulConversationalPhrase(p.phrase, p.englishDefinition) &&
-                    p.englishDefinition.isNotBlank() &&
-                    p.arabicMeaning.isNotBlank() &&
-                    p.exampleSentence.isNotBlank() &&
-                    p.exampleArabic.isNotBlank()
+                    p.englishDefinition.isNotBlank()
             }
             .map { p ->
                 val cat = p.category.ifBlank { "IDIOM" }
                 val curatedMatch = ContextualTranslationAnalyzer.lookupCuratedIdiom(p.phrase, isArabic = false)
+                val resolvedArMeaning = p.arabicMeaning.trim().takeIf { it.isNotBlank() }
+                    ?: curatedMatch?.arabicMeaning?.takeIf { it.isNotBlank() }
+                val resolvedVerified = (p.arabicVerified || curatedMatch != null) && !resolvedArMeaning.isNullOrBlank()
                 val resolvedArExp = p.explanationArabic.ifBlank {
                     curatedMatch?.explanationArabic.orEmpty()
                 }.takeIf { it.isNotBlank() }?.let { ArabicTextUtils.isolateBidiTokens(it) }
                 PhraseDetailItem(
                     phrase = p.phrase,
                     englishMeaning = p.englishDefinition,
-                    arabicMeaning = ArabicTextUtils.isolateBidiTokens(p.arabicMeaning),
+                    arabicMeaning = resolvedArMeaning?.let { ArabicTextUtils.isolateBidiTokens(it) },
                     isArabicMachine = false,
                     example = p.exampleSentence,
-                    exampleArabic = ArabicTextUtils.isolateBidiTokens(p.exampleArabic),
+                    exampleArabic = p.exampleArabic.takeIf { it.isNotBlank() }?.let { ArabicTextUtils.isolateBidiTokens(it) },
                     exampleIsMachine = false,
                     isIdiom = !cat.equals("PHRASAL_VERB", ignoreCase = true),
                     category = cat,
                     usageExplanation = resolvedArExp,
-                    grammarStructure = LinguisticRanker.inferGrammarStructure(p.phrase, cat)
+                    grammarStructure = LinguisticRanker.inferGrammarStructure(p.phrase, cat),
+                    arabicVerified = resolvedVerified
                 )
             }
         val initialPhrasalAndIdiomItems = (curatedItems + packItems)
             .distinctBy { it.phrase.trim().lowercase(Locale.US) }
+            .sortedWith(compareByDescending<PhraseDetailItem> { it.arabicVerified })
 
         val wkFamily = wiktionary?.derivedWords.orEmpty().map {
             WordFamilyItem(word = it, partOfSpeech = "", partOfSpeechArabic = "مشتق")

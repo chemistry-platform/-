@@ -112,7 +112,8 @@ data class PackIdiomEntity(
     val exampleArabic: String = "",
     val category: String = "IDIOM",
     val frequencyRank: Int = Int.MAX_VALUE,
-    val tokensSearch: String = ""
+    val tokensSearch: String = "",
+    val arabicVerified: Boolean = true
 )
 
 /**

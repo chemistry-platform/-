@@ -91,6 +91,7 @@ import com.example.core.AudioPlayerManager
 import com.example.core.CompoundWordEngine
 import com.example.core.LinguisticRanker
 import com.example.core.OfflinePackState
+import com.example.core.StaticLabels
 import com.example.data.repository.WordLoadState
 import com.example.domain.model.CompoundSummaryItem
 import com.example.domain.model.SenseItem
@@ -310,7 +311,7 @@ fun WordDetailScreen(
                                     }
                                 },
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .testTag("word_detail_search_button")
                             ) {
                                 Icon(
@@ -630,10 +631,14 @@ fun WordDetailScreen(
                             }
                         }
                         val phrasalVerbItems = remember(displayPhrasals) {
-                            displayPhrasals.filter { !it.isIdiom && it.category != "IDIOM" && it.category != "COMPOUND" }
+                            displayPhrasals
+                                .filter { !it.isIdiom && it.category != "IDIOM" && it.category != "COMPOUND" }
+                                .sortedByDescending { it.arabicVerified }
                         }
                         val idiomItems = remember(displayPhrasals) {
-                            displayPhrasals.filter { it.isIdiom || it.category == "IDIOM" }
+                            displayPhrasals
+                                .filter { it.isIdiom || it.category == "IDIOM" }
+                                .sortedByDescending { it.arabicVerified }
                         }
                         val compoundDetailItems = remember(displayPhrasals) {
                             displayPhrasals.filter { it.category == "COMPOUND" }
@@ -1136,6 +1141,15 @@ fun WordDetailScreen(
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                             visibleItems.forEachIndexed { idx, item ->
+                                                val showMorePhrasalsHeader = !item.arabicVerified &&
+                                                    (idx == 0 || visibleItems[idx - 1].arabicVerified)
+                                                if (showMorePhrasalsHeader) {
+                                                    MoreUnverifiedPhrasesHeader(
+                                                        titleEn = "More phrasal verbs",
+                                                        titleAr = StaticLabels.arabicFor("more phrasal verbs"),
+                                                        testTag = "more_phrasals_header"
+                                                    )
+                                                }
                                                 PhrasalIdiomDetailCard(
                                                     item = item,
                                                     showArabicTranslations = showArabicTranslations,
@@ -1222,6 +1236,15 @@ fun WordDetailScreen(
                                                 }
                                             }
                                             visibleItems.forEachIndexed { idx, item ->
+                                                val showMoreIdiomsHeader = !item.arabicVerified &&
+                                                    (idx == 0 || visibleItems[idx - 1].arabicVerified)
+                                                if (showMoreIdiomsHeader) {
+                                                    MoreUnverifiedPhrasesHeader(
+                                                        titleEn = "More idioms",
+                                                        titleAr = StaticLabels.arabicFor("more idioms"),
+                                                        testTag = "more_idioms_header"
+                                                    )
+                                                }
                                                 PhrasalIdiomDetailCard(
                                                     item = item,
                                                     showArabicTranslations = showArabicTranslations,
@@ -2076,6 +2099,48 @@ fun WordDetailScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun MoreUnverifiedPhrasesHeader(
+    titleEn: String,
+    titleAr: String,
+    testTag: String
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 2.dp)
+            .testTag(testTag),
+        color = colors.surfaceVariant,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, semantic.divider)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = titleEn,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onSurface
+                )
+                if (titleAr.isNotBlank()) {
+                    Text(
+                        text = titleAr,
+                        style = ArabicSublineStyle,
+                        color = semantic.definitionTranslation
+                    )
+                }
+            }
+        }
     }
 }
 

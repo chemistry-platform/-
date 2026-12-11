@@ -47,7 +47,7 @@ MAX_EXAMPLES_PER_SENSE = 1
 MAX_REVERSE_FORMS = 60_000
 MAX_REVERSE_MATCHES = 24
 MAX_MT_SENSES = 150_000
-MAX_MT_IDIOMS = 15_000
+MAX_MT_IDIOMS = 50_000
 DEFAULT_MT_WALL_SECONDS = 1500.0
 
 KAIKKI_EN_URL = "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz"
@@ -1167,6 +1167,7 @@ def resolve_inflected_phrasal_base(
     fo_base_hint: str = "",
     fo_label_hint: str = "",
     known_base_phrases: set = None,
+    pos: str = "",
 ) -> tuple:
     """
     Detects whether `phrase` is an inflected multi-word verb/phrasal (e.g. 'divided up',
@@ -1187,6 +1188,10 @@ def resolve_inflected_phrasal_base(
 
     if has_any_form_of_sense and fo_base_hint:
         return True, fo_base_hint, fo_label_hint or "form"
+
+    pos_low = (pos or "").strip().lower()
+    if pos_low in {"noun", "adj", "adjective", "adv", "adverb", "proverb", "prep_phrase", "interj"}:
+        return False, "", ""
 
     head = parts[0]
     rest = " ".join(parts[1:])
@@ -2098,6 +2103,26 @@ CURATED_CORE_IDIOMS = {
     },
 }
 
+try:
+    from curated_idioms_phrasals_data import (
+        CURATED_IDIOMS_1500,
+        CURATED_PHRASAL_VERBS_800,
+        TOP_100_PHRASAL_VERBS,
+    )
+except ImportError:
+    CURATED_IDIOMS_1500 = {}
+    CURATED_PHRASAL_VERBS_800 = {}
+    TOP_100_PHRASAL_VERBS = {}
+
+ALL_CURATED_IDIOMS_MAP = {}
+for _ck, _cv in CURATED_IDIOMS_1500.items():
+    ALL_CURATED_IDIOMS_MAP[_ck] = _cv
+for _ck, _cv in CURATED_PHRASAL_VERBS_800.items():
+    ALL_CURATED_IDIOMS_MAP[_ck] = _cv
+for _ck, _cv in CURATED_CORE_IDIOMS.items():
+    ALL_CURATED_IDIOMS_MAP[_ck] = _cv
+CURATED_ALL_IDIOM_KEYS = frozenset(ALL_CURATED_IDIOMS_MAP.keys())
+
 CURATED_USEFUL_PHRASES = {
     "eat": [
         {
@@ -2159,13 +2184,13 @@ def is_noise_or_mnemonic_idiom(phrase: str, eng_def: str = "", tags: set = None,
     song/band/album/film titles, proper nouns, and sentence fragments that are not true idioms.
     """
     p = re.sub(r"\s+", " ", (phrase or "").strip().lower())
-    if not p or p in CURATED_CORE_IDIOMS:
+    if not p or p in CURATED_ALL_IDIOM_KEYS:
         return False
     if p in NOISE_MNEMONIC_PHRASES:
         return True
     d = (eng_def or "").lower()
     tset = {str(t).lower() for t in (tags or ())}
-    if pos in PROPER_NOUN_POS or ("proper noun" in tset and p not in CURATED_CORE_IDIOMS):
+    if pos in PROPER_NOUN_POS or ("proper noun" in tset and p not in CURATED_ALL_IDIOM_KEYS):
         return True
     noise_markers = (
         "mnemonic", "bass clef", "treble clef", "musical staff", "spaces of the",
@@ -2177,7 +2202,11 @@ def is_noise_or_mnemonic_idiom(phrase: str, eng_def: str = "", tags: set = None,
         return True
     if tset & {"mnemonic", "internet-slang", "meme"} and "idiom" not in tset and "idiomatic" not in tset:
         return True
-    if len(p.split()) > 9:
+    if p in {"rin in", "rin on", "rin out", "rin away"}:
+        return True
+    if ("scots" in tset or "(scots)" in d or "dialectal" in d) and "idiom" not in tset and "idiomatic" not in tset:
+        return True
+    if len(p.split()) > 9 and not (pos == "proverb" or ("proverb" in tset) or ("idiom" in tset) or ("idiomatic" in tset)):
         return True
     return False
 
@@ -2216,7 +2245,7 @@ def classify_multiword_term_vs_idiom(
         "human resources",
     }:
         return "related_term"
-    if p in CURATED_CORE_IDIOMS:
+    if p in CURATED_ALL_IDIOM_KEYS:
         return "idiom"
     tset = {str(t).lower() for t in (tags or ())}
     if pos in ("idiom", "proverb"):
@@ -4633,28 +4662,36 @@ def process_kaikki_english(
                             counters["routed_related_terms"] += 1
                     else:
                         cat = detect_idiom_category(lower, pos, list(all_entry_tags) + entry_tags, first_eng_def)
-                        existing_i = idioms_map.get(lower)
-                        if existing_i is None:
-                            idioms_map[lower] = {
-                                "phrase": lower,
-                                "def": first_eng_def,
-                                "defAr": "",
-                                "ar": first_ar_meaning,
-                                "ex": first_ex,
-                                "exAr": first_ex_ar,
-                                "cat": cat,
-                                "pos": pos,
-                                "rank": rank if rank != 999999 else 45000 + len(idioms_map),
-                            }
-                        else:
-                            if not existing_i.get("ar") and first_ar_meaning:
-                                existing_i["ar"] = first_ar_meaning
-                            if not existing_i.get("ex") and first_ex:
-                                existing_i["ex"] = first_ex
-                            if not existing_i.get("exAr") and first_ex_ar:
-                                existing_i["exAr"] = first_ex_ar
-                            if len(first_eng_def) > len(existing_i.get("def", "")):
-                                existing_i["def"] = first_eng_def
+                        keep_as_idiom_or_phrasal = (
+                            cat in ("IDIOM", "PHRASAL_VERB")
+                            or is_idiomatic_entry
+                            or lower in CURATED_ALL_IDIOM_KEYS
+                            or (cat == "PHRASE" and pos in ("phrase", "prep_phrase", "interj"))
+                        )
+                        if keep_as_idiom_or_phrasal:
+                            existing_i = idioms_map.get(lower)
+                            if existing_i is None:
+                                idioms_map[lower] = {
+                                    "phrase": lower,
+                                    "def": first_eng_def,
+                                    "defAr": "",
+                                    "ar": first_ar_meaning,
+                                    "ex": first_ex,
+                                    "exAr": first_ex_ar,
+                                    "cat": cat,
+                                    "pos": pos,
+                                    "tags": sorted(all_entry_tags),
+                                    "rank": rank if rank != 999999 else 45000 + len(idioms_map),
+                                }
+                            else:
+                                if not existing_i.get("ar") and first_ar_meaning:
+                                    existing_i["ar"] = first_ar_meaning
+                                if not existing_i.get("ex") and first_ex:
+                                    existing_i["ex"] = first_ex
+                                if not existing_i.get("exAr") and first_ex_ar:
+                                    existing_i["exAr"] = first_ex_ar
+                                if len(first_eng_def) > len(existing_i.get("def", "")):
+                                    existing_i["def"] = first_eng_def
 
             # Single words (and idiomatic phrases with rank <= 45k) go into `words_map`
             if (not is_multiword or (mw_kind == "idiom" and (is_idiomatic_entry or (has_wikt_ar and rank <= 45_000)))) and not is_noise_or_mnemonic_idiom(lower, first_eng_def, all_entry_tags, pos) and not is_useful_conversational_phrase(lower, pos, first_eng_def):
@@ -4851,7 +4888,7 @@ def fold_and_prune_inflected_idioms(idioms_map: dict, words_map: dict, counters:
     known_bases = set(idioms_map.keys())
     to_fold = []
     for phrase, meta in list(idioms_map.items()):
-        if phrase in CURATED_CORE_IDIOMS:
+        if phrase in CURATED_ALL_IDIOM_KEYS:
             continue
         is_infl, base_phr, fo_lbl = resolve_inflected_phrasal_base(
             phrase=phrase,
@@ -5285,11 +5322,16 @@ def enrich_and_prune_coverage(
                     mt_senses_used += 1
 
         # Pass 2a: Remaining words (rank > 10k) first 3 senses, then Pass 2b: remaining senses within budget
+        # Reserve >= 35% of wall_budget_seconds for idioms/phrasal verbs so senses never starve idioms in CI.
         for pass_first3 in (True, False):
             if mt_senses_used >= MAX_MT_SENSES or translator.budget_exhausted:
                 break
+            if translator.wall_budget_seconds > 0 and (time.monotonic() - translator.start_time) > (translator.wall_budget_seconds * 0.65):
+                break
             for key, entry in en_entries:
                 if mt_senses_used >= MAX_MT_SENSES or translator.budget_exhausted:
+                    break
+                if translator.wall_budget_seconds > 0 and (time.monotonic() - translator.start_time) > (translator.wall_budget_seconds * 0.65):
                     break
                 senses = entry.get("senses") or []
                 target_slice = senses[:3] if pass_first3 else senses[3:]
@@ -5297,6 +5339,8 @@ def enrich_and_prune_coverage(
                     continue
                 for s in target_slice:
                     if mt_senses_used >= MAX_MT_SENSES or translator.budget_exhausted:
+                        break
+                    if translator.wall_budget_seconds > 0 and (time.monotonic() - translator.start_time) > (translator.wall_budget_seconds * 0.65):
                         break
                     domain = translator.infer_domain(s.get("_tags") or s.get("tags") or s.get("def") or "")
                     if _fill_sense_via_mt(s, domain_hint=domain):
@@ -5339,16 +5383,28 @@ def enrich_and_prune_coverage(
         words_map.pop(key, None)
         counters["removed_empty_words"] += 1
 
-    # Enrich and prune idioms -> move non-idiomatic multi-word terms to relatedTerms, filter noise, require clean & complete ar + defAr + ex + exAr
+    # Enrich and keep ALL valid idioms, proverbs, and phrasal verbs:
+    # 1) Move non-idiomatic multi-word terms to relatedTerms; filter noise/mnemonics & form-of leaks
+    # 2) Fill Arabic in priority order: Wiktionary -> curated lists -> CI round-trip MT of English definition
+    # 3) If Arabic still does not verify, KEEP the entry with clean English definition & mark "arabic_unverified"
     idiom_items = sorted(
         idioms_map.items(),
-        key=lambda kv: (0 if kv[1].get("ar") else 1, kv[1].get("rank", 999999), kv[0]),
+        key=lambda kv: (
+            0 if kv[1].get("ar") else 1,
+            0 if kv[1].get("cat") in ("IDIOM", "PHRASAL_VERB") else 1,
+            kv[1].get("rank", 999999),
+            kv[0],
+        ),
     )
     mt_idioms_used = 0
     for phrase, meta in idiom_items:
         eng_def, _ = strip_definition_markers(meta.get("def") or "")
         meta["def"] = eng_def
-        if is_noise_or_mnemonic_idiom(phrase, eng_def):
+        if not eng_def or extract_form_of_info(eng_def, None, lang="en")[0]:
+            idioms_map.pop(phrase, None)
+            counters["removed_noise_idioms"] += 1
+            continue
+        if is_noise_or_mnemonic_idiom(phrase, eng_def, pos=meta.get("pos") or ""):
             idioms_map.pop(phrase, None)
             counters["removed_noise_idioms"] += 1
             continue
@@ -5357,6 +5413,8 @@ def enrich_and_prune_coverage(
             counters["repaired_glosses"] += 1
         def_ar, _ = repair_arabic_explanation((meta.get("defAr") or "").strip(), max_words=32)
         ex = (meta.get("ex") or "").strip()
+        if ex and is_template_example(ex):
+            ex = ""
         ex_ar, _ = repair_arabic_explanation((meta.get("exAr") or "").strip(), max_words=32)
 
         if is_useful_conversational_phrase(phrase, eng_def=eng_def):
@@ -5377,7 +5435,10 @@ def enrich_and_prune_coverage(
             counters["moved_useful_phrases"] += 1
             continue
 
-        if phrase not in CURATED_CORE_IDIOMS and classify_multiword_term_vs_idiom(phrase, meta.get("pos") or "phrase", set(), eng_def) == "related_term":
+        if phrase not in CURATED_ALL_IDIOM_KEYS and (
+            meta.get("cat") == "COMPOUND"
+            or classify_multiword_term_vs_idiom(phrase, meta.get("pos") or "phrase", set(), eng_def) == "related_term"
+        ):
             idioms_map.pop(phrase, None)
             counters["moved_terms_to_related"] += 1
             if ar and has_arabic(ar) and is_clean_arabic_gloss(ar, max_words=10):
@@ -5399,53 +5460,62 @@ def enrich_and_prune_coverage(
             continue
 
         if not ex and phrase in tatoeba_examples:
-            ex, t_ex_ar = tatoeba_examples[phrase][0]
-            if not ex_ar and t_ex_ar:
-                ex_ar, _ = repair_arabic_explanation(t_ex_ar, max_words=32)
+            t_ex, t_ex_ar = tatoeba_examples[phrase][0]
+            if t_ex and not is_template_example(t_ex):
+                ex = t_ex
+                if not ex_ar and t_ex_ar:
+                    ex_ar, _ = repair_arabic_explanation(t_ex_ar, max_words=32)
 
-        # Attempt round-trip verified translations ONLY if within MT budget
-        if (translator.available or translator.cache) and not translator.budget_exhausted and (mt_idioms_used < MAX_MT_IDIOMS or phrase in CURATED_CORE_IDIOMS):
+        # Attempt round-trip verified translations of English definition within reserved MT budget
+        if (translator.available or translator.cache) and not translator.budget_exhausted and (mt_idioms_used < MAX_MT_IDIOMS or phrase in CURATED_ALL_IDIOM_KEYS):
             domain = translator.infer_domain(eng_def)
-            if (not ar or not is_clean_arabic_gloss(ar, max_words=10)) and eng_def:
+            ar_missing = (not ar or not is_clean_arabic_gloss(ar, max_words=10) or _has_repeated_arabic_words(ar))
+            if ar_missing and eng_def:
                 _exp_i, _gloss_i = translator.translate_definition_and_gloss_verified(eng_def, domain_hint=domain)
                 cand_ar = _gloss_i or _exp_i
                 ar, _ = repair_arabic_gloss(cand_ar, max_items=4)
+                if _exp_i and (not def_ar or not has_arabic(def_ar) or _has_repeated_arabic_words(def_ar)):
+                    def_ar, _ = repair_arabic_explanation(_exp_i, max_words=32)
                 mt_idioms_used += 1
-            if ar and is_clean_arabic_gloss(ar, max_words=10) and eng_def and (not def_ar or not has_arabic(def_ar)):
+            elif ar and is_clean_arabic_gloss(ar, max_words=10) and eng_def and (not def_ar or not has_arabic(def_ar) or _has_repeated_arabic_words(def_ar)):
                 raw_da = translator.translate_definition_verified(eng_def, domain_hint=domain) or ar
                 def_ar, _ = repair_arabic_explanation(raw_da, max_words=32)
                 mt_idioms_used += 1
-            if ar and is_clean_arabic_gloss(ar, max_words=10) and ex and (not ex_ar or not has_arabic(ex_ar)):
+            if ar and is_clean_arabic_gloss(ar, max_words=10) and ex and (not ex_ar or not has_arabic(ex_ar) or _has_repeated_arabic_words(ex_ar)):
                 raw_ea = translator.translate_definition_verified(ex, domain_hint=domain)
                 ex_ar, _ = repair_arabic_explanation(raw_ea, max_words=32)
-                mt_idioms_used += 1
 
-        # Keep ONLY complete & clean idioms passing the same strict Arabic checks as the hard gate
-        is_complete = bool(
-            ar and is_clean_arabic_gloss(ar, max_words=10) and not _has_repeated_arabic_words(ar)
-            and def_ar and has_arabic(def_ar) and is_clean_arabic_explanation(def_ar, max_words=32) and not _has_repeated_arabic_words(def_ar)
-            and ex and not is_template_example(ex)
-            and ex_ar and has_arabic(ex_ar) and not _has_repeated_arabic_words(ex_ar)
-        )
-        if is_complete:
+        ar_is_clean = bool(ar and is_clean_arabic_gloss(ar, max_words=10) and not _has_repeated_arabic_words(ar))
+        def_ar_is_clean = bool(def_ar and has_arabic(def_ar) and is_clean_arabic_explanation(def_ar, max_words=32) and not _has_repeated_arabic_words(def_ar))
+        ex_ar_is_clean = bool(ex and ex_ar and has_arabic(ex_ar) and not _has_repeated_arabic_words(ex_ar))
+
+        meta["ex"] = ex
+        if ar_is_clean:
             meta["ar"] = isolate_bidi_latin(ar)
-            meta["defAr"] = isolate_bidi_latin(def_ar)
-            meta["ex"] = ex
-            meta["exAr"] = isolate_bidi_latin(ex_ar)
+            meta["defAr"] = isolate_bidi_latin(def_ar) if def_ar_is_clean else ""
+            meta["exAr"] = isolate_bidi_latin(ex_ar) if ex_ar_is_clean else ""
+            meta["arStatus"] = "verified"
+            meta["arabicVerified"] = True
         else:
-            idioms_map.pop(phrase, None)
-            counters["removed_incomplete_idioms"] += 1
+            # Never store corrupt/repeated Arabic AND never delete a real idiom just because Arabic failed to verify
+            meta["ar"] = ""
+            meta["defAr"] = ""
+            meta["exAr"] = ""
+            meta["arStatus"] = "arabic_unverified"
+            meta["arabicVerified"] = False
+            counters["unverified_ar_idioms"] = counters.get("unverified_ar_idioms", 0) + 1
 
     translator.save_cache()
     print(
         f"[prune] repaired_glosses={counters['repaired_glosses']:,}, "
         f"unverified_ar_senses={counters['unverified_ar_senses']:,}, "
+        f"unverified_ar_idioms={counters.get('unverified_ar_idioms', 0):,}, "
         f"rejected_external_examples={counters['rejected_external_examples']:,}, "
         f"moved_terms_to_related={counters['moved_terms_to_related']:,}, "
-        f"removed_incomplete_idioms={counters['removed_incomplete_idioms']:,}, "
         f"removed_noise_idioms={counters['removed_noise_idioms']:,}, "
         f"removed_empty_words={counters['removed_empty_words']:,}, "
         f"mt_filled_senses={counters['mt_filled_senses']:,}, "
+        f"mt_idioms_used={mt_idioms_used:,}, "
         f"mt_rejected_rt={translator.rejected_round_trip:,}"
     )
 
@@ -5455,27 +5525,62 @@ def enrich_and_prune_coverage(
 # ==============================================================================
 
 def apply_curated_idioms(idioms_map: dict):
-    for phrase, meta in CURATED_CORE_IDIOMS.items():
+    for phrase, meta in ALL_CURATED_IDIOMS_MAP.items():
         existing = idioms_map.get(phrase)
+        target_pos = "verb" if meta["cat"] == "PHRASAL_VERB" else "phrase"
         if existing is None:
             idioms_map[phrase] = {
-                "phrase": phrase,
+                "phrase": meta.get("phrase") or phrase,
                 "def": meta["def"],
                 "defAr": isolate_bidi_latin(meta["defAr"]),
                 "ar": isolate_bidi_latin(meta["ar"]),
                 "ex": meta["ex"],
                 "exAr": isolate_bidi_latin(meta["exAr"]),
                 "cat": meta["cat"],
+                "pos": target_pos,
+                "arStatus": "verified",
+                "arabicVerified": True,
                 "rank": 400,
             }
         else:
-            existing["ar"] = isolate_bidi_latin(meta["ar"])
-            existing["defAr"] = isolate_bidi_latin(meta["defAr"])
-            if not existing.get("def"):
+            # Priority 1: keep clean Wiktionary Arabic if present (except golden core); otherwise Priority 2: curated Arabic
+            ex_ar_val = (existing.get("ar") or "").strip()
+            has_clean_wikt_ar = (
+                phrase not in CURATED_CORE_IDIOMS
+                and bool(ex_ar_val)
+                and is_clean_arabic_gloss(ex_ar_val, max_words=10)
+                and not _has_repeated_arabic_words(ex_ar_val)
+            )
+            if has_clean_wikt_ar:
+                existing["ar"] = isolate_bidi_latin(ex_ar_val)
+            else:
+                existing["ar"] = isolate_bidi_latin(meta["ar"])
+
+            ex_def_ar = (existing.get("defAr") or "").strip()
+            has_clean_wikt_def_ar = (
+                phrase not in CURATED_CORE_IDIOMS
+                and bool(ex_def_ar)
+                and is_clean_arabic_explanation(ex_def_ar, max_words=32)
+                and not _has_repeated_arabic_words(ex_def_ar)
+            )
+            if has_clean_wikt_def_ar:
+                existing["defAr"] = isolate_bidi_latin(ex_def_ar)
+            else:
+                existing["defAr"] = isolate_bidi_latin(meta["defAr"])
+
+            if not (existing.get("def") or "").strip():
                 existing["def"] = meta["def"]
-            existing["ex"] = meta["ex"]
-            existing["exAr"] = isolate_bidi_latin(meta["exAr"])
+            if not (existing.get("ex") or "").strip() or is_template_example(existing.get("ex") or ""):
+                existing["ex"] = meta["ex"]
+                existing["exAr"] = isolate_bidi_latin(meta["exAr"])
+            elif not (existing.get("exAr") or "").strip() or _has_repeated_arabic_words(existing.get("exAr") or ""):
+                existing["exAr"] = isolate_bidi_latin(meta["exAr"])
+
             existing["cat"] = meta["cat"]
+            if not (existing.get("pos") or "").strip():
+                existing["pos"] = target_pos
+            existing["arStatus"] = "verified"
+            existing["arabicVerified"] = True
             existing["rank"] = min(existing.get("rank", 999999), 400)
 
 
@@ -5878,25 +5983,47 @@ def vocalize_pack_and_reconcile_reverse(
                 pieces = [_vocalize_sense_term(p, w_l, s_pos) for p in re.split(r"[؛;،]", ar_val) if p.strip()]
                 s["ar"] = "؛ ".join(dict.fromkeys(pieces))
     for phrase, meta in list(idioms_map.items()):
+        eng_def_chk = (meta.get("def") or "").strip()
+        if not eng_def_chk or extract_form_of_info(eng_def_chk, None, lang="en")[0]:
+            idioms_map.pop(phrase, None)
+            continue
+        if phrase not in CURATED_ALL_IDIOM_KEYS and (
+            meta.get("cat") == "COMPOUND"
+            or classify_multiword_term_vs_idiom(phrase, pos=meta.get("pos", ""), eng_def=eng_def_chk) == "related_term"
+        ):
+            idioms_map.pop(phrase, None)
+            continue
+
         if meta.get("ar"):
             pieces = [_vocalize_sense_term(p) for p in re.split(r"[؛;]", meta["ar"]) if p.strip()]
             new_ar = isolate_bidi_latin("؛ ".join(dict.fromkeys(pieces)))
             if is_clean_arabic_gloss(new_ar, max_words=10) and not _has_repeated_arabic_words(new_ar):
                 meta["ar"] = new_ar
+
         ar_chk = (meta.get("ar") or "").strip()
         def_ar_chk = (meta.get("defAr") or "").strip()
         ex_chk = (meta.get("ex") or "").strip()
         ex_ar_chk = (meta.get("exAr") or "").strip()
-        eng_def_chk = (meta.get("def") or "").strip()
-        is_valid_idiom = bool(
-            ar_chk and is_clean_arabic_gloss(ar_chk, max_words=10) and not _has_repeated_arabic_words(ar_chk)
-            and def_ar_chk and has_arabic(def_ar_chk) and is_clean_arabic_explanation(def_ar_chk, max_words=32) and not _has_repeated_arabic_words(def_ar_chk)
-            and ex_chk and not is_template_example(ex_chk)
-            and ex_ar_chk and has_arabic(ex_ar_chk) and not _has_repeated_arabic_words(ex_ar_chk)
-            and not (phrase not in CURATED_CORE_IDIOMS and classify_multiword_term_vs_idiom(phrase, pos=meta.get("pos", ""), eng_def=eng_def_chk) == "related_term")
-        )
-        if not is_valid_idiom:
-            idioms_map.pop(phrase, None)
+        if ex_chk and is_template_example(ex_chk):
+            ex_chk = ""
+            meta["ex"] = ""
+
+        ar_is_clean = bool(ar_chk and is_clean_arabic_gloss(ar_chk, max_words=10) and not _has_repeated_arabic_words(ar_chk))
+        def_ar_is_clean = bool(def_ar_chk and has_arabic(def_ar_chk) and is_clean_arabic_explanation(def_ar_chk, max_words=32) and not _has_repeated_arabic_words(def_ar_chk))
+        ex_ar_is_clean = bool(ex_chk and ex_ar_chk and has_arabic(ex_ar_chk) and not _has_repeated_arabic_words(ex_ar_chk))
+
+        if ar_is_clean:
+            meta["ar"] = isolate_bidi_latin(ar_chk)
+            meta["defAr"] = isolate_bidi_latin(def_ar_chk) if def_ar_is_clean else ""
+            meta["exAr"] = isolate_bidi_latin(ex_ar_chk) if ex_ar_is_clean else ""
+            meta["arStatus"] = "verified"
+            meta["arabicVerified"] = True
+        else:
+            meta["ar"] = ""
+            meta["defAr"] = ""
+            meta["exAr"] = ""
+            meta["arStatus"] = "arabic_unverified"
+            meta["arabicVerified"] = False
 
     # Reconcile reverse_ar dictionary per match cleanly
     reconciled = defaultdict(dict)
@@ -7282,19 +7409,64 @@ def evaluate_pack_quality_gates(
         if not ({"plays", "played", "playing"} <= pf):
             golden_forms_ok = False
 
-    # Terms listed as idioms check + unverified Arabic on idioms
+    # Terms listed as idioms check + unverified/corrupt Arabic on idioms
     terms_listed_as_idioms = []
     idioms_with_unverified_arabic = []
     idioms_with_unverified_arabic_samples = []
+    corrupt_idiom_arabic = []
+    phrasals_by_base_verb = defaultdict(int)
+    idioms_kept_count = len(idioms_map)
+    phrasal_verbs_kept_count = 0
     for p, meta in idioms_map.items():
-        if classify_multiword_term_vs_idiom(p, pos=meta.get("pos", ""), eng_def=meta.get("def", "")) == "related_term":
+        if p not in CURATED_ALL_IDIOM_KEYS and classify_multiword_term_vs_idiom(p, pos=meta.get("pos", ""), eng_def=meta.get("def", "")) == "related_term":
             terms_listed_as_idioms.append(p)
-        if not is_clean_arabic_gloss(meta.get("ar") or "", max_words=10) or _has_repeated_arabic_words(meta.get("defAr") or "") or _has_repeated_arabic_words(meta.get("exAr") or ""):
+        ar_s = (meta.get("ar") or "").strip()
+        def_ar_s = (meta.get("defAr") or "").strip()
+        ex_ar_s = (meta.get("exAr") or "").strip()
+        is_verified = (
+            bool(meta.get("arabicVerified", bool(ar_s)))
+            and meta.get("arStatus") != "arabic_unverified"
+            and bool(ar_s)
+        )
+        is_phrasal = (
+            (meta.get("cat") or "").upper() == "PHRASAL_VERB"
+            or normalize_pos_tag(meta.get("pos") or "") == "verb"
+        )
+        if is_phrasal:
+            phrasal_verbs_kept_count += 1
+        bad_reasons = []
+        if ar_s and (not is_clean_arabic_gloss(ar_s, max_words=10) or _has_repeated_arabic_words(ar_s)):
+            bad_reasons.append(f"dirty_ar={ar_s!r}")
+        if def_ar_s and (not is_clean_arabic_explanation(def_ar_s, max_words=32) or _has_repeated_arabic_words(def_ar_s)):
+            bad_reasons.append(f"dirty_defAr={def_ar_s[:40]!r}")
+        if ex_ar_s and _has_repeated_arabic_words(ex_ar_s):
+            bad_reasons.append(f"dirty_exAr={ex_ar_s[:40]!r}")
+        if is_verified and not ar_s:
+            bad_reasons.append("verified_flag_without_ar")
+        if bad_reasons:
+            corrupt_idiom_arabic.append(f"{p}: {', '.join(bad_reasons)}")
+
+        if is_verified and not bad_reasons:
+            if is_phrasal:
+                first_tok = p.strip().lower().split()[0] if p.strip() else ""
+                if first_tok:
+                    phrasals_by_base_verb[first_tok] += 1
+        else:
             idioms_with_unverified_arabic.append(p)
             if len(idioms_with_unverified_arabic_samples) < 50:
                 idioms_with_unverified_arabic_samples.append(
-                    f"{p} | ar={(meta.get('ar') or '')!r} | defAr={(meta.get('defAr') or '')[:50]!r} | exAr={(meta.get('exAr') or '')[:50]!r}"
+                    f"{p} | status={meta.get('arStatus', 'verified')} | ar={ar_s!r} | def={(meta.get('def') or '')[:50]!r}"
                 )
+
+    top100_phrasal_total = len(TOP_100_PHRASAL_VERBS)
+    top100_phrasal_ok = 0
+    top100_phrasal_failures = []
+    for bv in sorted(TOP_100_PHRASAL_VERBS.keys()):
+        cnt = phrasals_by_base_verb.get(bv, 0)
+        if cnt >= 8:
+            top100_phrasal_ok += 1
+        else:
+            top100_phrasal_failures.append(f"{bv}:{cnt}/8")
 
     # Golden related terms check ("human")
     human_entry = words_map.get("human")
@@ -7324,7 +7496,15 @@ def evaluate_pack_quality_gates(
     known_bases = set(idioms_map.keys())
     inflected_idiom_leaks = [
         p for p, meta in idioms_map.items()
-        if resolve_inflected_phrasal_base(p, meta.get("def", ""), known_base_phrases=known_bases)[0]
+        if (
+            p not in CURATED_ALL_IDIOM_KEYS
+            and resolve_inflected_phrasal_base(
+                p,
+                meta.get("def", ""),
+                known_base_phrases=known_bases,
+                pos=meta.get("pos", ""),
+            )[0]
+        )
         or p in {"eats with", "eats at", "eats away", "eats into", "eats in", "eats of", "eats from", "eats for"}
     ]
     noise_idiom_leaks = [
@@ -7415,55 +7595,74 @@ def evaluate_pack_quality_gates(
     compressed_mb = round(compressed_bytes / (1024 * 1024), 2) if compressed_bytes else 0.0
     size_ok = compressed_bytes == 0 or compressed_bytes < 80 * 1024 * 1024
 
+    curated_idioms_count = len(CURATED_IDIOMS_1500)
+    curated_phrasals_count = len(CURATED_PHRASAL_VERBS_800)
+    is_full_pack = en_words >= 5000
+    is_fixture_or_full = is_full_pack or len(idioms_map) >= 1000
+    idioms_min_req = 5000 if is_full_pack else (1500 if is_fixture_or_full else 15)
+    phrasals_min_req = 3000 if is_full_pack else (800 if is_fixture_or_full else 0)
+
     gates = [
-        {"name": "lemma_hijack_cases", "value": str(len(lemma_hijack_cases)), "threshold": "== 0", "passed": len(lemma_hijack_cases) == 0, "hard": True},
-        {"name": "dialect_forms_merged_into_other_entries", "value": str(len(dialect_forms_merged_cases)), "threshold": "== 0", "passed": len(dialect_forms_merged_cases) == 0, "hard": True},
-        {"name": "golden_forms_ok", "value": str(golden_forms_ok), "threshold": "True", "passed": golden_forms_ok, "hard": True},
-        {"name": "terms_listed_as_idioms", "value": str(len(terms_listed_as_idioms)), "threshold": "== 0", "passed": len(terms_listed_as_idioms) == 0, "hard": True},
-        {"name": "alternative_form_entries_listed", "value": str(len(alternative_form_entries_listed)), "threshold": "== 0", "passed": len(alternative_form_entries_listed) == 0, "hard": True},
-        {"name": "idioms_with_unverified_arabic", "value": str(len(idioms_with_unverified_arabic)), "threshold": "== 0", "passed": len(idioms_with_unverified_arabic) == 0, "hard": True},
-        {"name": "golden_related_terms_ok", "value": str(golden_related_terms_ok), "threshold": "True", "passed": golden_related_terms_ok, "hard": True},
-        {"name": "repeated_word_ar_glosses", "value": str(len(repeated_word_ar_glosses)), "threshold": "== 0", "passed": len(repeated_word_ar_glosses) == 0, "hard": True},
-        {"name": "marker_or_paren_ar_glosses", "value": str(len(marker_or_paren_ar_glosses)), "threshold": "== 0", "passed": len(marker_or_paren_ar_glosses) == 0, "hard": True},
-        {"name": "example_sense_mismatches", "value": str(len(example_sense_mismatches)), "threshold": "== 0", "passed": len(example_sense_mismatches) == 0, "hard": True},
-        {"name": "first_sense_is_basic_for_golden_verbs", "value": f"{golden_10_first_sense_ok}/10", "threshold": "10/10", "passed": golden_10_first_sense_ok == 10, "hard": True},
-        {"name": "arabic_forms_resolved_to_lemma", "value": f"{arabic_forms_resolved_pct}% ({ar_forms_ok}/{len(required_ar_forms)})", "threshold": "100.0%", "passed": arabic_forms_resolved_pct == 100.0, "hard": True},
-        {"name": "raw_inflection_text_in_entries", "value": str(len(raw_inflection_leaks)), "threshold": "== 0", "passed": len(raw_inflection_leaks) == 0, "hard": True},
-        {"name": "template_examples", "value": str(len(template_examples)), "threshold": "== 0", "passed": len(template_examples) == 0, "hard": True},
-        {"name": "label_chip_mismatches", "value": str(len(label_chip_mismatches)), "threshold": "== 0", "passed": len(label_chip_mismatches) == 0, "hard": True},
-        {"name": "duplicate_or_self_synonyms", "value": str(len(duplicate_or_self_synonyms)), "threshold": "== 0", "passed": len(duplicate_or_self_synonyms) == 0, "hard": True},
-        {"name": "pronunciation_bracket_or_aspiration_leaks", "value": str(len(pronunciation_bracket_leaks)), "threshold": "== 0", "passed": len(pronunciation_bracket_leaks) == 0, "hard": True},
-        {"name": "idioms_complete_pct", "value": f"{idioms_complete_pct}% ({idioms_complete}/{len(idioms_map)})", "threshold": "100.0%", "passed": len(idioms_map) > 0 and idioms_complete_pct == 100.0, "hard": True},
-        {"name": "noise_idiom_leaks", "value": str(len(noise_idiom_leaks)), "threshold": "== 0", "passed": len(noise_idiom_leaks) == 0, "hard": True},
-        {"name": "ambiguous_skeletons_diacritized_pct", "value": f"{ambiguous_diacritized_pct}% ({ambiguous_voc_forms}/{ambiguous_total_forms})", "threshold": ">= 97.0%", "passed": collision_stats.get("ambiguous_skeletons", 0) > 0 and ambiguous_diacritized_pct >= 97.0, "hard": True},
-        {"name": "diacritized_top10k_pct", "value": f"{diacritized_top10k_pct}%", "threshold": ">= 80.0%", "passed": diacritized_top10k_pct >= 80.0, "hard": True},
-        {"name": "diacritized_reverse_pct", "value": f"{diacritized_reverse_pct}%", "threshold": ">= 60.0%", "passed": diacritized_reverse_pct >= 60.0, "hard": True},
-        {"name": "form_of_leaks", "value": str(len(form_of_leaks)), "threshold": "== 0", "passed": len(form_of_leaks) == 0, "hard": True},
-        {"name": "inflected_idiom_leaks", "value": str(len(inflected_idiom_leaks)), "threshold": "== 0", "passed": len(inflected_idiom_leaks) == 0, "hard": True},
-        {"name": "invented_verb_forms", "value": str(len(invented_verb_forms)), "threshold": "== 0", "passed": len(invented_verb_forms) == 0, "hard": True},
-        {"name": "duplicate_pos_blocks", "value": str(len(duplicate_pos_blocks)), "threshold": "== 0", "passed": len(duplicate_pos_blocks) == 0, "hard": True},
-        {"name": "verb_order_failures", "value": str(len(verb_order_failures)), "threshold": "== 0", "passed": len(verb_order_failures) == 0, "hard": True},
-        {"name": "dialect_order_failures", "value": str(len(dialect_order_failures)), "threshold": "== 0", "passed": len(dialect_order_failures) == 0, "hard": True},
-        {"name": "golden_verbs_present", "value": f"{len(GOLDEN_VERBS_30) - len(missing_golden)}/30", "threshold": "30/30", "passed": len(missing_golden) == 0, "hard": True},
-        {"name": "golden_verbs_18_senses_15", "value": f"{golden_18_rich_count}/18", "threshold": "18/18", "passed": golden_18_rich_count == len(GOLDEN_18_VERBS), "hard": True},
-        {"name": "murr_variants_present", "value": str(murr_variants_present), "threshold": ">= 3", "passed": murr_variants_present >= 3, "hard": True},
-        {"name": "golden_colloquial_ok", "value": str(golden_colloquial_ok), "threshold": "True", "passed": golden_colloquial_ok, "hard": True},
-        {"name": "golden_idioms_15", "value": f"{len(GOLDEN_15_IDIOMS) - len(missing_golden_idioms)}/15", "threshold": "15/15", "passed": golden_idioms_present, "hard": True},
-        {"name": "compounds_count", "value": f"{compounds_count:,}", "threshold": ">= 20000", "passed": compounds_count >= 20_000, "hard": True},
-        {"name": "compounds_with_arabic_pct", "value": f"{compounds_with_arabic_pct}%", "threshold": "100.0%", "passed": compounds_count > 0 and compounds_with_arabic_pct == 100.0, "hard": True},
-        {"name": "golden_compounds_passed", "value": f"{golden_compounds_ok}/20", "threshold": "20/20", "passed": golden_compounds_ok == len(GOLDEN_20_COMPOUNDS), "hard": True},
-        {"name": "compound_variant_resolution_pct", "value": f"{compound_variant_resolution_pct}%", "threshold": "100.0%", "passed": compound_variant_resolution_pct == 100.0, "hard": True},
-        {"name": "compressed_size_mb", "value": f"{compressed_mb} MB", "threshold": "< 80.0 MB", "passed": size_ok, "hard": True},
-        # Soft / informational richness & coverage metrics (do not fail build when unverified English senses are retained)
-        {"name": "senses_with_arabic_pct", "value": f"{senses_with_arabic_pct}%", "threshold": ">= 90.0% (soft)", "passed": senses_with_arabic_pct >= 90.0, "hard": False},
-        {"name": "top10k_first3_arabic_pct", "value": f"{top10k_first3_arabic_pct}% ({top10k_first3_senses_with_ar}/{top10k_first3_senses_total})", "threshold": "100.0% (soft)", "passed": top10k_first3_arabic_pct == 100.0 and top10k_first3_senses_total > 0, "hard": False},
-        {"name": "top10k_short_ar_verified_pct", "value": f"{top10k_short_ar_verified_pct}% ({top10k_short_ar_verified}/{top10k_senses_checked})", "threshold": ">= 85.0% (soft)", "passed": top10k_senses_checked > 0 and top10k_short_ar_verified_pct >= 85.0, "hard": False},
-        {"name": "avg_senses_per_verb_top2000", "value": f"{avg_senses_verb_top2k}", "threshold": ">= 10.0 (soft)", "passed": avg_senses_verb_top2k >= 10.0, "hard": False},
-        {"name": "avg_senses_per_noun_top5000", "value": f"{avg_senses_noun_top5k}", "threshold": ">= 5.0 (soft)", "passed": avg_senses_noun_top5k >= 5.0, "hard": False},
-        {"name": "top_100_verbs_and_nouns_with_10_senses_pct", "value": f"{top_100_rich_pct}% ({top100_rich_ok}/{top100_rich_checked})", "threshold": ">= 80.0% (soft)", "passed": top_100_rich_pct >= 80.0, "hard": False},
+        {"name": "lemma_hijack_cases", "value": str(len(lemma_hijack_cases)), "threshold": "== 0", "passed": len(lemma_hijack_cases) == 0, "hard": True, "samples": lemma_hijack_cases[:30]},
+        {"name": "dialect_forms_merged_into_other_entries", "value": str(len(dialect_forms_merged_cases)), "threshold": "== 0", "passed": len(dialect_forms_merged_cases) == 0, "hard": True, "samples": dialect_forms_merged_cases[:30]},
+        {"name": "golden_forms_ok", "value": str(golden_forms_ok), "threshold": "True", "passed": golden_forms_ok, "hard": True, "samples": (raw_form_tag_leaks or ["run or play missing required forms"])[:30]},
+        {"name": "terms_listed_as_idioms", "value": str(len(terms_listed_as_idioms)), "threshold": "== 0", "passed": len(terms_listed_as_idioms) == 0, "hard": True, "samples": terms_listed_as_idioms[:30]},
+        {"name": "alternative_form_entries_listed", "value": str(len(alternative_form_entries_listed)), "threshold": "== 0", "passed": len(alternative_form_entries_listed) == 0, "hard": True, "samples": alternative_form_entries_listed[:30]},
+        {"name": "corrupt_idiom_arabic", "value": str(len(corrupt_idiom_arabic)), "threshold": "== 0", "passed": len(corrupt_idiom_arabic) == 0, "hard": True, "samples": corrupt_idiom_arabic[:30]},
+        {"name": "curated_idioms_1500", "value": str(curated_idioms_count), "threshold": ">= 1500", "passed": curated_idioms_count >= 1500, "hard": True, "samples": [f"curated_idioms={curated_idioms_count} < 1500"] if curated_idioms_count < 1500 else []},
+        {"name": "curated_phrasals_800", "value": str(curated_phrasals_count), "threshold": ">= 800", "passed": curated_phrasals_count >= 800, "hard": True, "samples": [f"curated_phrasals={curated_phrasals_count} < 800"] if curated_phrasals_count < 800 else []},
+        {"name": "idioms_kept", "value": f"{idioms_kept_count:,}", "threshold": f">= {idioms_min_req}", "passed": idioms_kept_count >= idioms_min_req, "hard": True, "samples": [f"idioms_kept={idioms_kept_count} < {idioms_min_req}"] if idioms_kept_count < idioms_min_req else []},
+        {"name": "phrasal_verbs_kept", "value": f"{phrasal_verbs_kept_count:,}", "threshold": f">= {phrasals_min_req}" if is_fixture_or_full else ">= 0 (unit)", "passed": phrasal_verbs_kept_count >= phrasals_min_req, "hard": is_fixture_or_full, "samples": [f"phrasal_verbs_kept={phrasal_verbs_kept_count} < {phrasals_min_req}"] if phrasal_verbs_kept_count < phrasals_min_req else []},
+        {"name": "top100_verbs_8_phrasals", "value": f"{top100_phrasal_ok}/{top100_phrasal_total}", "threshold": f"{top100_phrasal_total}/{top100_phrasal_total}" if is_fixture_or_full else "soft (unit)", "passed": (top100_phrasal_total > 0 and top100_phrasal_ok == top100_phrasal_total) if is_fixture_or_full else True, "hard": is_fixture_or_full, "samples": top100_phrasal_failures[:30]},
+        {"name": "golden_related_terms_ok", "value": str(golden_related_terms_ok), "threshold": "True", "passed": golden_related_terms_ok, "hard": True, "samples": ([f"missing_from_human={missing_human_rts}", f"present_in_idioms={human_rts_in_idioms}"])[:30]},
+        {"name": "repeated_word_ar_glosses", "value": str(len(repeated_word_ar_glosses)), "threshold": "== 0", "passed": len(repeated_word_ar_glosses) == 0, "hard": True, "samples": repeated_word_ar_glosses[:30]},
+        {"name": "marker_or_paren_ar_glosses", "value": str(len(marker_or_paren_ar_glosses)), "threshold": "== 0", "passed": len(marker_or_paren_ar_glosses) == 0, "hard": True, "samples": marker_or_paren_ar_glosses[:30]},
+        {"name": "example_sense_mismatches", "value": str(len(example_sense_mismatches)), "threshold": "== 0", "passed": len(example_sense_mismatches) == 0, "hard": True, "samples": example_sense_mismatches[:30]},
+        {"name": "first_sense_is_basic_for_golden_verbs", "value": f"{golden_10_first_sense_ok}/10", "threshold": "10/10", "passed": golden_10_first_sense_ok == 10, "hard": True, "samples": golden_10_first_sense_failures[:30]},
+        {"name": "arabic_forms_resolved_to_lemma", "value": f"{arabic_forms_resolved_pct}% ({ar_forms_ok}/{len(required_ar_forms)})", "threshold": "100.0%", "passed": arabic_forms_resolved_pct == 100.0, "hard": True, "samples": ar_forms_failures[:30]},
+        {"name": "raw_inflection_text_in_entries", "value": str(len(raw_inflection_leaks)), "threshold": "== 0", "passed": len(raw_inflection_leaks) == 0, "hard": True, "samples": raw_inflection_leaks[:30]},
+        {"name": "template_examples", "value": str(len(template_examples)), "threshold": "== 0", "passed": len(template_examples) == 0, "hard": True, "samples": template_examples[:30]},
+        {"name": "label_chip_mismatches", "value": str(len(label_chip_mismatches)), "threshold": "== 0", "passed": len(label_chip_mismatches) == 0, "hard": True, "samples": label_chip_mismatches[:30]},
+        {"name": "duplicate_or_self_synonyms", "value": str(len(duplicate_or_self_synonyms)), "threshold": "== 0", "passed": len(duplicate_or_self_synonyms) == 0, "hard": True, "samples": duplicate_or_self_synonyms[:30]},
+        {"name": "pronunciation_bracket_or_aspiration_leaks", "value": str(len(pronunciation_bracket_leaks)), "threshold": "== 0", "passed": len(pronunciation_bracket_leaks) == 0, "hard": True, "samples": pronunciation_bracket_leaks[:30]},
+        {"name": "noise_idiom_leaks", "value": str(len(noise_idiom_leaks)), "threshold": "== 0", "passed": len(noise_idiom_leaks) == 0, "hard": True, "samples": noise_idiom_leaks[:30]},
+        {"name": "ambiguous_skeletons_diacritized_pct", "value": f"{ambiguous_diacritized_pct}% ({ambiguous_voc_forms}/{ambiguous_total_forms})", "threshold": ">= 97.0%", "passed": collision_stats.get("ambiguous_skeletons", 0) > 0 and ambiguous_diacritized_pct >= 97.0, "hard": True, "samples": [f"{x.get('ar')} ({x.get('voc')}) rank={x.get('rank')} sample={x.get('sample_en')}" for x in unresolved_ambiguous_top30[:30]]},
+        {"name": "diacritized_top10k_pct", "value": f"{diacritized_top10k_pct}%", "threshold": ">= 80.0%", "passed": diacritized_top10k_pct >= 80.0, "hard": True, "samples": []},
+        {"name": "diacritized_reverse_pct", "value": f"{diacritized_reverse_pct}%", "threshold": ">= 60.0%", "passed": diacritized_reverse_pct >= 60.0, "hard": True, "samples": []},
+        {"name": "form_of_leaks", "value": str(len(form_of_leaks)), "threshold": "== 0", "passed": len(form_of_leaks) == 0, "hard": True, "samples": form_of_leaks[:30]},
+        {"name": "inflected_idiom_leaks", "value": str(len(inflected_idiom_leaks)), "threshold": "== 0", "passed": len(inflected_idiom_leaks) == 0, "hard": True, "samples": inflected_idiom_leaks[:30]},
+        {"name": "invented_verb_forms", "value": str(len(invented_verb_forms)), "threshold": "== 0", "passed": len(invented_verb_forms) == 0, "hard": True, "samples": invented_verb_forms[:30]},
+        {"name": "duplicate_pos_blocks", "value": str(len(duplicate_pos_blocks)), "threshold": "== 0", "passed": len(duplicate_pos_blocks) == 0, "hard": True, "samples": duplicate_pos_blocks[:30]},
+        {"name": "verb_order_failures", "value": str(len(verb_order_failures)), "threshold": "== 0", "passed": len(verb_order_failures) == 0, "hard": True, "samples": verb_order_failures[:30]},
+        {"name": "dialect_order_failures", "value": str(len(dialect_order_failures)), "threshold": "== 0", "passed": len(dialect_order_failures) == 0, "hard": True, "samples": dialect_order_failures[:30]},
+        {"name": "golden_verbs_present", "value": f"{len(GOLDEN_VERBS_30) - len(missing_golden)}/30", "threshold": "30/30", "passed": len(missing_golden) == 0, "hard": True, "samples": missing_golden[:30]},
+        {"name": "golden_verbs_18_senses_15", "value": f"{golden_18_rich_count}/18", "threshold": "18/18", "passed": golden_18_rich_count == len(GOLDEN_18_VERBS), "hard": True, "samples": [f"{gv}:{len((words_map.get(gv) or {}).get('senses') or [])}" for gv in GOLDEN_18_VERBS if len((words_map.get(gv) or {}).get("senses") or []) < 15][:30]},
+        {"name": "murr_variants_present", "value": str(murr_variants_present), "threshold": ">= 3", "passed": murr_variants_present >= 3, "hard": True, "samples": [f"murr_vocs={sorted(murr_vocs)}"]},
+        {"name": "golden_colloquial_ok", "value": str(golden_colloquial_ok), "threshold": "True", "passed": golden_colloquial_ok, "hard": True, "samples": [f"because_col={because_col}", f"want_slang={want_slang}"]},
+        {"name": "golden_idioms_15", "value": f"{len(GOLDEN_15_IDIOMS) - len(missing_golden_idioms)}/15", "threshold": "15/15", "passed": golden_idioms_present, "hard": True, "samples": missing_golden_idioms[:30]},
+        {"name": "compounds_count", "value": f"{compounds_count:,}", "threshold": ">= 20000", "passed": compounds_count >= 20_000, "hard": True, "samples": [f"compounds_count={compounds_count} < 20000"] if compounds_count < 20_000 else []},
+        {"name": "compounds_with_arabic_pct", "value": f"{compounds_with_arabic_pct}%", "threshold": "100.0%", "passed": compounds_count > 0 and compounds_with_arabic_pct == 100.0, "hard": True, "samples": [c.get("word", "") for c in compounds_list if not ((c.get("ar") or "").strip() and has_arabic(c["ar"]) and is_clean_arabic_gloss(c["ar"], max_words=8))][:30]},
+        {"name": "golden_compounds_passed", "value": f"{golden_compounds_ok}/20", "threshold": "20/20", "passed": golden_compounds_ok == len(GOLDEN_20_COMPOUNDS), "hard": True, "samples": [gc["word"] for gc in GOLDEN_20_COMPOUNDS if not comp_by_norm.get(normalize_compound_key(gc["word"]))][:30]},
+        {"name": "compound_variant_resolution_pct", "value": f"{compound_variant_resolution_pct}%", "threshold": "100.0%", "passed": compound_variant_resolution_pct == 100.0, "hard": True, "samples": []},
+        {"name": "compressed_size_mb", "value": f"{compressed_mb} MB", "threshold": "< 80.0 MB", "passed": size_ok, "hard": True, "samples": [f"compressed_mb={compressed_mb} >= 80.0"] if not size_ok else []},
+        # Soft / informational richness & coverage metrics (do not fail build when clean unverified English senses/idioms are retained)
+        {"name": "idioms_with_arabic_pct", "value": f"{idioms_with_arabic_pct}% ({idioms_with_arabic}/{len(idioms_map)})", "threshold": ">= 50.0% (soft)", "passed": len(idioms_map) > 0 and idioms_with_arabic_pct >= 50.0, "hard": False, "samples": idioms_with_unverified_arabic_samples[:30]},
+        {"name": "idioms_complete_pct", "value": f"{idioms_complete_pct}% ({idioms_complete}/{len(idioms_map)})", "threshold": "info (soft)", "passed": len(idioms_map) > 0 and idioms_complete_pct >= 50.0, "hard": False, "samples": idioms_with_unverified_arabic_samples[:30]},
+        {"name": "idioms_with_unverified_arabic", "value": str(len(idioms_with_unverified_arabic)), "threshold": "info (soft)", "passed": len(idioms_with_unverified_arabic) == 0, "hard": False, "samples": idioms_with_unverified_arabic_samples[:30]},
+        {"name": "senses_with_arabic_pct", "value": f"{senses_with_arabic_pct}%", "threshold": ">= 90.0% (soft)", "passed": senses_with_arabic_pct >= 90.0, "hard": False, "samples": []},
+        {"name": "top10k_first3_arabic_pct", "value": f"{top10k_first3_arabic_pct}% ({top10k_first3_senses_with_ar}/{top10k_first3_senses_total})", "threshold": "100.0% (soft)", "passed": top10k_first3_arabic_pct == 100.0 and top10k_first3_senses_total > 0, "hard": False, "samples": []},
+        {"name": "top10k_short_ar_verified_pct", "value": f"{top10k_short_ar_verified_pct}% ({top10k_short_ar_verified}/{top10k_senses_checked})", "threshold": ">= 85.0% (soft)", "passed": top10k_senses_checked > 0 and top10k_short_ar_verified_pct >= 85.0, "hard": False, "samples": []},
+        {"name": "avg_senses_per_verb_top2000", "value": f"{avg_senses_verb_top2k}", "threshold": ">= 10.0 (soft)", "passed": avg_senses_verb_top2k >= 10.0, "hard": False, "samples": []},
+        {"name": "avg_senses_per_noun_top5000", "value": f"{avg_senses_noun_top5k}", "threshold": ">= 5.0 (soft)", "passed": avg_senses_noun_top5k >= 5.0, "hard": False, "samples": []},
+        {"name": "top_100_verbs_and_nouns_with_10_senses_pct", "value": f"{top_100_rich_pct}% ({top100_rich_ok}/{top100_rich_checked})", "threshold": ">= 80.0% (soft)", "passed": top_100_rich_pct >= 80.0, "hard": False, "samples": []},
     ]
 
     passed = all(g["passed"] for g in gates if g.get("hard", True))
+    failed_gate_samples = {
+        g["name"]: (g.get("samples") or [])[:30]
+        for g in gates
+        if not g["passed"] and g.get("hard", True)
+    }
 
     report = {
         "total_words": len(words_map),
@@ -7490,6 +7689,14 @@ def evaluate_pack_quality_gates(
         "terms_listed_as_idioms": len(terms_listed_as_idioms),
         "terms_listed_as_idioms_samples": terms_listed_as_idioms[:50],
         "alternative_form_entries_listed": len(alternative_form_entries_listed),
+        "corrupt_idiom_arabic": len(corrupt_idiom_arabic),
+        "corrupt_idiom_arabic_samples": corrupt_idiom_arabic[:50],
+        "curated_idioms_1500": curated_idioms_count,
+        "curated_phrasals_800": curated_phrasals_count,
+        "idioms_kept": idioms_kept_count,
+        "phrasal_verbs_kept": phrasal_verbs_kept_count,
+        "top100_verbs_8_phrasals": top100_phrasal_ok,
+        "top100_phrasal_failures": top100_phrasal_failures[:30],
         "idioms_with_unverified_arabic": len(idioms_with_unverified_arabic),
         "idioms_with_unverified_arabic_samples": idioms_with_unverified_arabic_samples[:50],
         "golden_related_terms_ok": golden_related_terms_ok,
@@ -7566,7 +7773,7 @@ def evaluate_pack_quality_gates(
             "untranslated_senses": counters.get("removed_untranslated_senses", 0),
             "repaired_glosses": counters.get("repaired_glosses", 0),
             "unverified_ar_senses": counters.get("unverified_ar_senses", 0),
-            "incomplete_idioms": counters.get("removed_incomplete_idioms", 0),
+            "unverified_ar_idioms": counters.get("unverified_ar_idioms", 0),
             "noise_idioms": counters.get("removed_noise_idioms", 0),
             "moved_useful_phrases": counters.get("moved_useful_phrases", 0),
             "empty_words": counters.get("removed_empty_words", 0),
@@ -7574,6 +7781,7 @@ def evaluate_pack_quality_gates(
         },
         "section_sizes": section_sizes or {},
         "gates": gates,
+        "failed_gate_samples": failed_gate_samples,
         "passed": passed,
     }
     return report
@@ -7662,6 +7870,18 @@ def print_gate_diagnostics(report: dict):
     else:
         print("  Top 30 most frequent unresolved ambiguous skeletons: (none)", flush=True)
 
+    failed_gates_objs = [g for g in (report.get("gates") or []) if not g["passed"] and g.get("hard", True)]
+    if failed_gates_objs:
+        print("\n=== FAILED GATES DIAGNOSTICS (FIRST 30 OFFENDING ENTRIES PER GATE) ===", flush=True)
+        print(f"Failed Gates: {', '.join(g['name'] for g in failed_gates_objs)}", flush=True)
+        fg_samples_map = report.get("failed_gate_samples") or {}
+        for g in failed_gates_objs:
+            gname = g["name"]
+            print(f"  [FAIL] {gname} | value={g['value']} | threshold={g['threshold']}", flush=True)
+            g_samples = g.get("samples") or fg_samples_map.get(gname) or []
+            for idx, smp in enumerate(g_samples[:30], start=1):
+                print(f"    {idx:2d}. {smp}", flush=True)
+
     # Print [gate] ... lines in ONE contiguous block at the very end of the build log
     print("\n=== QUALITY GATE SUMMARY ===", flush=True)
     for g in report.get("gates") or []:
@@ -7670,7 +7890,7 @@ def print_gate_diagnostics(report: dict):
             f"[gate] {g['name']} | value={g['value']} | threshold={g['threshold']} | {res}",
             flush=True,
         )
-    failed = [g["name"] for g in (report.get("gates") or []) if not g["passed"] and g.get("hard", True)]
+    failed = [g["name"] for g in failed_gates_objs]
     if failed:
         print(f"Failed Gates: {', '.join(failed)}", flush=True)
     print(f"Overall Gate Result: {'PASS' if report.get('passed') else 'FAIL'}\n", flush=True)
@@ -8120,7 +8340,10 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
     kept_en_words = {k for k, v in words_map.items() if (v.get("lang") or "en") == "en"}
     reverse_list = build_reverse_list_from_reconciled(reverse_ar, unresolved_meta, kept_en_words=kept_en_words)
     words_sorted = sorted(words_map.values(), key=lambda x: (x.get("rank", 999999), x.get("word", "")))
-    idioms_sorted = sorted(idioms_map.values(), key=lambda x: (x.get("rank", 999999), x.get("phrase", "")))
+    idioms_sorted = sorted(
+        idioms_map.values(),
+        key=lambda x: (0 if x.get("arabicVerified", True) else 1, x.get("rank", 999999), x.get("phrase", "")),
+    )
 
     compressed_bytes = 0
     if out_pack_path:
@@ -8145,8 +8368,14 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
     )
 
     assert report["passed"], f"Fixture gate failed: {report}"
+    assert len(CURATED_IDIOMS_1500) >= 1500
+    assert len(CURATED_PHRASAL_VERBS_800) >= 800
+    assert len(TOP_100_PHRASAL_VERBS) >= 100
     assert "taxonomicus_obscurus" not in words_map and "untranslated_rare_lemma" not in words_map
-    assert "incomplete idiom missing ar" not in idioms_map
+    assert "incomplete idiom missing ar" in idioms_map
+    assert idioms_map["incomplete idiom missing ar"].get("arStatus") == "arabic_unverified"
+    assert idioms_map["incomplete idiom missing ar"].get("arabicVerified") is False
+    assert idioms_map["incomplete idiom missing ar"].get("ar") == ""
     assert "all cows eat grass" not in idioms_map and "leopards eating people's faces party" not in idioms_map
     assert "i don't eat beef" not in idioms_map
     assert any(up.get("phrase") == "I don't eat beef" for up in (words_map["eat"].get("usefulPhrases") or []))
@@ -8374,7 +8603,10 @@ def main():
     finalize_word_senses(words_map)
 
     words_sorted = sorted(words_map.values(), key=lambda x: (x.get("rank", 999999), x["word"]))
-    idioms_sorted = sorted(idioms_map.values(), key=lambda x: (x.get("rank", 999999), x["phrase"]))
+    idioms_sorted = sorted(
+        idioms_map.values(),
+        key=lambda x: (0 if x.get("arabicVerified", True) else 1, x.get("rank", 999999), x["phrase"]),
+    )
 
     kept_en_words = {k for k, v in words_map.items() if (v.get("lang") or "en") == "en"}
     reverse_list = build_reverse_list_from_reconciled(reverse_ar, unresolved_meta, kept_en_words=kept_en_words)
@@ -8408,7 +8640,7 @@ def main():
             break
         max_words = max(25_000, int(max_words * 0.78))
         max_reverse = max(35_000, int(max_reverse * 0.78))
-        max_idioms = max(2_000, int(max_idioms * 0.85))
+        max_idioms = max(8_000, int(max_idioms * 0.85))
         max_compounds = max(20_000, int(max_compounds * 0.85))
 
     final_words_map = {

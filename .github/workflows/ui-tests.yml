@@ -172,7 +172,26 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          script: ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.SearchFlowInstrumentedTest --no-daemon
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: |
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            adb shell mkdir -p /sdcard/Pictures/failed_test_screenshots
+            adb shell screenrecord --time-limit 180 /sdcard/test_run.mp4 &
+            REC_PID=$!
+            ./gradlew :app:connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=com.example.SearchFlowInstrumentedTest \
+              --no-daemon
+            TEST_EXIT=$?
+            adb shell pkill -INT screenrecord || true
+            wait "$REC_PID" 2>/dev/null || true
+            sleep 2
+            mkdir -p app/build/outputs/test-media/failed_test_screenshots
+            adb pull /sdcard/test_run.mp4 app/build/outputs/test-media/test_run.mp4 || true
+            adb pull /sdcard/Pictures/failed_test_screenshots/. app/build/outputs/test-media/failed_test_screenshots/ || true
+            exit "$TEST_EXIT"
 
       - name: Print connected Android test summary
         if: always()
@@ -185,8 +204,15 @@ jobs:
               root = ET.parse(f).getroot()
               print(f"Suite {root.attrib.get('name')}: tests={root.attrib.get('tests')}, failures={root.attrib.get('failures')}, errors={root.attrib.get('errors')}, skipped={root.attrib.get('skipped')}")
               for tc in root.findall("testcase"):
-                  status = "FAIL" if (tc.find("failure") is not None or tc.find("error") is not None) else "PASS"
+                  fail_node = tc.find("failure")
+                  err_node = tc.find("error")
+                  status = "FAILED" if (fail_node is not None or err_node is not None) else "PASSED"
                   print(f"  [{status}] {tc.attrib.get('classname')}.{tc.attrib.get('name')} ({tc.attrib.get('time')}s)")
+                  node = fail_node if fail_node is not None else err_node
+                  if node is not None:
+                      msg = (node.attrib.get("message") or node.text or "").strip().splitlines()
+                      first_line = msg[0] if msg else "No failure message"
+                      print(f"      Cause: {first_line[:300]}")
           PYEOF
 
       - name: Upload instrumented test report
@@ -196,3 +222,11 @@ jobs:
           name: android-test-reports
           if-no-files-found: warn
           path: app/build/reports/androidTests/connected
+
+      - name: Upload test video and failure screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-run-video-and-screenshots
+          if-no-files-found: ignore
+          path: app/build/outputs/test-media

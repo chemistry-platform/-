@@ -2437,10 +2437,6 @@ fun FullWidthSeeMoreFooter(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 52.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .clickableOrDoubleTap(
-                    onClick = onClick,
-                    onDoubleClick = if (isExpanded) onDoubleTapCollapse else null
-                )
                 .testTag(testTag),
             color = colors.surfaceVariant,
             shape = RoundedCornerShape(10.dp),
@@ -2449,6 +2445,7 @@ fun FullWidthSeeMoreFooter(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 52.dp)
                     .clickableOrDoubleTap(
                         onClick = onClick,
                         onDoubleClick = if (isExpanded) onDoubleTapCollapse else null

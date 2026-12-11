@@ -55,6 +55,8 @@ object StaticLabels {
         "rare / archaic" to "نادر / قديم",
         "search trace" to "تتبع البحث",
         "more meanings" to "معانٍ أخرى",
+        "more idioms" to "تعابير إضافية",
+        "more phrasal verbs" to "أفعال مركبة إضافية",
         "more examples" to "أمثلة إضافية",
         "examples" to "أمثلة",
         "word breakdown" to "تفصيل الكلمات",

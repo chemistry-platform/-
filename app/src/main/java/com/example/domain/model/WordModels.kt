@@ -132,7 +132,8 @@ data class PhraseDetailItem(
     val category: String = "",
     val usageExplanation: String? = null,
     val grammarStructure: String? = null,
-    val noMeaningFound: Boolean = false
+    val noMeaningFound: Boolean = false,
+    val arabicVerified: Boolean = true
 )
 
 @Immutable

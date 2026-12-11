@@ -23,6 +23,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.AccountSession
@@ -890,5 +892,108 @@ class FollowUpScreenshotFixesTest {
         composeRule.onNodeWithTag("see_more_row").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Distinct run sense number 22", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun idioms_keepsArabicUnverifiedAfterVerifiedAndDisplaysMoreIdiomsHeader() {
+        val packJson = """
+            {
+              "version": 4,
+              "packSchemaVersion": 4,
+              "packBuildId": "test-unverified-idioms",
+              "words": [
+                {
+                  "word": "spark",
+                  "lang": "en",
+                  "rank": 900,
+                  "senses": [
+                    {"pos": "noun", "def": "A small fiery particle.", "ar": "شَرَارَة", "ex": "A spark lit the dry leaves.", "exAr": "أَشْعَلَتْ شَرَارَةٌ الأَوْرَاقَ الجَافَّةَ.", "verified": true}
+                  ]
+                }
+              ],
+              "idioms": [
+                {
+                  "phrase": "bright spark",
+                  "cat": "IDIOM",
+                  "rank": 2000,
+                  "def": "A clever and lively person.",
+                  "ar": "شَخْصٌ ذَكِيٌّ وَنَشِيط",
+                  "ex": "She is a real bright spark in class.",
+                  "exAr": "إِنَّهَا ذَكِيَّةٌ وَنَشِيطَةٌ حَقًّا فِي الصَّفِّ.",
+                  "arStatus": "verified",
+                  "arabicVerified": true
+                },
+                {
+                  "phrase": "spark of hope",
+                  "cat": "IDIOM",
+                  "rank": 4000,
+                  "def": "A tiny sign of encouragement in hardship.",
+                  "ar": "",
+                  "defAr": "",
+                  "ex": "That news offered a spark of hope.",
+                  "exAr": "",
+                  "arStatus": "arabic_unverified",
+                  "arabicVerified": false
+                }
+              ],
+              "reverse_ar": []
+            }
+        """.trimIndent()
+        runBlocking {
+            packManager.importPackFromJsonStream(ByteArrayInputStream(packJson.toByteArray()))
+            packManager.refreshStatus()
+        }
+        val vm = WordDetailViewModel(
+            repository = repository,
+            translationManager = translationManager,
+            settingsPreferences = settings,
+            initialQuery = "spark",
+            offlinePackManager = packManager
+        )
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (
+            (vm.uiState.value !is WordLoadState.Success ||
+                (vm.uiState.value as? WordLoadState.Success)?.isUpdating == true) &&
+            System.currentTimeMillis() < deadline
+        ) {
+            org.robolectric.shadows.ShadowLooper.shadowMainLooper().idleFor(50, TimeUnit.MILLISECONDS)
+        }
+        val loaded = vm.uiState.value as WordLoadState.Success
+        val idiomList = loaded.entry.phrasalVerbsAndIdioms
+        assertEquals(2, idiomList.size)
+        assertEquals("bright spark", idiomList[0].phrase)
+        assertTrue(idiomList[0].arabicVerified)
+        assertEquals("spark of hope", idiomList[1].phrase)
+        assertFalse(idiomList[1].arabicVerified)
+
+        composeRule.setContent {
+            AlMakhzanjiTheme(themeMode = ThemeMode.DARK) {
+                WordDetailScreen(
+                    viewModel = vm,
+                    audioManager = audioManager,
+                    onBack = {},
+                    onOpenWord = { _, _, _ -> },
+                    onOpenSentence = {},
+                    onOpenLanguages = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("word_detail_result_list")
+            .performScrollToNode(hasTestTag("more_idioms_header"))
+        composeRule.onAllNodesWithText("bright spark", substring = true, ignoreCase = true)[0].assertIsDisplayed()
+        repeat(4) {
+            val shown = runCatching {
+                composeRule.onNodeWithTag("more_idioms_header").assertIsDisplayed()
+                composeRule.onAllNodesWithText("spark of hope", substring = true, ignoreCase = true)[0].assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+            if (!shown) {
+                composeRule.onNodeWithTag("word_detail_result_list").performTouchInput { swipeUp() }
+                composeRule.waitForIdle()
+            }
+        }
+        composeRule.onNodeWithTag("more_idioms_header").assertIsDisplayed()
+        composeRule.onAllNodesWithText("spark of hope", substring = true, ignoreCase = true)[0].assertIsDisplayed()
     }
 }

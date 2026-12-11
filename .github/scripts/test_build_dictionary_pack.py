@@ -163,7 +163,11 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertTrue(report["passed"], f"Fixture gate failed: {report}")
         self.assertGreaterEqual(report["senses_with_arabic_pct"], 90.0)
         self.assertEqual(report["top10k_first3_arabic_pct"], 100.0)
-        self.assertEqual(report["idioms_complete_pct"], 100.0)
+        self.assertGreaterEqual(report["idioms_complete_pct"], 90.0)
+        self.assertGreaterEqual(report["idioms_kept"], 2300)
+        self.assertGreaterEqual(report["phrasal_verbs_kept"], 800)
+        self.assertEqual(report["top100_verbs_8_phrasals"], 100)
+        self.assertEqual(report["corrupt_idiom_arabic"], 0)
         self.assertEqual(report["noise_idiom_leaks"], 0)
         self.assertEqual(report["inflected_idiom_leaks"], 0)
         self.assertEqual(report["ambiguous_skeletons_diacritized_pct"], 100.0)
@@ -600,9 +604,13 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertTrue({"human immunodeficiency virus", "human flesh search engine", "european early modern human"} <= human_rts)
         self.assertNotIn("human immunodeficiency virus", idioms_map)
 
-        # 4) Unverified Arabic idiom is strictly removed in vocalize_pack_and_reconcile_reverse
+        # 4) Corrupt/unverified Arabic idiom is cleaned of dirty Arabic and retained with arabic_unverified status
         bdp.vocalize_pack_and_reconcile_reverse(words_map, idioms_map, rev)
-        self.assertNotIn("dirty idiom", idioms_map)
+        self.assertIn("dirty idiom", idioms_map)
+        self.assertEqual(idioms_map["dirty idiom"]["ar"], "")
+        self.assertEqual(idioms_map["dirty idiom"]["defAr"], "")
+        self.assertEqual(idioms_map["dirty idiom"]["arStatus"], "arabic_unverified")
+        self.assertFalse(idioms_map["dirty idiom"]["arabicVerified"])
 
         # 5) Concise Arabic gloss extractor & cached round-trip MT reuse
         self.assertEqual(bdp._extract_concise_arabic_gloss("يُسَافِرُ إِلَى"), "يُسَافِرُ")
@@ -785,6 +793,95 @@ class TestBuildDictionaryPack(unittest.TestCase):
                 self.assertNotIn("inflection of", (s.get("def") or "").lower())
                 self.assertNotIn("ʔ", (s.get("def") or ""))
                 self.assertNotIn("/", (s.get("def") or ""))
+
+    def test_curated_idioms_1500_phrasals_800_and_top100_verbs_8_each(self):
+        self.assertGreaterEqual(len(bdp.CURATED_IDIOMS_1500), 1500)
+        self.assertGreaterEqual(len(bdp.CURATED_PHRASAL_VERBS_800), 800)
+        self.assertGreaterEqual(len(bdp.TOP_100_PHRASAL_VERBS), 100)
+        for bv, rows in bdp.TOP_100_PHRASAL_VERBS.items():
+            self.assertGreaterEqual(len(rows), 8, f"Expected >= 8 phrasals for {bv}, got {len(rows)}")
+        for k, meta in bdp.ALL_CURATED_IDIOMS_MAP.items():
+            self.assertTrue(bdp.is_clean_arabic_gloss(meta["ar"], max_words=10), f"Bad curated ar for {k}: {meta['ar']!r}")
+            self.assertFalse(bdp._has_repeated_arabic_words(meta["ar"]), f"Repeated curated ar for {k}")
+            self.assertFalse(bdp._has_repeated_arabic_words(meta["defAr"]), f"Repeated curated defAr for {k}")
+
+    def test_unverified_real_idiom_and_proverb_retained_and_failed_gate_samples_logged(self):
+        from collections import defaultdict
+        import contextlib
+        import io
+
+        words_map = {
+            "horse": {"word": "horse", "lang": "en", "rank": 500, "senses": [{"pos": "noun", "def": "an animal", "ar": "حِصَان"}]},
+        }
+        idioms_map = {
+            "dance on a painted tightrope": {
+                "phrase": "dance on a painted tightrope",
+                "def": "To handle a delicate situation without margin for error.",
+                "defAr": "",
+                "ar": "",
+                "ex": "",
+                "exAr": "",
+                "cat": "IDIOM",
+                "pos": "phrase",
+                "rank": 1200,
+            },
+            "actions speak louder than words even if delayed long": {
+                "phrase": "actions speak louder than words even if delayed long",
+                "def": "What you do matters more than what you say.",
+                "defAr": "تَكْرَار تَكْرَار",
+                "ar": "123 invalid",
+                "ex": "",
+                "exAr": "",
+                "cat": "IDIOM",
+                "pos": "proverb",
+                "rank": 1500,
+            },
+        }
+        bdp.apply_curated_idioms(idioms_map)
+        counters = defaultdict(int)
+        bdp.enrich_and_prune_coverage(
+            words_map,
+            idioms_map,
+            bdp.LocalRoundTripTranslator(enable_mt=False),
+            {},
+            counters,
+        )
+        bdp.vocalize_pack_and_reconcile_reverse(words_map, idioms_map, defaultdict(dict))
+        self.assertIn("dance on a painted tightrope", idioms_map)
+        self.assertEqual(idioms_map["dance on a painted tightrope"]["arStatus"], "arabic_unverified")
+        self.assertFalse(idioms_map["dance on a painted tightrope"]["arabicVerified"])
+        # Proverb with >9 words must NOT be dropped as noise, and dirty Arabic must be wiped cleanly
+        self.assertIn("actions speak louder than words even if delayed long", idioms_map)
+        self.assertEqual(idioms_map["actions speak louder than words even if delayed long"]["ar"], "")
+        self.assertEqual(idioms_map["actions speak louder than words even if delayed long"]["defAr"], "")
+
+        # Verify failed gate single-line Failed Gates + 30 offending entries block
+        sample_entries = [f"bad_entry_{i}" for i in range(40)]
+        fake_report = {
+            "total_words": 100, "en_words": 60, "ar_words": 40,
+            "total_senses": 120, "total_idioms": 10, "total_compounds": 20000,
+            "gates": [
+                {
+                    "name": "corrupt_idiom_arabic",
+                    "value": "40",
+                    "threshold": "== 0",
+                    "passed": False,
+                    "hard": True,
+                    "samples": sample_entries[:30],
+                }
+            ],
+            "failed_gate_samples": {"corrupt_idiom_arabic": sample_entries[:30]},
+            "passed": False,
+        }
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            bdp.print_gate_diagnostics(fake_report)
+        txt = buf.getvalue()
+        self.assertIn("FAILED GATES DIAGNOSTICS (FIRST 30 OFFENDING ENTRIES PER GATE)", txt)
+        self.assertIn("[FAIL] corrupt_idiom_arabic | value=40 | threshold=== 0", txt)
+        self.assertIn("30. bad_entry_29", txt)
+        self.assertNotIn("bad_entry_30", txt)
+        self.assertIn("Failed Gates: corrupt_idiom_arabic", txt)
 
 
 if __name__ == "__main__":

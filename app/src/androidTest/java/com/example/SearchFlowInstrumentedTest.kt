@@ -1,6 +1,8 @@
 package com.example
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.os.Environment
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -8,14 +10,19 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.io.FileOutputStream
 import com.example.core.AccountSession
 import com.example.core.AccountSessionStore
 import com.example.core.AppUpdateManager
@@ -52,9 +59,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
@@ -63,8 +73,31 @@ import java.util.concurrent.TimeUnit
 @RunWith(AndroidJUnit4::class)
 class SearchFlowInstrumentedTest {
 
-    @get:Rule
+    @get:Rule(order = 0)
     val composeRule = createComposeRule()
+
+    @get:Rule(order = 1)
+    val screenshotOnFailureRule = object : TestWatcher() {
+        override fun failed(e: Throwable?, description: Description?) {
+            runCatching {
+                val safeName = (description?.methodName ?: "unknown_test")
+                    .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return@runCatching
+                val appPicsDir = File(
+                    instrumentation.targetContext.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
+                    "failed_test_screenshots"
+                ).apply { mkdirs() }
+                val localFile = File(appPicsDir, "$safeName.png")
+                FileOutputStream(localFile).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                bitmap.recycle()
+                val shellCmd = "sh -c 'mkdir -p /sdcard/Pictures/failed_test_screenshots && cp \"${localFile.absolutePath}\" \"/sdcard/Pictures/failed_test_screenshots/$safeName.png\"'"
+                instrumentation.uiAutomation.executeShellCommand(shellCmd).close()
+            }
+        }
+    }
 
     private lateinit var context: Context
     private lateinit var db: AppDatabase
@@ -162,6 +195,31 @@ class SearchFlowInstrumentedTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("word_detail_result_list").assertIsDisplayed()
         composeRule.onNodeWithTag("entry_card").assertIsDisplayed()
+
+        // Verify verified idiom appears before unverified idiom under "More idioms" header
+        composeRule.onNodeWithTag("word_detail_result_list")
+            .performScrollToNode(hasTestTag("more_idioms_header"))
+        repeat(4) {
+            val shown = runCatching {
+                composeRule.onNodeWithTag("more_idioms_header").assertIsDisplayed()
+                composeRule.onAllNodesWithText("only human", substring = true, ignoreCase = true)[0].assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+            if (!shown) {
+                composeRule.onNodeWithTag("word_detail_result_list").performTouchInput { swipeUp() }
+                composeRule.waitForIdle()
+            }
+        }
+        composeRule.onNodeWithTag("more_idioms_header").assertIsDisplayed()
+        composeRule.onAllNodesWithText("only human", substring = true, ignoreCase = true)[0].assertIsDisplayed()
+        val verifiedTop = composeRule.onAllNodesWithText("human touch", substring = true, ignoreCase = true)[0]
+            .fetchSemanticsNode().boundsInRoot.top
+        val headerTop = composeRule.onNodeWithTag("more_idioms_header")
+            .fetchSemanticsNode().boundsInRoot.top
+        val unverifiedTop = composeRule.onAllNodesWithText("only human", substring = true, ignoreCase = true)[0]
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Expected verified idiom above More idioms header", verifiedTop < headerTop)
+        assertTrue("Expected More idioms header above unverified idiom", headerTop < unverifiedTop)
 
         // Search "go": no raw Wiktionary dots and VerbFormsSection present
         composeRule.onNodeWithTag("word_detail_search_field").performTextReplacement("go")
