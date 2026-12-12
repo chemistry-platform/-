@@ -39,10 +39,11 @@ jobs:
       - name: Snapshot previous good dictionary-pack release (fallback check)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           mkdir -p prev_pack
           gh release download dictionary-pack \
-            --repo "${{ github.repository }}" \
+            --repo "$GH_REPO" \
             -p "dictionary-pack.json.gz" \
             -D prev_pack || echo "No previous dictionary-pack release found (first run)."
 
@@ -51,13 +52,15 @@ jobs:
           python3 .github/scripts/build_dictionary_pack.py \
             --out dictionary-pack.json.gz \
             --cache-dir "$HOME/.cache/lexicon_build_cache" \
-            --skip-gate-report \
-            --report-out pack_quality_report.json
+            --report-out pack_quality_report.json \
+            --markdown-report pack_quality_report.md
 
       - name: Verify pack size, golden gates, and Arabic collision stats
+        id: verify_pack
         if: always()
         run: |
           if [ ! -f dictionary-pack.json.gz ]; then
+            echo "integrity_passed=false" >> "$GITHUB_OUTPUT"
             echo "::error::dictionary-pack.json.gz was not created."
             exit 1
           fi
@@ -69,19 +72,36 @@ jobs:
             --fail-on-gate \
             --report-out pack_quality_report.json \
             --markdown-report pack_quality_report.md || GATE_RC=$?
+          if [ -f pack_quality_report.json ]; then
+            python3 - << 'PYEOF'
+          import json, os
+          with open("pack_quality_report.json", "r", encoding="utf-8") as f:
+              rep = json.load(f)
+          integ = bool(rep.get("integrity_passed", rep.get("passed", False)))
+          out_path = os.environ.get("GITHUB_OUTPUT")
+          if out_path:
+              with open(out_path, "a", encoding="utf-8") as out:
+                  out.write(f"integrity_passed={'true' if integ else 'false'}\n")
+          PYEOF
+          else
+            echo "integrity_passed=false" >> "$GITHUB_OUTPUT"
+          fi
           if [ -f pack_quality_report.md ]; then
-            cat pack_quality_report.md
             cat pack_quality_report.md >> "$GITHUB_STEP_SUMMARY" || true
           fi
           if [ "$SIZE" -ge 83886080 ]; then
+            echo "integrity_passed=false" >> "$GITHUB_OUTPUT"
             echo "::error::dictionary-pack.json.gz is >= 80 MB ($SIZE bytes)."
             exit 1
           fi
-          if [ "$GATE_RC" -ne 0 ] && [ -f prev_pack/dictionary-pack.json.gz ]; then
+          if [ "$GATE_RC" -ne 0 ]; then
+            echo "integrity_passed=false" >> "$GITHUB_OUTPUT"
             echo "" >> "$GITHUB_STEP_SUMMARY" || true
-            echo "> **Fallback active:** Quality gates failed on the new build. The existing \`dictionary-pack\` release asset was preserved unchanged." >> "$GITHUB_STEP_SUMMARY" || true
+            if [ -f prev_pack/dictionary-pack.json.gz ]; then
+              echo "> **Fallback active:** Integrity gates failed on the new build. The existing \`dictionary-pack\` release asset was preserved unchanged." >> "$GITHUB_STEP_SUMMARY" || true
+            fi
           fi
-          python -c "import gzip,json; s=json.load(gzip.open('dictionary-pack.json.gz','rt',encoding='utf-8'))['stats']; print('Pack stats:', s); assert s.get('ambiguous_skeletons',0)>0"
+          python3 -c "import gzip,json; s=json.load(gzip.open('dictionary-pack.json.gz','rt',encoding='utf-8'))['stats']; print('Pack stats:', s); assert s.get('ambiguous_skeletons',0)>0"
           exit $GATE_RC
 
       - name: Upload pack verification report
@@ -95,7 +115,7 @@ jobs:
             pack_quality_report.json
 
       - name: Publish Pre-release "dictionary-pack"
-        if: success()
+        if: ${{ success() && steps.verify_pack.outputs.integrity_passed == 'true' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dictionary-pack
@@ -104,9 +124,5 @@ jobs:
           files: |
             dictionary-pack.json.gz
             pack_quality_report.md
-          body: |
-            Automated offline English-Arabic dictionary pack built from free open sources:
-            - Wiktionary (via kaikki.org dump, CC BY-SA 4.0)
-            - Princeton WordNet & Open Multilingual WordNet Arabic
-            - Tatoeba bilingual examples
-            - Includes headwords, POS previews, vocalized Arabic meanings with tashkeel & ambiguity collision grouping, colloquial Egyptian/Arabic & informal/slang sections, synonyms/antonyms, >= 30,000 idioms & phrases, and grouped reverse Arabic index.
+            pack_quality_report.json
+          body_path: pack_quality_report.md

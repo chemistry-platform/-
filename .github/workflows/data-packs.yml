@@ -121,10 +121,11 @@ jobs:
       - name: Snapshot previous good dictionary-pack release (fallback check)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           mkdir -p prev_pack
           gh release download dictionary-pack \
-            --repo "${{ github.repository }}" \
+            --repo "$GH_REPO" \
             -p "dictionary-pack.json.gz" \
             -p "dictionary-pack.json.gz.sha256" \
             -D prev_pack || echo "No previous dictionary-pack release found (first run)."
@@ -135,13 +136,15 @@ jobs:
           python3 .github/scripts/build_dictionary_pack.py \
             --out dictionary-pack.json.gz \
             --cache-dir "$HOME/.cache/lexicon_build_cache" \
-            --skip-gate-report \
-            --report-out pack_quality_report.json
+            --report-out pack_quality_report.json \
+            --markdown-report pack_quality_report.md
 
       - name: Verify compressed pack size, golden gates & checksum
+        id: verify_pack
         if: always()
         run: |
           if [ ! -f dictionary-pack.json.gz ]; then
+            echo "integrity_passed=false" >> "$GITHUB_OUTPUT"
             echo "::error::dictionary-pack.json.gz was not created. Previous release remains intact."
             exit 1
           fi
@@ -154,18 +157,39 @@ jobs:
             --fail-on-gate \
             --report-out pack_quality_report.json \
             --markdown-report pack_quality_report.md || GATE_RC=$?
+          if [ -f pack_quality_report.json ]; then
+            python3 - << 'PYEOF'
+          import json, os
+          with open("pack_quality_report.json", "r", encoding="utf-8") as f:
+              rep = json.load(f)
+          integ = bool(rep.get("integrity_passed", rep.get("passed", False)))
+          qual = bool(rep.get("quality_passed", True))
+          bid = str(rep.get("pack_build_id") or "")
+          out_path = os.environ.get("GITHUB_OUTPUT")
+          if out_path:
+              with open(out_path, "a", encoding="utf-8") as out:
+                  out.write(f"integrity_passed={'true' if integ else 'false'}\n")
+                  out.write(f"quality_passed={'true' if qual else 'false'}\n")
+                  out.write(f"pack_build_id={bid}\n")
+          PYEOF
+          else
+            echo "integrity_passed=false" >> "$GITHUB_OUTPUT"
+          fi
           if [ -f pack_quality_report.md ]; then
-            cat pack_quality_report.md
             cat pack_quality_report.md >> "$GITHUB_STEP_SUMMARY" || true
           fi
           if [ "$SIZE" -ge 83886080 ]; then
-            echo "::error::dictionary-pack.json.gz is >= 80 MB ($SIZE bytes)."
+            echo "integrity_passed=false" >> "$GITHUB_OUTPUT"
+            echo "::error::dictionary-pack.json.gz is >= 80 MB ($SIZE bytes). Previous release preserved."
             exit 1
           fi
           if [ "$GATE_RC" -ne 0 ]; then
+            echo "integrity_passed=false" >> "$GITHUB_OUTPUT"
             echo "" >> "$GITHUB_STEP_SUMMARY" || true
             if [ -f prev_pack/dictionary-pack.json.gz ]; then
-              echo "> **Fallback active:** Quality gates failed on the new build. The existing \`dictionary-pack\` release asset was preserved unchanged." >> "$GITHUB_STEP_SUMMARY" || true
+              echo "> **Fallback active:** Integrity gates failed on the new build. The existing \`dictionary-pack\` release asset was preserved unchanged." >> "$GITHUB_STEP_SUMMARY" || true
+            else
+              echo "> **Integrity gates failed:** The new build failed integrity verification and was not published." >> "$GITHUB_STEP_SUMMARY" || true
             fi
           fi
           exit $GATE_RC
@@ -182,7 +206,7 @@ jobs:
             dictionary-pack.json.gz.sha256
 
       - name: Publish Pre-release "dictionary-pack"
-        if: success()
+        if: ${{ success() && steps.verify_pack.outputs.integrity_passed == 'true' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dictionary-pack
@@ -197,11 +221,12 @@ jobs:
 
   optional-voice-pack:
     name: Dispatch Voice Pack Build
-    needs: [verify-grammar-and-colloquial, build-and-verify-dictionary-pack]
+    needs: [verify-grammar-and-colloquial]
     if: ${{ success() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.rebuild_voice_pack == true)) }}
     runs-on: ubuntu-latest
     steps:
       - name: Trigger voice-clips.yml workflow
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run voice-clips.yml --repo "${{ github.repository }}"
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run voice-clips.yml --repo "$GH_REPO"

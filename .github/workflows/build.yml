@@ -34,8 +34,8 @@ jobs:
             echo "::error::KEYSTORE_BASE64 secret is empty or not set. A permanent upload keystore is required so updates can install over existing versions."
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 --decode > "${{ github.workspace }}/my-upload-key.jks"
-          if [ ! -s "${{ github.workspace }}/my-upload-key.jks" ]; then
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/my-upload-key.jks"
+          if [ ! -s "$GITHUB_WORKSPACE/my-upload-key.jks" ]; then
             echo "::error::Decoded keystore file is empty."
             exit 1
           fi
@@ -83,6 +83,9 @@ jobs:
           cat app-release.apk.sha256
 
       - name: Verify APK Version Metadata Matches Tag
+        env:
+          EXPECTED_CODE: ${{ steps.version.outputs.version_code }}
+          EXPECTED_NAME: ${{ steps.version.outputs.version_name }}
         run: |
           AAPT2=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1)
           if [ -z "$AAPT2" ]; then
@@ -93,8 +96,6 @@ jobs:
           echo "$BADGING" | head -n 3
           ACTUAL_CODE=$(echo "$BADGING" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
           ACTUAL_NAME=$(echo "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)
-          EXPECTED_CODE="${{ steps.version.outputs.version_code }}"
-          EXPECTED_NAME="${{ steps.version.outputs.version_name }}"
           TAG_NAME="v${EXPECTED_NAME}"
           if [ "$ACTUAL_CODE" != "$EXPECTED_CODE" ] || [ "$ACTUAL_NAME" != "$EXPECTED_NAME" ] || [ "$TAG_NAME" != "v${ACTUAL_NAME}" ]; then
             echo "::error::APK version mismatch! Expected versionCode=$EXPECTED_CODE versionName=$EXPECTED_NAME tag=$TAG_NAME, got versionCode=$ACTUAL_CODE versionName=$ACTUAL_NAME"

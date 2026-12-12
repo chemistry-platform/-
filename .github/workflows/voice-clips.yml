@@ -23,12 +23,14 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Download HermitDave EN 50k wordlist
+        env:
+          MAX_WORDS: ${{ github.event.inputs.max_words || '30000' }}
         run: |
           mkdir -p work
           curl -fsSL "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt" -o en_50k.txt
           python3 -c '
-          import re
-          max_words = int("${{ github.event.inputs.max_words || 30000 }}")
+          import os, re
+          max_words = int(os.environ.get("MAX_WORDS") or "30000")
           words = []
           seen = set()
           with open("en_50k.txt", "r", encoding="utf-8", errors="ignore") as f:
@@ -80,6 +82,8 @@ jobs:
           tar -xjf kokoro.tar.bz2 -C models/kokoro --strip-components=1
 
       - name: Synthesize shard ${{ matrix.shard }} (US + UK mono 24kbps .opus)
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
         run: |
           python3 - << 'PYEOF'
           import os, subprocess, tempfile
@@ -87,7 +91,7 @@ jobs:
           import soundfile as sf
           import sherpa_onnx
 
-          shard = int("${{ matrix.shard }}")
+          shard = int(os.environ["SHARD_INDEX"])
           with open("work/words_30k.txt", "r", encoding="utf-8") as f:
               all_words = [w.strip() for w in f if w.strip()]
 
@@ -153,14 +157,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download word list and all shards
+      - name: Prepare output directories for voice shards
         run: mkdir -p site/clips/us site/clips/uk shards_tmp
-      - uses: actions/download-artifact@v4
+
+      - name: Download voice shard artifacts
+        uses: actions/download-artifact@v4
         with:
           pattern: voice-shard-*
           path: shards_tmp
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+
+      - name: Download voice word list artifact
+        uses: actions/download-artifact@v4
         with:
           name: voice-wordlist
           path: work

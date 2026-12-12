@@ -403,7 +403,10 @@ class TestBuildDictionaryPack(unittest.TestCase):
             "compressed_size_mb": 1.0,
             "removed_counts": {"untargeted_words": 1},
             "section_sizes": {},
-            "gates": [{"name": "ambiguous_skeletons_diacritized_pct", "value": "95.0% (19/20)", "threshold": ">= 97.0%", "passed": False}],
+            "gates": [{"name": "ambiguous_skeletons_diacritized_pct", "gate_class": "integrity", "value": "95.0% (19/20)", "threshold": ">= 97.0%", "passed": False, "hard": True, "samples": ["علم (علم) rank=200 sample=unknown"]}],
+            "pack_build_id": "v2-20261211T190000Z",
+            "integrity_passed": False,
+            "quality_passed": True,
             "passed": False,
         }
         buf = io.StringIO()
@@ -411,9 +414,10 @@ class TestBuildDictionaryPack(unittest.TestCase):
             bdp.print_gate_diagnostics(fake_report)
         out = buf.getvalue().strip().splitlines()
         self.assertLess(out.index("=== AMBIGUOUS ARABIC DIAGNOSTICS ==="), out.index("=== QUALITY GATE SUMMARY ==="))
-        self.assertTrue(out[-3].startswith("[gate] ambiguous_skeletons_diacritized_pct"))
-        self.assertTrue(out[-2].startswith("Failed Gates:"))
-        self.assertEqual(out[-1], "Overall Gate Result: FAIL")
+        self.assertLess(out.index("=== QUALITY GATE SUMMARY ==="), out.index("=== FAILED GATES DIAGNOSTICS (FIRST 30 OFFENDING ENTRIES PER GATE) ==="))
+        self.assertIn("[gate] ambiguous_skeletons_diacritized_pct | value=95.0% (19/20) | threshold=>= 97.0% | FAIL", out)
+        self.assertIn("Overall Gate Result: FAIL", out)
+        self.assertEqual(out[-1], "Failed Gates: ambiguous_skeletons_diacritized_pct")
 
         with tempfile.NamedTemporaryFile(suffix=".md", delete=False) as tf:
             md_path = tf.name
@@ -421,6 +425,7 @@ class TestBuildDictionaryPack(unittest.TestCase):
             bdp.write_markdown_report(fake_report, md_path, "test-pack")
             with open(md_path, "r", encoding="utf-8") as mf:
                 md_text = mf.read()
+            self.assertIn("v2-20261211T190000Z", md_text)
             self.assertIn("ambiguous_unresolved`: `1`", md_text)
             self.assertIn("Top 30 Most Frequent Unresolved Ambiguous Skeletons", md_text)
             self.assertIn("علم", md_text)
@@ -881,7 +886,125 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertIn("[FAIL] corrupt_idiom_arabic | value=40 | threshold=== 0", txt)
         self.assertIn("30. bad_entry_29", txt)
         self.assertNotIn("bad_entry_30", txt)
-        self.assertIn("Failed Gates: corrupt_idiom_arabic", txt)
+        self.assertTrue(txt.strip().endswith("Failed Gates: corrupt_idiom_arabic"))
+
+    def test_integrity_vs_quality_gate_split_and_release_notes(self):
+        from collections import defaultdict
+        import contextlib
+        import io
+        import tempfile
+
+        words_map = {}
+        rev = defaultdict(dict)
+        for i, v in enumerate(bdp.GOLDEN_VERBS_30):
+            ar_g = "يَأْكُلُ" if v == "eat" else "يَفْعَلُ"
+            words_map[v] = {
+                "word": v, "lang": "en", "rank": i + 1,
+                "senses": [{"pos": "verb", "def": f"to {v}", "ar": ar_g, "examples": [f"We {v} together carefully."]}],
+            }
+        for gv in bdp.GOLDEN_18_VERBS:
+            c_meta = bdp.CURATED_CORE_WORDS[gv]
+            words_map[gv] = {
+                "word": gv,
+                "lang": "en",
+                "rank": words_map.get(gv, {}).get("rank", 40),
+                "forms": [dict(f) for f in (c_meta.get("forms") or [])],
+                "senses": [dict(s) for s in (c_meta.get("senses") or [])],
+            }
+        # Inject Quality-only issues: template example, mismatched example, extra senses without Arabic
+        words_map["eat"]["senses"] = [
+            {"pos": "verb", "def": "To ingest food.", "ar": "يَأْكُلُ", "examples": ["I eat every day.", "The sky is blue."]},
+            {"pos": "verb", "def": "Unverified extra sense lacking Arabic", "ar": ""},
+        ]
+        words_map["extraquality"] = {
+            "word": "extraquality",
+            "lang": "en",
+            "rank": 15000,
+            "senses": [{"pos": "noun", "def": f"Extra sense {k} without Arabic", "ar": ""} for k in range(80)],
+        }
+        words_map["human"] = {
+            "word": "human",
+            "lang": "en",
+            "rank": 120,
+            "forms": [{"form": "humans", "label": "Plural"}],
+            "senses": [dict(s) for s in bdp.CURATED_CORE_WORDS["human"]["senses"]],
+            "relatedTerms": [dict(rt) for rt in bdp.CURATED_RELATED_TERMS["human"]],
+        }
+        words_map["because"] = {
+            "word": "because", "lang": "en", "rank": 50,
+            "senses": [{"pos": "conjunction", "def": "for the reason that", "ar": "لِأَنَّ"}],
+            "colloquialArabic": [
+                {"dialect": "egyptian", "arabic": "عَلَشَان", "arabicNormalized": "علشان", "glossEn": "because", "msaEquivalent": "لِأَنَّ", "exampleAr": "", "exampleEn": "", "partOfSpeech": "conj", "source": "s"},
+            ],
+        }
+        words_map["want"]["informalSlang"] = [
+            {"term": "wanna", "arabicMeaning": "عَايِز", "registerLabel": "colloquial", "partOfSpeech": "verb", "exampleEn": "I wanna go", "exampleAr": "عَايِز أَرُوح"}
+        ]
+        bdp.apply_curated_arabic_verbs(words_map, rev)
+        idioms_map = {
+            ph: {"phrase": ph, "def": "d", "defAr": "تَعْرِيفٌ وَاضِحٌ", "ar": "تَعْبِيرٌ شَائِعٌ", "ex": "This is a real sentence.", "exAr": "هَذِهِ جُمْلَةٌ حَقِيقِيَّةٌ.", "cat": "IDIOM", "rank": 10}
+            for ph in bdp.GOLDEN_15_IDIOMS
+        }
+        compounds_list = bdp.build_compounds_and_link_components(words_map, defaultdict(dict))
+        rev_list = [
+            {"ar": "مر", "voc": "مُرّ", "matches": [{"en": "bitter", "pos": "adj", "def": "bitter", "rank": 50, "src": "c"}]},
+            {"ar": "مر", "voc": "مَرَّ", "matches": [{"en": "pass", "pos": "verb", "def": "pass", "rank": 60, "src": "c"}]},
+            {"ar": "مر", "voc": "مَرّ", "matches": [{"en": "passage", "pos": "noun", "def": "passage", "rank": 70, "src": "c"}]},
+            {"ar": "عشان", "voc": "عَشَان", "matches": [{"en": "because", "pos": "conj", "def": "because", "rank": 80, "src": "c"}]},
+            {"ar": "دلوقتي", "voc": "دِلْوَقْتِي", "matches": [{"en": "now", "pos": "adv", "def": "now", "rank": 81, "src": "c"}]},
+            {"ar": "ازيك", "voc": "إِزَّيَّك", "matches": [{"en": "how", "pos": "phr", "def": "how", "rank": 82, "src": "c"}]},
+        ]
+
+        report = bdp.evaluate_pack_quality_gates(
+            words_map, idioms_map, rev_list, compressed_bytes=1024, compounds_list=compounds_list, pack_build_id="v2-test-build-001"
+        )
+        # Quality gates fail, Integrity gates STILL PASS -> publishing allowed
+        self.assertTrue(report["integrity_passed"], f"Integrity should pass: {report['failed_integrity_gates']}")
+        self.assertTrue(report["passed"])
+        self.assertFalse(report["quality_passed"])
+        self.assertEqual(report["failed_integrity_gates"], [])
+        self.assertIn("template_examples", report["failed_quality_gates"])
+        self.assertIn("example_sense_mismatches", report["failed_quality_gates"])
+        self.assertIn("senses_with_arabic_pct", report["failed_quality_gates"])
+        self.assertIn("top10k_first3_arabic_pct", report["failed_quality_gates"])
+        self.assertIn("template_examples", report["failed_gate_samples"])
+        self.assertIn("senses_with_arabic_pct", report["failed_gate_samples"])
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            bdp.print_failed_gates_summary(report)
+        summary_out = buf.getvalue()
+        self.assertIn("class=QUALITY", summary_out)
+        self.assertIn("Failed Gates:", summary_out)
+        self.assertIn("template_examples", summary_out)
+
+        with tempfile.NamedTemporaryFile(suffix=".md", delete=False) as tf:
+            md_path = tf.name
+        try:
+            bdp.write_markdown_report(report, md_path, "dictionary-pack.json.gz")
+            with open(md_path, "r", encoding="utf-8") as mf:
+                md = mf.read()
+            self.assertIn("v2-test-build-001", md)
+            self.assertIn("Integrity Gates (Release-Blocking)", md)
+            self.assertIn("Quality Gates (Summary Only)", md)
+            self.assertIn("Words Kept", md)
+            self.assertIn("Senses Kept", md)
+            self.assertIn("Idioms & Phrasal Verbs Kept", md)
+        finally:
+            if os.path.exists(md_path):
+                os.remove(md_path)
+
+        # Now add an INTEGRITY leak (form-of) -> blocks publishing
+        words_map["badform"] = {
+            "word": "badform", "lang": "en", "rank": 999,
+            "senses": [{"pos": "noun", "def": "plural of eat", "ar": "أكل"}],
+        }
+        bad_report = bdp.evaluate_pack_quality_gates(
+            words_map, idioms_map, rev_list, compressed_bytes=1024, compounds_list=compounds_list, pack_build_id="v2-test-build-002"
+        )
+        self.assertFalse(bad_report["integrity_passed"])
+        self.assertFalse(bad_report["passed"])
+        self.assertIn("form_of_leaks", bad_report["failed_integrity_gates"])
 
 
 if __name__ == "__main__":

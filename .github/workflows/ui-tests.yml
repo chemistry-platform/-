@@ -51,9 +51,9 @@ jobs:
 
       - name: Generate debug.keystore for debug signing
         run: |
-          if [ ! -f "${{ github.workspace }}/debug.keystore" ]; then
+          if [ ! -f "$GITHUB_WORKSPACE/debug.keystore" ]; then
             keytool -genkeypair -v \
-              -keystore "${{ github.workspace }}/debug.keystore" \
+              -keystore "$GITHUB_WORKSPACE/debug.keystore" \
               -storepass android \
               -alias androiddebugkey \
               -keypass android \
@@ -141,9 +141,9 @@ jobs:
 
       - name: Generate debug.keystore for debug signing
         run: |
-          if [ ! -f "${{ github.workspace }}/debug.keystore" ]; then
+          if [ ! -f "$GITHUB_WORKSPACE/debug.keystore" ]; then
             keytool -genkeypair -v \
-              -keystore "${{ github.workspace }}/debug.keystore" \
+              -keystore "$GITHUB_WORKSPACE/debug.keystore" \
               -storepass android \
               -alias androiddebugkey \
               -keypass android \
@@ -175,33 +175,26 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: |
-            adb shell settings put global window_animation_scale 0
-            adb shell settings put global transition_animation_scale 0
-            adb shell settings put global animator_duration_scale 0
-            adb shell mkdir -p /sdcard/Pictures/failed_test_screenshots
-            adb shell screenrecord --time-limit 180 /sdcard/test_run.mp4 &
-            REC_PID=$!
-            ./gradlew :app:connectedDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=com.example.SearchFlowInstrumentedTest \
-              --no-daemon
-            TEST_EXIT=$?
-            adb shell pkill -INT screenrecord || true
-            wait "$REC_PID" 2>/dev/null || true
-            sleep 2
-            mkdir -p app/build/outputs/test-media/failed_test_screenshots
-            adb pull /sdcard/test_run.mp4 app/build/outputs/test-media/test_run.mp4 || true
-            adb pull /sdcard/Pictures/failed_test_screenshots/. app/build/outputs/test-media/failed_test_screenshots/ || true
-            exit "$TEST_EXIT"
+            adb shell settings put global window_animation_scale 0 || true
+            adb shell settings put global transition_animation_scale 0 || true
+            adb shell settings put global animator_duration_scale 0 || true
+            adb shell mkdir -p /sdcard/Pictures/failed_test_screenshots || true
+            bash -c 'mkdir -p app/build/outputs/test-media/failed_test_screenshots; (adb shell screenrecord --time-limit 180 /sdcard/test_run.mp4 >/dev/null 2>&1 || true) & REC_PID=$!; ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.SearchFlowInstrumentedTest --no-daemon; TEST_EXIT=$?; adb shell pkill -INT screenrecord >/dev/null 2>&1 || true; for _ in 1 2 3 4 5; do kill -0 "$REC_PID" 2>/dev/null || break; sleep 1; done; kill "$REC_PID" 2>/dev/null || true; wait "$REC_PID" 2>/dev/null || true; adb pull /sdcard/test_run.mp4 app/build/outputs/test-media/test_run.mp4 >/dev/null 2>&1 || true; adb pull /sdcard/Pictures/failed_test_screenshots/. app/build/outputs/test-media/failed_test_screenshots/ >/dev/null 2>&1 || true; exit "$TEST_EXIT"'
 
       - name: Print connected Android test summary
         if: always()
         run: |
           python3 - << 'PYEOF'
           import glob, xml.etree.ElementTree as ET
-          files = sorted(glob.glob("app/build/outputs/androidTest-results/connected/**/TEST-*.xml", recursive=True))
+          files = sorted(set(
+              glob.glob("app/build/outputs/androidTest-results/connected/*.xml")
+              + glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)
+          ))
           print(f"Found {len(files)} connected test XML result file(s).")
           for f in files:
               root = ET.parse(f).getroot()
+              if root.tag != "testsuite":
+                  continue
               print(f"Suite {root.attrib.get('name')}: tests={root.attrib.get('tests')}, failures={root.attrib.get('failures')}, errors={root.attrib.get('errors')}, skipped={root.attrib.get('skipped')}")
               for tc in root.findall("testcase"):
                   fail_node = tc.find("failure")
@@ -210,8 +203,8 @@ jobs:
                   print(f"  [{status}] {tc.attrib.get('classname')}.{tc.attrib.get('name')} ({tc.attrib.get('time')}s)")
                   node = fail_node if fail_node is not None else err_node
                   if node is not None:
-                      msg = (node.attrib.get("message") or node.text or "").strip().splitlines()
-                      first_line = msg[0] if msg else "No failure message"
+                      raw_msg = (node.attrib.get("message") or node.text or "").strip().splitlines()
+                      first_line = raw_msg[0] if raw_msg else "No failure message"
                       print(f"      Cause: {first_line[:300]}")
           PYEOF
 
@@ -221,7 +214,9 @@ jobs:
         with:
           name: android-test-reports
           if-no-files-found: warn
-          path: app/build/reports/androidTests/connected
+          path: |
+            app/build/reports/androidTests/connected
+            app/build/outputs/androidTest-results/connected
 
       - name: Upload test video and failure screenshots
         if: always()
