@@ -492,7 +492,7 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertIn("handmade", by_w["hand-made"]["variants"])
 
     def test_v4_lemma_protection_form_tags_related_terms_and_gloss_repair(self):
-        self.assertEqual(bdp.PACK_SCHEMA_VERSION, 4)
+        self.assertEqual(bdp.PACK_SCHEMA_VERSION, 5)
 
         # 1) Dialectal / Scots / rarer-target form-of must be blocked ("run" vs "rin")
         self.assertTrue(bdp.is_dialectal_or_nonstandard_form_of("pa. pple. of rin", base_word="rin", form_rank=95, base_rank=999999))
@@ -1005,6 +1005,74 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertFalse(bad_report["integrity_passed"])
         self.assertFalse(bad_report["passed"])
         self.assertIn("form_of_leaks", bad_report["failed_integrity_gates"])
+
+    def test_v5_no_ellipsis_clean_gloss_and_schema_headers(self):
+        # 1) clean_text preserves full long definitions & examples without ellipsis truncation
+        long_def = (
+            "To move swiftly on foot so that both feet leave the ground during each stride, "
+            "faster than walking, especially in a competitive race or urgent flight from danger."
+        )
+        cleaned = bdp.clean_text(long_def, 120)
+        self.assertEqual(cleaned, long_def)
+        self.assertNotIn("…", cleaned)
+
+        # 2) Arabic->English gloss sanitizer preserves genuine English qualifiers while stripping IPA/romanization
+        self.assertEqual(
+            bdp.sanitize_arabic_entry_english_gloss("to eat (transitive) كَتَبَ (kataba)"),
+            "to eat (transitive) كَتَبَ",
+        )
+        self.assertEqual(
+            bdp.sanitize_arabic_entry_english_gloss("heart (anatomy) /qalb/ (qalb)"),
+            "heart (anatomy) (qalb)",
+        )
+        self.assertEqual(
+            bdp.sanitize_arabic_entry_english_gloss("to run (figurative) /dʒa.raː/ (ʔakala)"),
+            "to run (figurative)",
+        )
+        # Sibling inflection lines without "inflection of" prefix must be rejected
+        self.assertEqual(
+            bdp.sanitize_arabic_entry_english_gloss(
+                "يَأْكُلَ (yaʔkula) /jaʔ.ku.la/: third-person masculine singular non-past active subjunctive"
+            ),
+            "",
+        )
+        self.assertEqual(
+            bdp.sanitize_arabic_entry_english_gloss(
+                "inflection of أَكَلَ (ʔakala): يَأْكُلُ (yaʔkulu) /jaʔ.ku.lu/: third-person masculine singular non-past active indicative"
+            ),
+            "",
+        )
+        self.assertTrue(
+            bdp._RAW_INFLECTION_LEAK_RE.search(
+                "يَأْكُلَ (yaʔkula) /jaʔ.ku.la/: third-person masculine singular non-past active subjunctive"
+            )
+        )
+
+        # 3) Exported pack JSON headers report schema v5 cleanly
+        import gzip
+        import json
+        import tempfile
+
+        with tempfile.NamedTemporaryFile(suffix=".json.gz", delete=False) as tf:
+            out_gz = tf.name
+        try:
+            bdp.serialize_pack(
+                words_list=[{"word": "eat", "lang": "en", "rank": 100, "senses": [{"pos": "verb", "def": long_def, "ar": "أَكَلَ"}]}],
+                idioms_list=[],
+                reverse_list=[],
+                out_path=out_gz,
+                compounds_list=[],
+                build_id="v5-unit-test",
+            )
+            with gzip.open(out_gz, "rt", encoding="utf-8") as gz:
+                payload = json.load(gz)
+            self.assertEqual(payload["version"], 5)
+            self.assertEqual(payload["packSchemaVersion"], 5)
+            self.assertEqual(payload["meta"]["packSchemaVersion"], 5)
+            self.assertEqual(payload["words"][0]["senses"][0]["def"], long_def)
+        finally:
+            if os.path.exists(out_gz):
+                os.remove(out_gz)
 
 
 if __name__ == "__main__":

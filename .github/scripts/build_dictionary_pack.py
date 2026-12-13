@@ -7,12 +7,12 @@ Builds `dictionary-pack.json.gz` (< 80 MB, target 40-60 MB) from free, open ling
   4. Tatoeba EN<->AR bilingual sentence pairs (CC BY 2.0 FR)
   5. Optional local Argos Translate (MIT / OPUS-MT CPU) with strict round-trip definition check
 
-Outputs schema v4 compatible with `OfflinePackManager.importPackFromJsonStream`:
+Outputs schema v5 compatible with `OfflinePackManager.importPackFromJsonStream`:
 {
-  "version": 4,
-  "packSchemaVersion": 4,
+  "version": 5,
+  "packSchemaVersion": 5,
   "packBuildId": "...",
-  "meta": {"packSchemaVersion": 4, "packBuildId": "...", "generatedAt": "..."},
+  "meta": {"packSchemaVersion": 5, "packBuildId": "...", "generatedAt": "..."},
   "generated_at": "...",
   "stats": {...},
   "words": [...],
@@ -36,7 +36,7 @@ import time
 import urllib.request
 from collections import Counter, defaultdict
 
-PACK_SCHEMA_VERSION = 4
+PACK_SCHEMA_VERSION = 5
 TARGET_IDEAL_BYTES = 58 * 1024 * 1024
 MAX_PACK_BYTES = 79 * 1024 * 1024  # Strict < 80 MB with safety margin
 MAX_TOP_FREQ_WORDS = 60_000
@@ -823,16 +823,28 @@ def extract_form_of_info(gloss: str, sense_obj: dict = None, lang: str = "en") -
     return False, "", ""
 
 
-_AR_LATIN_PAREN_RE = re.compile(r"\s*\([^)]*[ʔʕħḥḫṣḍṭẓġšūīāa-zA-Z][^)]*\)")
-_AR_IPA_SLASH_RE = re.compile(r"\s*/[^/\n]{2,48}/")
+_AR_TRANSLIT_CHARS = "ʔʕħḥḫṣḍṭẓġšūīāēōḵḏṯǧžʾʿ"
+_AR_LATIN_PAREN_RE = re.compile(
+    rf"(?:(?<=[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF])\s*\([^)]+[a-zA-Z{_AR_TRANSLIT_CHARS}][^)]*\)"
+    rf"|\s*\([^)]*[{_AR_TRANSLIT_CHARS}][^)]*\))"
+)
+_AR_IPA_SLASH_RE = re.compile(r"\s*/[^/\n]{2,64}/")
 _AR_FORM_OF_RE = re.compile(
     r"(?i)^(?:(?:inflection|plural|feminine|masculine|dual|diminutive|elative|verbal noun|masdar|"
     r"active participle|passive participle|alternative spelling|alternative form|shortening|form|"
     r"singular|collective|singulative|paucal|broken plural|sound plural)\s+of|"
     r"(?:first|second|third)[- ]person\s+[^:]*?\s+of)\s+([^\s:()/,;]+)(.*)$"
 )
+_AR_GRAMMAR_INFLECTION_LEAK_RE = re.compile(
+    r"(?i)(?:\binflection of\b|\b(?:first|second|third)[- ]person\b|\bnon[- ]past\b|"
+    r"\b(?:active|passive)\s+(?:indicative|subjunctive|jussive|imperative)\b|"
+    r"\b(?:masculine|feminine)\s+(?:singular|plural|dual)\s+(?:past|non[- ]past|active|passive|imperative)\b)"
+)
 _RAW_INFLECTION_LEAK_RE = re.compile(
-    r"(?i)(?:\binflection of\b|\bthird[- ]person\b|\bnon[- ]past\b|\bactive indicative\b|/ʔ|/jaʔ|\(ʔ)"
+    rf"(?i)(?:\binflection of\b|\b(?:first|second|third)[- ]person\b|\bnon[- ]past\b|"
+    rf"\b(?:active|passive)\s+(?:indicative|subjunctive|jussive|imperative)\b|"
+    rf"\b(?:masculine|feminine)\s+(?:singular|plural|dual)\s+(?:past|non[- ]past|active|passive|imperative)\b|"
+    rf"/[^/\n]*[{_AR_TRANSLIT_CHARS}]|\([^)]*[{_AR_TRANSLIT_CHARS}])"
 )
 
 
@@ -914,12 +926,18 @@ def map_arabic_grammatical_label(raw_desc: str) -> tuple:
 
 def sanitize_arabic_entry_english_gloss(gloss: str) -> str:
     s = (gloss or "").strip()
-    if not s or _RAW_INFLECTION_LEAK_RE.search(s):
+    if not s or _AR_GRAMMAR_INFLECTION_LEAK_RE.search(s):
         return ""
     s = _AR_IPA_SLASH_RE.sub("", s)
     s = _AR_LATIN_PAREN_RE.sub("", s)
     s = re.sub(r"\s*:\s*$", "", s)
     s = re.sub(r"\s+", " ", s).strip(" .,;:")
+    if not s or _RAW_INFLECTION_LEAK_RE.search(s) or "ʔ" in s or "ʕ" in s:
+        return ""
+    if ":" in s:
+        low = s.lower()
+        if any(tok in low for tok in ("singular", "plural", "dual", "indicative", "subjunctive", "jussive", "non-past", "imperative")):
+            return ""
     return s
 
 
@@ -1223,13 +1241,10 @@ def is_inflected_phrasal_noise(phrase: str, first_def: str = "", all_senses_form
     return is_infl
 
 
-def clean_text(text: str, max_len: int = 200) -> str:
+def clean_text(text: str, max_len: int = 0) -> str:
     if not text:
         return ""
-    s = re.sub(r"\s+", " ", text).strip()
-    if len(s) > max_len:
-        s = s[: max_len - 1].rstrip() + "…"
-    return s
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def normalize_tag_key(tag: str) -> str:
@@ -3975,7 +3990,7 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
                 # Reverse index & EN<-AR mapping
                 for cand, en_key in _extract_en_lemmas_from_gloss(eng_gloss):
                     rank = freq_ranks.get(en_key, 999999)
-                    entry_en_candidates.append((cand, en_key, rank, eng_gloss[:120]))
+                    entry_en_candidates.append((cand, en_key, rank, eng_gloss))
                     if has_diacritics(voc_word):
                         _record_voc_profile(voc_gloss_profiles, voc_word, npos, eng_gloss, en_key)
                     bucket = reverse_ar[(norm_ar, voc_word)]
@@ -3983,7 +3998,7 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
                         bucket[cand] = {
                             "en": cand,
                             "pos": pos,
-                            "def": eng_gloss[:140],
+                            "def": eng_gloss,
                             "rank": rank,
                             "src": "wiktionary",
                         }
@@ -4199,7 +4214,7 @@ def process_kaikki_egyptian_arabic(
                         bucket[cand] = {
                             "en": cand,
                             "pos": pos,
-                            "def": f"[egyptian] {eng_gloss[:125]}",
+                            "def": f"[egyptian] {eng_gloss}",
                             "rank": freq_ranks.get(en_key, 300),
                             "src": "colloquial_egyptian",
                         }
@@ -4955,7 +4970,7 @@ def enrich_with_wordnet_and_omwn(
                             bucket[en_l] = {
                                 "en": en_l,
                                 "pos": pos_full,
-                                "def": definition[:120],
+                                "def": definition,
                                 "rank": freq_ranks.get(en_l, 999999),
                                 "src": "omwn",
                             }
@@ -6074,7 +6089,7 @@ def vocalize_pack_and_reconcile_reverse(
                     out_m.append({
                         "en": en_lbl[0][0] if en_lbl else d_txt[:40],
                         "pos": s.get("pos") or "",
-                        "def": d_txt[:140],
+                        "def": d_txt,
                         "rank": ar_entry.get("rank", 100000),
                         "src": "wiktionary",
                     })
@@ -8139,7 +8154,7 @@ def write_markdown_report(report: dict, md_path: str, source_label: str):
 
 def run_fixture_verification(out_report_path: str = None, out_pack_path: str = None) -> dict:
     """
-    Deterministic multi-source fixture harness testing v4 quality gates:
+    Deterministic multi-source fixture harness testing v5 quality gates:
       - lemma protection (`run` never hijacked by Scots dialect `rin`, `rins/rin in` never merged into `run`)
       - mapped Word Forms without raw dots or `Plural` on verb-only entries
       - multi-word medical/technical/taxonomy terms routed into `relatedTerms` (not idioms)
