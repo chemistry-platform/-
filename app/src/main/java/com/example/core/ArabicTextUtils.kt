@@ -297,6 +297,11 @@ object ArabicTextUtils {
             "grammar", "linguistics" -> "نحو ولغة"
             "mathematics", "math" -> "رياضيات"
             "nautical", "maritime" -> "بحري"
+            "zoology" -> "علم الحيوان"
+            "botany" -> "علم النبات"
+            "chemistry" -> "الكيمياء"
+            "physics" -> "الفيزياء"
+            "music" -> "موسيقى"
             "us", "u.s.", "american", "north american", "us spelling" -> "أمريكي"
             "uk", "u.k.", "british", "uk spelling", "british spelling" -> "بريطاني"
             "australian", "australia" -> "أسترالي"
@@ -327,12 +332,18 @@ object ArabicTextUtils {
         return "/$inner/"
     }
 
+    private val OF_A_TAG_REGEX = Regex("\\(\\s*of\\s+a\\s+([A-Za-z][A-Za-z\\s-]{1,32})\\s*\\)", RegexOption.IGNORE_CASE)
+    private val STRAY_PUNCT_SPACE_REGEX = Regex("\\s+([.,;:!?])")
+
     /**
      * Rule A5: Strips `(heading)` markers and pure-label leading/trailing parenthetical tags from definitions,
-     * returning the cleaned definition alongside extracted Arabic labels.
+     * normalizes `(of a zoology)` -> `(zoology)`, removes stray spaces before punctuation,
+     * and returns the cleaned definition alongside extracted Arabic labels.
      */
     fun stripDefinitionMarkers(rawDef: String): Pair<String, List<String>> {
-        var def = HEADING_MARKER_REGEX.replace(rawDef, "").replace(MULTI_SPACE_REGEX, " ").trim()
+        var def = HEADING_MARKER_REGEX.replace(rawDef, "")
+        def = OF_A_TAG_REGEX.replace(def) { m -> "(${m.groupValues[1].trim()})" }
+        def = def.replace(MULTI_SPACE_REGEX, " ").trim()
         val extracted = LinkedHashSet<String>()
 
         var changed = true
@@ -359,7 +370,8 @@ object ArabicTextUtils {
                 }
             }
         }
-        return def.replace(MULTI_SPACE_REGEX, " ").trim() to extracted.toList()
+        val cleaned = STRAY_PUNCT_SPACE_REGEX.replace(def.replace(MULTI_SPACE_REGEX, " "), "$1").trim()
+        return cleaned to extracted.toList()
     }
 
     /**

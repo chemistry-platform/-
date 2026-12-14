@@ -305,7 +305,7 @@ class SearchFlowInstrumentedTest {
     }
 
     @Test
-    fun moreScreen_displaysSchemaV4AndSearchTraceDialog() {
+    fun moreScreen_displaysSchemaV5AndSearchTraceDialog() {
         SearchTraceLogger.log("WordDetail", "submit", "query='go'")
         val fakeStore = object : AccountSessionStore {
             private var saved: AccountSession? = null

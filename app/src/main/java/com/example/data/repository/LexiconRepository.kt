@@ -76,6 +76,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -476,16 +477,14 @@ class LexiconRepository(
         timeoutMs: Long = 1450L
     ): WordEntry? {
         peekReadyEntry(rawQuery)?.let { return it }
-        var resolved: WordEntry? = null
-        withTimeoutOrNull(timeoutMs) {
-            observeWordEntry(rawQuery, forceRefresh = false).collect { state ->
-                if (state is WordLoadState.Success) {
-                    resolved = state.entry
-                    return@collect
-                }
-            }
+        val resolvedState = withTimeoutOrNull(timeoutMs) {
+            observeWordEntry(rawQuery, forceRefresh = false)
+                .firstOrNull { it is WordLoadState.Success || it is WordLoadState.Error }
         }
-        return resolved ?: peekReadyEntry(rawQuery)
+        if (resolvedState is WordLoadState.Success) {
+            return resolvedState.entry
+        }
+        return peekReadyEntry(rawQuery)
     }
 
     // --- Section 6 & 15.5: Live Indexed Prefix Search with POS Preview & Pagination ---
@@ -2299,34 +2298,55 @@ class LexiconRepository(
 
         loadBaseLemmaIfAvailable(allowRemoteFetch = false)
 
-        if (!anyRemoteNeeded) {
-            val localRaw = mergeArabicWordEntry(
-                normalizedKey = normalized,
-                displayWord = displayWord,
-                canonicalExact = canonicalExact,
-                hasExplicitTashkeel = hasExplicitTashkeel,
-                offlinePack = offlinePackEntry,
-                baseLemmaPack = baseLemmaPackEntry,
-                baseLemmaWiktionary = baseLemmaWiktionary,
-                colloquialSeed = colloquialSeedEntry,
-                wiktionary = wiktionaryPayload,
-                tatoeba = tatoebaPayload,
-                reverseGroups = reverseGroups,
-                arabicCompounds = arabicCompounds,
-                machineTranslations = machineChips,
-                missingTranslationPack = missingPack,
-                isFromCache = wiktionaryPayload != null || reverseGroups.isNotEmpty() || colloquialSeedEntry != null || arabicCompounds.isNotEmpty() || baseLemmaPackEntry != null
-            )
-            if (localRaw == null && missingPack && machineChips.isEmpty() && arabicCompounds.isEmpty()) {
-                emitState(
-                    WordLoadState.Error(
-                        message = "No internet connection and offline dictionary data is unavailable.",
-                        isOffline = true,
-                        needsLanguagePack = true
-                    )
+        val hasAnyLocalArData = offlinePackEntry != null ||
+            wiktionaryPayload != null ||
+            reverseGroups.isNotEmpty() ||
+            colloquialSeedEntry != null ||
+            arabicCompounds.isNotEmpty() ||
+            baseLemmaPackEntry != null ||
+            curatedResolvedForm != null
+
+        val localArCandidate = if (hasAnyLocalArData || !anyRemoteNeeded) {
+            withContext(Dispatchers.Default) {
+                mergeArabicWordEntry(
+                    normalizedKey = normalized,
+                    displayWord = displayWord,
+                    canonicalExact = canonicalExact,
+                    hasExplicitTashkeel = hasExplicitTashkeel,
+                    offlinePack = offlinePackEntry,
+                    baseLemmaPack = baseLemmaPackEntry,
+                    baseLemmaWiktionary = baseLemmaWiktionary,
+                    colloquialSeed = colloquialSeedEntry,
+                    wiktionary = wiktionaryPayload,
+                    tatoeba = tatoebaPayload,
+                    reverseGroups = reverseGroups,
+                    arabicCompounds = arabicCompounds,
+                    machineTranslations = machineChips,
+                    missingTranslationPack = missingPack,
+                    isFromCache = wiktionaryPayload != null || reverseGroups.isNotEmpty() || colloquialSeedEntry != null || arabicCompounds.isNotEmpty() || baseLemmaPackEntry != null || offlinePackEntry != null
                 )
-                return
             }
+        } else {
+            null
+        }
+
+        if (!anyRemoteNeeded && localArCandidate == null && missingPack && machineChips.isEmpty() && arabicCompounds.isEmpty()) {
+            emitState(
+                WordLoadState.Error(
+                    message = "No internet connection and offline dictionary data is unavailable.",
+                    isOffline = true,
+                    needsLanguagePack = true
+                )
+            )
+            return
+        }
+
+        if (anyRemoteNeeded && localArCandidate != null) {
+            val earlyArCached = applyRoomTranslationCache(localArCandidate)
+            synchronized(readyEntryCache) {
+                readyEntryCache.put(memKey, earlyArCached)
+            }
+            emitState(WordLoadState.Success(earlyArCached, isUpdating = true))
         }
 
         if (anyRemoteNeeded) {
@@ -2591,6 +2611,40 @@ class LexiconRepository(
                 )
             )
             return
+        }
+
+        if (anyRemoteNeeded && (offlinePackEntry != null || freeDictPayload != null || wiktionaryPayload != null || exactPackIdiom != null || curatedIdiom != null || compoundInfo != null || hasColloquialSeed)) {
+            val earlyLocalMerged = withContext(Dispatchers.Default) {
+                mergeWordEntry(
+                    word = normalized,
+                    offlinePack = offlinePackEntry,
+                    freeDict = freeDictPayload,
+                    wiktionary = wiktionaryPayload,
+                    datamuse = datamusePayload,
+                    tatoeba = tatoebaPayload,
+                    wikimediaAudio = wikimediaAudioPayload,
+                    machineTranslations = mtHeadwordResult.first,
+                    missingTranslationPack = mtHeadwordResult.second,
+                    isFromCache = true,
+                    exactPackIdiom = exactPackIdiom,
+                    containingPackIdioms = containingPackIdioms,
+                    compoundInfo = compoundInfo,
+                    baseCompoundItems = baseCompoundItems
+                )
+            }
+            if (earlyLocalMerged != null &&
+                (earlyLocalMerged.posGroups.isNotEmpty() ||
+                    earlyLocalMerged.tatoebaSentences.isNotEmpty() ||
+                    earlyLocalMerged.phrasalVerbsAndIdioms.isNotEmpty() ||
+                    earlyLocalMerged.colloquialArabic.isNotEmpty() ||
+                    earlyLocalMerged.compoundInfo != null)
+            ) {
+                val earlyWithCache = applyRoomTranslationCache(earlyLocalMerged)
+                synchronized(readyEntryCache) {
+                    readyEntryCache.put(memKey, earlyWithCache)
+                }
+                emitState(WordLoadState.Success(earlyWithCache, isUpdating = true))
+            }
         }
 
         if (anyRemoteNeeded) {
@@ -4017,7 +4071,9 @@ class LexiconRepository(
                 exampleIsMachine = false,
                 isIdiom = packIdiom.category.equals("IDIOM", ignoreCase = true) || category == "IDIOM",
                 category = packIdiom.category.ifBlank { category },
-                usageExplanation = if (noMeaning) null else "تعبير اصطلاحي يُفهم معناه من السياق لا من الترجمة الحرفية",
+                usageExplanation = packIdiom.explanationArabic.trim()
+                    .takeIf { !noMeaning && it.isNotBlank() && SentenceVerificationGate.isCleanArabicExplanation(it) }
+                    ?.let { ArabicTextUtils.isolateBidiTokens(it) },
                 grammarStructure = grammarHint,
                 noMeaningFound = noMeaning,
                 arabicVerified = packIdiom.arabicVerified && !packAr.isNullOrBlank()
@@ -4131,11 +4187,8 @@ class LexiconRepository(
             firstSense.partOfSpeech.contains("proverb", ignoreCase = true) ||
             firstSense.partOfSpeech.contains("phrase", ignoreCase = true)
         val resolvedCategory = if (isIdiom && category == "COMPOUND") "IDIOM" else category
-        val usageExplanation = firstSense.usageNote ?: when (resolvedCategory) {
-            "IDIOM" -> "تعبير اصطلاحي يُفهم معناه من السياق لا من الترجمة الحرفية"
-            "PHRASAL_VERB" -> "فعل مركب يتغير معناه باقترانه بحرف الجر"
-            else -> "تعبير مركب شائع الاستخدام"
-        }
+        val usageExplanation = firstSense.usageNote?.trim()
+            ?.takeIf { it.isNotBlank() && SentenceVerificationGate.isCleanArabicExplanation(it) }
 
         val item = PhraseDetailItem(
             phrase = cleaned,
@@ -4252,7 +4305,9 @@ class LexiconRepository(
                             example = known.example,
                             isIdiom = !known.isPhrasalVerb,
                             category = if (known.isPhrasalVerb) "PHRASAL_VERB" else "IDIOM",
-                            usageExplanation = known.usageNote
+                            usageExplanation = known.explanationArabic.ifBlank { known.usageNote.orEmpty() }
+                                .trim()
+                                .takeIf { it.isNotBlank() }
                         )
                         saveSourceCache("ar_$normKey", SRC_PHRASE_DETAIL, json.encodeToString(item))
                         return@async item
@@ -4271,7 +4326,7 @@ class LexiconRepository(
                             isArabicMachine = false,
                             isIdiom = true,
                             category = "IDIOM",
-                            usageExplanation = "تعبير اصطلاحي يُفهم معناه من السياق لا من الترجمة الحرفية"
+                            usageExplanation = null
                         )
                         saveSourceCache("ar_$normKey", SRC_PHRASE_DETAIL, json.encodeToString(item))
                         return@async item
@@ -4323,7 +4378,7 @@ class LexiconRepository(
                         exampleIsMachine = false,
                         isIdiom = true,
                         category = "IDIOM",
-                        usageExplanation = "تعبير اصطلاحي عربي يُترجم حسب المعنى المقصود"
+                        usageExplanation = null
                     )
                     saveSourceCache("ar_$normKey", SRC_PHRASE_DETAIL, json.encodeToString(item))
                     item
@@ -4346,15 +4401,25 @@ class LexiconRepository(
             entries.forEach { entry ->
                 entry.meanings.orEmpty().forEach { meaning ->
                     val pos = meaning.partOfSpeech?.trim().orEmpty().ifBlank { "word" }
+                    if (pos.lowercase(Locale.US) in SYMBOL_OR_JUNK_POS) return@forEach
                     val posAr = mapPosToArabic(pos)
                     meaning.definitions.orEmpty().forEach { def ->
                         val rawDefText = def.definition?.trim().orEmpty()
-                        if (rawDefText.isNotEmpty()) {
+                        if (rawDefText.isNotEmpty() && !SentenceVerificationGate.hasEllipsisTruncation(rawDefText)) {
                             val usageInfo = ArabicTextUtils.extractUsageFromPlainDefinition(rawDefText)
                             val (defText, markerLabels) = ArabicTextUtils.stripDefinitionMarkers(rawDefText)
                             if (defText.isEmpty()) return@forEach
+                            if (!InflectionFormHelper.isFormOfGloss(rawDefText) &&
+                                SentenceVerificationGate.isBareInflectedSenseGloss(defText, word)
+                            ) {
+                                return@forEach
+                            }
                             val examples = listOfNotNull(
-                                def.example?.trim()?.takeIf { it.isNotEmpty() && !SentenceVerificationGate.isTemplateExample(it) }
+                                def.example?.trim()?.takeIf {
+                                    it.isNotEmpty() &&
+                                        !SentenceVerificationGate.hasEllipsisTruncation(it) &&
+                                        !SentenceVerificationGate.isTemplateExample(it)
+                                }
                             )
                             val syns = SentenceVerificationGate.cleanSynonymList(def.synonyms.orEmpty(), word, maxCount = 25)
                             val ants = SentenceVerificationGate.cleanSynonymList(def.antonyms.orEmpty(), word, maxCount = 25)
@@ -4768,6 +4833,7 @@ class LexiconRepository(
             for (secElem in langArray) {
                 val sec = secElem.jsonObject
                 val pos = sec["partOfSpeech"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "word" }
+                if (pos.lowercase(Locale.US) in SYMBOL_OR_JUNK_POS) continue
                 val posAr = mapPosToArabic(pos)
                 val defs = sec["definitions"]?.jsonArray ?: continue
                 for (defElem in defs) {
@@ -4778,7 +4844,7 @@ class LexiconRepository(
 
                     val usageInfo = ArabicTextUtils.extractUsageFromWiktionaryHtml(defHtml, rawCleanDef)
                     val (cleanDefRaw, markerLabels) = ArabicTextUtils.stripDefinitionMarkers(rawCleanDef)
-                    if (cleanDefRaw.isBlank()) continue
+                    if (cleanDefRaw.isBlank() || SentenceVerificationGate.hasEllipsisTruncation(cleanDefRaw)) continue
 
                     if (langBlockKey == "ar") {
                         val fm = arFormOfRegex.find(cleanDefRaw)
@@ -4804,6 +4870,11 @@ class LexiconRepository(
                     val cleanDef = if (langBlockKey == "ar") {
                         SentenceVerificationGate.sanitizeWiktionaryArabicInflectionText(cleanDefRaw) ?: continue
                     } else {
+                        if (!InflectionFormHelper.isFormOfGloss(rawCleanDef) &&
+                            SentenceVerificationGate.isBareInflectedSenseGloss(cleanDefRaw, baseWord)
+                        ) {
+                            continue
+                        }
                         cleanDefRaw
                     }
                     if (langBlockKey == "ar") {
@@ -4834,7 +4905,10 @@ class LexiconRepository(
                             if (cleaned !in exList) exList.add(cleaned)
                             val trRaw = pObj["translation"]?.jsonPrimitive?.contentOrNull.orEmpty()
                             val cleanTr = ArabicTextUtils.stripHtmlPlain(trRaw)
-                            if (cleanTr.isNotBlank() && ArabicTextUtils.containsArabicLetters(cleanTr) &&
+                            if (cleanTr.isNotBlank() &&
+                                !SentenceVerificationGate.hasEllipsisTruncation(cleanTr) &&
+                                !SentenceVerificationGate.hasEmbeddedLatinWordInArabic(cleanTr) &&
+                                ArabicTextUtils.containsArabicLetters(cleanTr) &&
                                 !SentenceVerificationGate.hasRepeatedArabicTokens(cleanTr)
                             ) {
                                 wiktionaryExTrans[cleaned] = cleanTr
@@ -4990,7 +5064,7 @@ class LexiconRepository(
                     similarSpelling = spD.await().mapNotNull { it.word?.trim() }
                 )
 
-                val wordNetSenses = parseDatamuseWordNetSenses(wnDefsD.await())
+                val wordNetSenses = parseDatamuseWordNetSenses(wnDefsD.await(), headword = word)
 
                 DatamuseCachedPayload(
                     synonyms = synonyms,
@@ -5340,8 +5414,13 @@ class LexiconRepository(
         isFromCache: Boolean
     ): WordEntry? {
         fun sanitizeArabicSenseItem(s: SenseItem): SenseItem? {
+            if (SentenceVerificationGate.hasEllipsisTruncation(s.definition)) return null
             val rawTarget = s.definitionArabic?.takeIf { it.isNotBlank() } ?: return s
-            if (ArabicTextUtils.containsArabicLetters(rawTarget)) return s
+            if (SentenceVerificationGate.hasEllipsisTruncation(rawTarget)) return null
+            if (ArabicTextUtils.containsArabicLetters(rawTarget)) {
+                val repaired = SentenceVerificationGate.repairArabicGloss(rawTarget, maxItems = 6) ?: return null
+                return s.copy(definitionArabic = repaired)
+            }
             val clean = SentenceVerificationGate.sanitizeWiktionaryArabicInflectionText(rawTarget)
                 ?: return null
             return s.copy(definitionArabic = clean)
@@ -5789,46 +5868,7 @@ class LexiconRepository(
             )
         }
 
-        val posGroupsRaw = LinguisticRanker.groupAndNumberPosGroups(enrichedSenses, ::mapPosToArabic)
-        val posGroups = if (wkArabicGlosses.isNotEmpty() && posGroupsRaw.isNotEmpty()) {
-            val existingArNorms = HashSet<String>()
-            posGroupsRaw.forEach { g ->
-                g.senses.forEach { s ->
-                    s.definitionArabic?.split('؛', ';', '،')?.forEach { part ->
-                        val n = ArabicTextUtils.normalizeArabicForMatching(part.trim())
-                        if (n.isNotBlank()) existingArNorms.add(n)
-                    }
-                }
-            }
-            val unusedTerms = LinkedHashMap<String, String>()
-            wkArabicGlosses.forEach { gloss ->
-                gloss.arabicTerms.forEach { term ->
-                    val clean = term.trim()
-                    val norm = ArabicTextUtils.normalizeArabicForMatching(clean)
-                    if (norm.isNotBlank() && norm !in existingArNorms && !SentenceVerificationGate.hasRepeatedArabicTokens(clean)) {
-                        val prev = unusedTerms[norm]
-                        if (prev == null || (!ArabicTextUtils.hasArabicDiacritics(prev) && ArabicTextUtils.hasArabicDiacritics(clean))) {
-                            unusedTerms[norm] = clean
-                        }
-                    }
-                }
-            }
-            if (unusedTerms.isNotEmpty()) {
-                val firstGroup = posGroupsRaw.first()
-                val firstSense = firstGroup.senses.first()
-                val extraJoined = unusedTerms.values.joinToString("؛ ")
-                val combinedAr = listOfNotNull(firstSense.definitionArabic?.takeIf { it.isNotBlank() }, extraJoined)
-                    .joinToString("؛ ")
-                val updatedFirstGroup = firstGroup.copy(
-                    senses = listOf(firstSense.copy(definitionArabic = combinedAr)) + firstGroup.senses.drop(1)
-                )
-                listOf(updatedFirstGroup) + posGroupsRaw.drop(1)
-            } else {
-                posGroupsRaw
-            }
-        } else {
-            posGroupsRaw
-        }
+        val posGroups = LinguisticRanker.groupAndNumberPosGroups(enrichedSenses, ::mapPosToArabic)
 
         val allSynonyms = SentenceVerificationGate.cleanSynonymList(
             items = enrichedSenses.flatMap { it.synonyms } +
@@ -6040,13 +6080,25 @@ class LexiconRepository(
         val mergedRelatedTerms = offlinePack?.relatedTerms.orEmpty()
             .distinctBy { it.term.trim().lowercase(Locale.US) }
             .take(15)
-        val mergedDialectVariants = offlinePack?.dialectVariants.orEmpty()
-            .distinctBy { it.word.trim().lowercase(Locale.US) }
-            .take(8)
+        val mergedDialectVariants = filterCleanDialectVariants(
+            variants = offlinePack?.dialectVariants.orEmpty(),
+            headword = word,
+            forms = combinedForms
+        ).take(8)
 
-        // Show up to 3 Tatoeba examples per word (BUG 5)
-        val displayedTatoeba = if (tatoebaPool.isNotEmpty()) {
-            tatoebaPool.take(3)
+        // Show up to 3 verified full-sentence Tatoeba examples per word (never 1-2 word fragments or truncated ellipsis)
+        val cleanTatoebaPool = tatoebaPool.filter { sent ->
+            val en = sent.english.trim()
+            val ar = sent.arabic.trim()
+            en.isNotBlank() &&
+                ar.isNotBlank() &&
+                en.split(Regex("\\s+")).count { it.isNotBlank() } >= 4 &&
+                !SentenceVerificationGate.isTemplateExample(en) &&
+                SentenceVerificationGate.hasValidTargetScript(ar, sourceIsArabic = false) &&
+                !SentenceVerificationGate.hasRepeatedArabicTokens(ar)
+        }.distinctBy { it.english.trim().lowercase(Locale.US) }
+        val displayedTatoeba = if (cleanTatoebaPool.isNotEmpty()) {
+            cleanTatoebaPool.take(3)
         } else if (compoundInfo != null && compoundInfo.example.isNotBlank()) {
             listOf(TatoebaSentence(english = compoundInfo.example, arabic = compoundInfo.exampleArabic))
         } else {
@@ -6240,8 +6292,9 @@ class LexiconRepository(
                 for (i in 0 until sensesArr.length()) {
                     val sObj = sensesArr.optJSONObject(i) ?: continue
                     val pos = sObj.optString("partOfSpeech", "word").trim().ifBlank { "word" }
+                    if (pos.lowercase(Locale.US) in SYMBOL_OR_JUNK_POS) continue
                     val rawDef = sObj.optString("definition", "").trim()
-                    if (rawDef.isBlank()) continue
+                    if (rawDef.isBlank() || SentenceVerificationGate.hasEllipsisTruncation(rawDef)) continue
                     val (defStripped, markerLabels) = ArabicTextUtils.stripDefinitionMarkers(rawDef)
                     val def = if (isAr && !ArabicTextUtils.containsArabicLetters(defStripped)) {
                         SentenceVerificationGate.sanitizeWiktionaryArabicInflectionText(defStripped) ?: continue
@@ -6254,14 +6307,42 @@ class LexiconRepository(
                         SentenceVerificationGate.sanitizeWiktionaryArabicInflectionText(rawDefAr)
                     } else {
                         SentenceVerificationGate.repairArabicGloss(rawDefAr)
-                            ?: rawDefAr.takeIf { it.isNotEmpty() && !SentenceVerificationGate.hasRepeatedArabicTokens(it) }
+                            ?: rawDefAr.takeIf {
+                                it.isNotEmpty() &&
+                                    !SentenceVerificationGate.hasEllipsisTruncation(it) &&
+                                    !SentenceVerificationGate.hasEmbeddedLatinWordInArabic(it) &&
+                                    !SentenceVerificationGate.hasRepeatedArabicTokens(it)
+                            }
                     }
                     val rawExpAr = sObj.optString("expAr", sObj.optString("explanationArabic", "")).trim()
                     val expArabic = SentenceVerificationGate.repairArabicExplanation(rawExpAr)
-                        ?: rawExpAr.takeIf { it.isNotEmpty() && !SentenceVerificationGate.hasRepeatedArabicTokens(it) }
+                        ?: rawExpAr.takeIf {
+                            it.isNotEmpty() &&
+                                !SentenceVerificationGate.hasEllipsisTruncation(it) &&
+                                !SentenceVerificationGate.hasEmbeddedLatinWordInArabic(it) &&
+                                !SentenceVerificationGate.hasRepeatedArabicTokens(it)
+                        }
 
-                    val exList = readJsonStringList(sObj.optJSONArray("examples"))
-                        .filter { !SentenceVerificationGate.isTemplateExample(it) }
+                    val rawExList = readJsonStringList(sObj.optJSONArray("examples"))
+                    val rawExArList = readJsonStringList(sObj.optJSONArray("exAr"))
+                    val rawExTransObj = sObj.optJSONObject("exampleTranslations")
+                    val exList = ArrayList<String>(rawExList.size)
+                    val exTransMap = LinkedHashMap<String, String>()
+                    val exMachineMap = LinkedHashMap<String, Boolean>()
+                    for (exIdx in rawExList.indices) {
+                        val exText = rawExList[exIdx].trim()
+                        if (exText.isBlank() || SentenceVerificationGate.isTemplateExample(exText)) continue
+                        exList.add(exText)
+                        val pairedTr = rawExArList.getOrNull(exIdx)?.trim().orEmpty()
+                            .ifBlank { rawExTransObj?.optString(exText, "").orEmpty().trim() }
+                        if (pairedTr.isNotEmpty() &&
+                            SentenceVerificationGate.hasValidTargetScript(pairedTr, sourceIsArabic = isAr) &&
+                            !SentenceVerificationGate.hasRepeatedArabicTokens(pairedTr)
+                        ) {
+                            exTransMap[exText] = if (isAr) pairedTr else ArabicTextUtils.isolateBidiTokens(pairedTr)
+                            exMachineMap[exText] = false
+                        }
+                    }
                     val sSyns = SentenceVerificationGate.cleanSynonymList(
                         readJsonStringList(sObj.optJSONArray("synonyms")), word, maxCount = 25
                     )
@@ -6291,6 +6372,8 @@ class LexiconRepository(
                             explanationArabic = expArabic,
                             definitionArabicIsMachine = false,
                             examples = exList,
+                            exampleTranslations = exTransMap,
+                            exampleIsMachine = exMachineMap,
                             synonyms = sSyns,
                             antonyms = sAnts,
                             usageLabels = mappedUsageLabels,
@@ -6372,14 +6455,14 @@ class LexiconRepository(
                 }
             }
 
-            val packVariants = mutableListOf<VariantChipItem>()
+            val rawPackVariants = mutableListOf<VariantChipItem>()
             val varArr = root.optJSONArray("variants")
             if (varArr != null) {
                 for (i in 0 until varArr.length()) {
                     val vObj = varArr.optJSONObject(i) ?: continue
                     val vw = vObj.optString("word", "").trim()
                     if (vw.isEmpty()) continue
-                    packVariants.add(
+                    rawPackVariants.add(
                         VariantChipItem(
                             word = vw,
                             label = vObj.optString("label", "").trim(),
@@ -6388,6 +6471,11 @@ class LexiconRepository(
                     )
                 }
             }
+            val packVariants = filterCleanDialectVariants(
+                variants = rawPackVariants,
+                headword = word.ifBlank { entity.word },
+                forms = wordForms
+            )
 
             val infObj = root.optJSONObject("inflectionOf")
             val infBaseRaw = infObj?.optString("base", "")?.trim().orEmpty()
@@ -6673,6 +6761,11 @@ class LexiconRepository(
         resolvedWord: String,
         previewSummary: String
     ) {
+        val cleanNorm = normalizedQuery.trim().lowercase(Locale.US)
+        if (cleanNorm in NOISE_DIALECT_VARIANTS) return
+        if (!ArabicTextUtils.containsArabicLetters(cleanNorm) && !ArabicTextUtils.containsArabicLetters(previewSummary)) {
+            return
+        }
         dao.upsertHistory(
             SearchHistoryEntity(
                 queryKey = queryKey,
@@ -6702,7 +6795,7 @@ class LexiconRepository(
         "exclamation" -> "صيغة تعجب"
         "particle" -> "أداة"
         "numeral" -> "عدد"
-        else -> pos.ifBlank { "كلمة" }
+        else -> StaticLabels.posArabic(pos)
     }
 
     private fun mapDatamusePos(tags: List<String>?): String {
@@ -6728,24 +6821,60 @@ class LexiconRepository(
     }
 
     companion object {
-        internal fun parseDatamuseWordNetSenses(dtos: List<DatamuseWordDto>): List<SenseItem> {
+        private val SYMBOL_OR_JUNK_POS = setOf("symbol", "character", "punct", "punctuation", "letter", "syllable")
+        private val NOISE_DIALECT_VARIANTS = setOf("rin", "rins", "rinning", "rinned")
+
+        internal fun filterCleanDialectVariants(
+            variants: List<VariantChipItem>,
+            headword: String,
+            forms: List<WordFormItem>
+        ): List<VariantChipItem> {
+            val headLow = headword.trim().lowercase(Locale.US)
+            val formWords = forms.mapTo(HashSet()) { it.form.trim().lowercase(Locale.US) }
+            val seen = HashSet<String>()
+            return variants.filter { vr ->
+                val vwLow = vr.word.trim().lowercase(Locale.US)
+                if (vwLow.isEmpty() || vwLow == headLow || vwLow in NOISE_DIALECT_VARIANTS || vwLow in formWords) {
+                    return@filter false
+                }
+                if ("scots" in vr.label.lowercase(Locale.US)) {
+                    return@filter false
+                }
+                val detected = InflectionFormHelper.detectKnownInflection(vwLow)
+                if (detected != null && detected.baseWord.equals(headLow, ignoreCase = true)) {
+                    return@filter false
+                }
+                seen.add(vwLow)
+            }
+        }
+
+        internal fun parseDatamuseWordNetSenses(dtos: List<DatamuseWordDto>, headword: String = ""): List<SenseItem> {
             val result = ArrayList<SenseItem>()
             var idx = 1
             for (dto in dtos) {
                 for (rawDef in dto.defs.orEmpty()) {
                     val tabIdx = rawDef.indexOf('\t')
                     val posCode = if (tabIdx > 0) rawDef.substring(0, tabIdx).trim() else ""
-                    val defText = (if (tabIdx > 0) rawDef.substring(tabIdx + 1) else rawDef).trim()
-                    if (defText.isBlank()) continue
+                    val rawDefText = (if (tabIdx > 0) rawDef.substring(tabIdx + 1) else rawDef).trim()
+                    if (rawDefText.isBlank() || SentenceVerificationGate.hasEllipsisTruncation(rawDefText)) continue
                     val pos = mapWordNetPos(posCode)
-                    val usageInfo = ArabicTextUtils.extractUsageFromPlainDefinition(defText)
+                    if (pos in SYMBOL_OR_JUNK_POS) continue
+                    val usageInfo = ArabicTextUtils.extractUsageFromPlainDefinition(rawDefText)
+                    val (defText, markerLabels) = ArabicTextUtils.stripDefinitionMarkers(rawDefText)
+                    if (defText.isBlank()) continue
+                    if (headword.isNotBlank() &&
+                        !InflectionFormHelper.isFormOfGloss(rawDefText) &&
+                        SentenceVerificationGate.isBareInflectedSenseGloss(defText, headword)
+                    ) {
+                        continue
+                    }
                     result.add(
                         SenseItem(
                             index = idx++,
                             partOfSpeech = pos,
                             partOfSpeechArabic = mapPosStatic(pos),
                             definition = defText,
-                            usageLabels = usageInfo.usageLabels,
+                            usageLabels = (usageInfo.usageLabels + markerLabels).distinct(),
                             spellingVariantLabel = usageInfo.spellingVariantLabel,
                             otherSpellingWord = usageInfo.otherSpellingWord,
                             source = SenseSource.WORDNET
@@ -6769,7 +6898,7 @@ class LexiconRepository(
             "verb" -> "فعل"
             "adjective" -> "صفة"
             "adverb" -> "ظرف"
-            else -> pos.ifBlank { "كلمة" }
+            else -> StaticLabels.posArabic(pos)
         }
     }
 }

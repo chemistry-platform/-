@@ -206,7 +206,11 @@ fun QuickTranslateScreen(
                         }
                         LanguageSwapBar(
                             direction = direction,
-                            onSwap = { viewModel.swapLanguages() },
+                            onSwap = {
+                                viewModel.swapLanguages()
+                                runCatching { focusRequester.requestFocus() }
+                                keyboardController?.show()
+                            },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -218,6 +222,11 @@ fun QuickTranslateScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val quickPlaceholder = if (direction == com.example.domain.model.LanguageDirection.AR_TO_EN) {
+                            com.example.core.tr("Search Arabic → English...", "ابحث بالعربية ← الإنجليزية...")
+                        } else {
+                            com.example.core.tr("Search English → Arabic...", "ابحث بالإنجليزية ← العربية...")
+                        }
                         OutlinedTextField(
                             value = query,
                             onValueChange = { viewModel.onQueryChange(it) },
@@ -228,7 +237,7 @@ fun QuickTranslateScreen(
                                 .testTag("quick_translate_input"),
                             placeholder = {
                                 Text(
-                                    text = "Search a word or sentence...",
+                                    text = quickPlaceholder,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.onSurfaceVariant
                                 )
@@ -303,7 +312,11 @@ fun QuickTranslateScreen(
 
                         DirectionToggleChip(
                             direction = direction,
-                            onToggle = { viewModel.swapLanguages() }
+                            onToggle = {
+                                viewModel.swapLanguages()
+                                runCatching { focusRequester.requestFocus() }
+                                keyboardController?.show()
+                            }
                         )
                     }
 

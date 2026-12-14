@@ -171,14 +171,15 @@ NOISE_SENSE_TAGS = {
     "misspelling", "eye-dialect", "eye dialect", "obsolete-form",
 }
 RARE_OR_ARCHAIC_SENSE_TAGS = {"archaic", "obsolete", "dated", "rare", "historical", "dialectal"}
-PROPER_NOUN_POS = {"name", "proper noun", "proper_noun", "symbol", "character", "punct"}
+PROPER_NOUN_POS = {"name", "proper noun", "proper_noun", "symbol", "character", "punct", "punctuation", "letter", "syllable"}
+SYMBOL_OR_JUNK_POS = {"symbol", "character", "punct", "punctuation", "letter", "syllable"}
 VULGAR_OFFENSIVE_TAGS = {"vulgar", "offensive", "derogatory", "obscene", "sexual"}
 ARCHAIC_RARE_TAGS = {"archaic", "obsolete", "dated", "rare", "dialectal", "slang", "historical"}
 KEPT_REGISTER_TAGS = {
     "sports", "vulgar", "offensive", "derogatory",
     "archaic", "dated", "rare", "informal", "formal",
     "slang", "colloquial", "figurative", "idiomatic", "literary",
-    "transitive", "intransitive", "us", "uk",
+    "transitive", "intransitive", "us", "uk", "zoology",
 }
 
 STATIC_LABEL_MAP = {
@@ -201,6 +202,7 @@ STATIC_LABEL_MAP = {
     "intransitive": "لازم",
     "us": "أمريكي",
     "uk": "بريطاني",
+    "zoology": "علم الحيوان",
     # Compound & UI labels (Part B)
     "parts": "الأجزاء",
     "compound adjective": "صفة مركبة",
@@ -230,6 +232,7 @@ TAG_CANON_MAP = {
     "transitive": "transitive", "intransitive": "intransitive",
     "us": "us", "american": "us", "north-america": "us", "chiefly-us": "us",
     "uk": "uk", "british": "uk", "britain": "uk", "chiefly-uk": "uk",
+    "zoology": "zoology", "of a zoology": "zoology",
 }
 
 STOPWORDS_EN = {
@@ -1241,10 +1244,29 @@ def is_inflected_phrasal_noise(phrase: str, first_def: str = "", all_senses_form
     return is_infl
 
 
+def has_ellipsis_truncation(text: str) -> bool:
+    s = text or ""
+    return ("..." in s) or ("\u2026" in s)
+
+
 def clean_text(text: str, max_len: int = 0) -> str:
     if not text:
         return ""
     return re.sub(r"\s+", " ", text).strip()
+
+
+def is_bare_inflected_sense_gloss(def_text: str, headword: str) -> bool:
+    """Rejects bare inflected tokens (e.g. 'sprung.' on 'spring') masquerading as senses."""
+    stripped = _strip_leading_paren_markers(def_text or "").strip()
+    if not stripped or " " in stripped.rstrip(".!? "):
+        return False
+    token = re.sub(r"[^a-z'-]", "", stripped.lower())
+    hw = (headword or "").strip().lower()
+    if not token or not hw or token == hw:
+        return False
+    if IRREGULAR_INFLECTED_TO_BASE.get(token) == hw:
+        return True
+    return token in (_word_surface_forms(hw) - {hw})
 
 
 def normalize_tag_key(tag: str) -> str:
@@ -1261,7 +1283,7 @@ def normalize_tag_key(tag: str) -> str:
 def strip_definition_markers(eng_def: str, existing_tags: list = None) -> tuple:
     """
     Part A2: Strips leading or inline editorial markers such as `(heading)`, `(sports)`,
-    `(figuratively)`, `(transitive)`, etc. from English definitions.
+    `(figuratively)`, `(transitive)`, `(of a zoology)` etc. from English definitions.
     - `(heading)` / `(heading only)` are silently dropped (never mapped to a tag or MT'd).
     - Known register/domain markers are normalized into `KEPT_REGISTER_TAGS`.
     Returns `(cleaned_def, normalized_tags)`.
@@ -1277,6 +1299,9 @@ def strip_definition_markers(eng_def: str, existing_tags: list = None) -> tuple:
 
     if not text:
         return "", extracted_tags
+
+    # Normalize broken Wiktionary "(of a zoology)" markers so domain tags extract cleanly
+    text = re.sub(r"\(\s*of\s+a\s+([a-zA-Z\s-]{2,32})\s*\)", r"(\1)", text, flags=re.IGNORECASE)
 
     # Loop stripping leading parenthetical markers e.g. "(heading) (transitive) To consume..."
     leading_paren_re = re.compile(r"^\(([^)]{1,48})\)\s*")
@@ -1295,9 +1320,10 @@ def strip_definition_markers(eng_def: str, existing_tags: list = None) -> tuple:
                 seen_tags.add(nt)
                 extracted_tags.append(nt)
 
-    # Also strip stray inline `(heading)` / `(heading only)`
+    # Also strip stray inline `(heading)` / `(heading only)` and stray space before punctuation (" .")
     text = re.sub(r"(?i)\(\s*headings?(?:\s+only)?\s*\)", "", text)
     text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text).strip()
     if text:
         text = text[0].upper() + text[1:] if len(text) > 1 else text.upper()
         if not text.endswith((".", "!", "?", "…")):
@@ -1354,13 +1380,26 @@ def _has_balanced_parens_and_quotes(text: str) -> bool:
     return depth == 0
 
 
+_SAFE_AR_ACRONYMS = {
+    "US", "UK", "TV", "PDF", "TXT", "OCR", "AI", "DNA", "HIV", "AIDS",
+    "API", "OK", "AWL", "IQ", "IT", "PC", "CD", "DVD", "CEFR",
+}
+
+
+def has_embedded_latin_word_in_arabic(text: str) -> bool:
+    for tok in re.findall(r"[A-Za-z]{2,}", text or ""):
+        if tok.upper() not in _SAFE_AR_ACRONYMS:
+            return True
+    return False
+
+
 def is_clean_arabic_gloss(ar_text: str, max_words: int = 6) -> bool:
     """
     Part A1: Rejects MT definition-style garbage, repeated Arabic words, paren/heading leaks,
-    unbalanced brackets, and stray Latin inside a short Arabic equivalent slot.
+    unbalanced brackets, ellipsis truncation, and stray Latin inside Arabic slots.
     """
     t = (ar_text or "").strip()
-    if not t or not has_arabic(t):
+    if not t or not has_arabic(t) or has_ellipsis_truncation(t):
         return False
     if t.startswith("(") or t.startswith("["):
         return False
@@ -1390,17 +1429,32 @@ def is_clean_arabic_gloss(ar_text: str, max_words: int = 6) -> bool:
 def is_clean_arabic_explanation(exp_ar: str, max_words: int = 25) -> bool:
     """Part A1: Validates `expAr` (Arabic explanation of an English definition)."""
     t = (exp_ar or "").strip()
-    if not t or not has_arabic(t):
+    if not t or not has_arabic(t) or has_ellipsis_truncation(t):
         return False
     if t.startswith("(") or "(العنوان)" in t or "(heading)" in t.lower():
         return False
     if not _has_balanced_parens_and_quotes(t):
+        return False
+    if has_embedded_latin_word_in_arabic(t):
         return False
     latin_chars = sum(1 for c in t if ("a" <= c.lower() <= "z"))
     ar_chars = sum(1 for c in t if "\u0600" <= c <= "\u06FF")
     if latin_chars > max(2, int(ar_chars * 0.25)):
         return False
     if len(t.split()) > max_words:
+        return False
+    if _has_repeated_arabic_words(t, window=5):
+        return False
+    return True
+
+
+def is_clean_arabic_example(ex_ar: str) -> bool:
+    t = (ex_ar or "").strip()
+    if not t or not has_arabic(t) or has_ellipsis_truncation(t):
+        return False
+    if has_embedded_latin_word_in_arabic(t):
+        return False
+    if not _has_balanced_parens_and_quotes(t):
         return False
     if _has_repeated_arabic_words(t, window=5):
         return False
@@ -1557,9 +1611,12 @@ def clean_ipa_phonemic(raw_ipa: str) -> str:
 
 
 def is_template_example(text: str) -> bool:
-    """Part A5/A11: Detects generic auto-generated template sentences."""
+    """Part A5/A11: Detects generic auto-generated template sentences, truncated ellipses, and 1-2 word contextless fragments."""
     s = re.sub(r"\s+", " ", (text or "").strip())
-    if not s:
+    if not s or has_ellipsis_truncation(s):
+        return True
+    words = [w for w in s.split() if w.strip()]
+    if not has_arabic(s) and len(words) < 3:
         return True
     low = s.lower()
     if re.match(r"^i [a-z'-]+ every day\.?$", low):
@@ -2116,6 +2173,30 @@ CURATED_CORE_IDIOMS = {
         "exAr": "لَا يَنْبَغِي أَنْ نَعْتَبِرَ الصِّحَّةَ الْجَيِّدَةَ أَمْراً مُسَلَّماً بِهِ.",
         "cat": "IDIOM",
     },
+    "in the long run": {
+        "def": "Over a long period of time; ultimately, rather than immediately.",
+        "defAr": "عَلَى الْمَدَى الطَّوِيلِ أَوْ فِي النَّتِيجَةِ النِّهَائِيَّةِ بَعْدَ مُرُورِ وَقْتٍ كَافٍ.",
+        "ar": "عَلَى الْمَدَى الطَّوِيلِ؛ فِي نِهَايَةِ الْمَطَافِ",
+        "ex": "Investing in education pays off in the long run.",
+        "exAr": "يُؤْتِي الِاسْتِثْمَارُ فِي التَّعْلِيمِ ثِمَارَهُ عَلَى الْمَدَى الطَّوِيلِ.",
+        "cat": "IDIOM",
+    },
+    "in the short run": {
+        "def": "Over a brief or immediate period of time rather than the distant future.",
+        "defAr": "خِلَالَ فَتْرَةٍ زَمَنِيَّةٍ قَصِيرَةٍ أَوْ عَلَى الْمَدَى الْقَرِيبِ فَقَطْ.",
+        "ar": "عَلَى الْمَدَى الْقَصِيرِ",
+        "ex": "The plan looks costly in the short run.",
+        "exAr": "تَبْدُو الْخُطَّةُ مُكْلِفَةً عَلَى الْمَدَى الْقَصِيرِ.",
+        "cat": "IDIOM",
+    },
+    "on the run": {
+        "def": "Fleeing from capture by the authorities, or continuously busy and moving.",
+        "defAr": "فِي حَالَةِ هُرُوبٍ وَتَخَفٍّ عَنِ الْمُلَاحَقَةِ، أَوْ فِي انْشِغَالٍ وَحَرَكَةٍ مُسْتَمِرَّةٍ.",
+        "ar": "فِي حَالَةِ فِرَارٍ؛ هَارِبٌ",
+        "ex": "The suspect was on the run for weeks.",
+        "exAr": "كَانَ الْمُشْتَبَهُ بِهِ هَارِباً لِأَسَابِيعَ.",
+        "cat": "IDIOM",
+    },
 }
 
 try:
@@ -2359,10 +2440,14 @@ COMMON_FIRST_NAMES_SET = {x[0] for x in COMMON_FIRST_NAMES}
 
 def _build_rich_verb_senses(lemma: str, defs_specs: list) -> list:
     out = []
-    for pos, ar, eng_def, exp_ar, ex in defs_specs:
+    for spec in defs_specs:
+        pos, ar, eng_def, exp_ar, ex = spec[:5]
+        ex_ar = spec[5] if len(spec) > 5 else ""
         item = {"pos": pos, "ar": ar, "def": eng_def, "expAr": exp_ar, "verified": True}
         if ex:
             item["examples"] = [ex]
+            if ex_ar:
+                item["exAr"] = [ex_ar]
         out.append(item)
     return out
 
@@ -2376,26 +2461,29 @@ GOLDEN_18_VERB_SENSE_SPECS = {
             {"form": "run", "label": "Past participle"},
             {"form": "running", "label": "Present participle"},
         ],
-        "variants": [{"word": "rin", "labelEn": "Scots", "labelAr": "لهجة اسكتلندية"}],
         "synonyms": ["sprint", "dash", "jog", "manage", "operate", "flow"],
         "antonyms": ["walk", "halt", "stop"],
         "senses": _build_rich_verb_senses("run", [
-            ("verb", "يَرْكُضُ؛ يَجْرِي", "To move swiftly on foot faster than a walk.", "التَّحَرُّكُ عَلَى الْقَدَمَيْنِ بِسُرْعَةٍ أَكْبَرَ مِنَ الْمَشْيِ.", "She likes to run in the park every morning."),
-            ("verb", "يُدِيرُ؛ يُشَغِّلُ", "To manage, operate, or be in charge of a business or organization.", "إِدَارَةُ مَشْرُوعٍ أَوْ مُؤَسَّسَةٍ وَتَسْيِيرُ أَعْمَالِهَا.", "He helps run a small family bakery."),
-            ("verb", "يَعْمَلُ؛ يَشْتَغِلُ", "To operate or function continuously, as a machine or engine.", "اشْتِغَالُ جِهَازٍ أَوْ مُحَرِّكٍ وَاسْتِمْرَارُ عَمَلِهِ.", "The refrigerator runs quietly through the night."),
-            ("verb", "يَسِيلُ؛ يَتَدَفَّقُ", "To flow smoothly as a liquid or current.", "جَرَيَانُ السَّائِلِ أَوْ تَدَفُّقُ الْمَاءِ.", "Clear water runs down the mountain stream."),
-            ("verb", "يَتَرَشَّحُ لِمَنْصِبٍ", "To compete as a candidate in an election.", "التَّرَشُّحُ فِي الِانْتِخَابَاتِ لِنَيْلِ مَنْصِبٍ عَامٍّ.", "She announced her decision to run for mayor."),
-            ("verb", "يَمْتَدُّ؛ يَسْتَمِرُّ", "To extend or continue across a distance or period of time.", "الِامْتِدَادُ عَبْرَ مَسَافَةٍ أَوِ الِاسْتِمْرَارُ لِفَتْرَةٍ زَمَنِيَّةٍ.", "The bus route runs along the coast."),
-            ("verb", "يُنَفِّذُ بَرْنَامَجاً", "To execute a computer program or command.", "تَشْغِيلُ بَرْنَامَجٍ حَاسُوبِيٍّ أَوْ تَنْفِيذُهُ.", "Click the button to run the diagnostic scan."),
-            ("verb", "يُوصِلُ بِالسَّيَّارَةِ", "To drive or take someone briefly to a destination.", "إِيصَالُ شَخْصٍ بِالسَّيَّارَةِ إِلَى مَكَانٍ قَرِيبٍ.", "I can run you to the station before work."),
-            ("verb", "يَنْشُرُ؛ يَطْبَعُ", "To publish an article, advertisement, or story in a newspaper or broadcast.", "نَشْرُ مَقَالٍ أَوْ إِعْلَانٍ فِي صَحِيفَةٍ أَوْ وَسِيلَةِ إِعْلَامٍ.", "The paper decided to run the interview on Sunday."),
-            ("verb", "يُصْبِحُ؛ يَصِيرُ", "To pass into a specified state or condition, such as dry or short.", "التَّحَوُّلُ إِلَى حَالَةٍ مُعَيَّنَةٍ مِثْلَ النَّفَادِ أَوِ الْجَفَافِ.", "Supplies began to run low before winter ended."),
-            ("verb", "يَصْلُحُ؛ يَخْرُجُ لَوْنُهُ", "For dye or ink, to spread or bleed when wet.", "سَيَلَانُ اللَّوْنِ أَوِ الْحِبْرِ عِنْدَ تَبَلُّلِهِ.", "Wash dark clothes separately so the colors do not run."),
-            ("verb", "يَخْطُرُ؛ يَسْرِي", "To pass quickly through one's mind or body.", "مُرُورُ فِكْرَةٍ أَوْ إِحْسَاسٍ بِسُرْعَةٍ.", "An exciting idea began to run through his mind."),
-            ("noun", "جَرْيٌ؛ رَكْضٌ", "An act or spell of moving swiftly on foot.", "جَوْلَةٌ أَوْ نَشَاطٌ لِلْجَرْيِ عَلَى الْقَدَمَيْنِ.", "We went for a quick run before breakfast."),
-            ("noun", "سِلْسِلَةٌ؛ تَتَابُعٌ", "A continuous series of performances, events, or successes.", "سِلْسِلَةٌ مُتَوَاصِلَةٌ مِنَ الْأَحْدَاثِ أَوِ النَّجَاحَاتِ.", "The play had a successful run of six months."),
-            ("noun", "شَوْطٌ؛ مَسَارٌ", "A regular journey, route, or distance covered.", "رِحْلَةٌ مُنْتَظِمَةٌ أَوْ مَسَارٌ مُحَدَّدٌ.", "The ferry makes four daily runs across the bay."),
-            ("noun", "نُقْطَةٌ (فِي الْبَيْسْبُول)", "A unit of scoring in baseball or cricket.", "نُقْطَةٌ تُحْسَبُ فِي لُعْبَةِ الْبَيْسْبُول أَوِ الْكْرِيكِت.", "They scored two runs in the final inning."),
+            ("verb", "يَجْرِي؛ يَرْكُضُ", "To move swiftly on foot faster than a walk.", "التَّحَرُّكُ عَلَى الْقَدَمَيْنِ بِسُرْعَةٍ أَكْبَرَ مِنَ الْمَشْيِ.", "She likes to run in the park every morning.", "تُحِبُّ أَنْ تَجْرِيَ فِي الْحَدِيقَةِ كُلَّ صَبَاحٍ."),
+            ("verb", "يُدِيرُ؛ يُشَغِّلُ", "To manage, operate, or be in charge of a business or organization.", "إِدَارَةُ مَشْرُوعٍ أَوْ مُؤَسَّسَةٍ وَتَسْيِيرُ أَعْمَالِهَا.", "He helps run a small family bakery.", "يُسَاعِدُ فِي إِدَارَةِ مَخْبَزٍ عَائِلِيٍّ صَغِيرٍ."),
+            ("verb", "يَعْمَلُ؛ يَشْتَغِلُ", "To operate or function continuously, as a machine or engine.", "اشْتِغَالُ جِهَازٍ أَوْ مُحَرِّكٍ وَاسْتِمْرَارُ عَمَلِهِ.", "The refrigerator runs quietly through the night.", "تَعْمَلُ الثَّلَّاجَةُ بِهُدُوءٍ طَوَالَ اللَّيْلِ."),
+            ("verb", "يَسِيلُ؛ يَتَدَفَّقُ", "To flow smoothly as a liquid or current.", "جَرَيَانُ السَّائِلِ أَوْ تَدَفُّقُ الْمَاءِ.", "Clear water runs down the mountain stream.", "يَتَدَفَّقُ الْمَاءُ الصَّافِي فِي الْجَدْوَلِ الْجَبَلِيِّ."),
+            ("verb", "يَتَرَشَّحُ لِمَنْصِبٍ", "To compete as a candidate in an election.", "التَّرَشُّحُ فِي الِانْتِخَابَاتِ لِنَيْلِ مَنْصِبٍ عَامٍّ.", "She announced her decision to run for mayor.", "أَعْلَنَتْ قَرَارَهَا بِالتَّرَشُّحِ لِمَنْصِبِ الْعُمْدَةِ."),
+            ("verb", "يَمْتَدُّ؛ يَسْتَمِرُّ", "To extend or continue across a distance or period of time.", "الِامْتِدَادُ عَبْرَ مَسَافَةٍ أَوِ الِاسْتِمْرَارُ لِفَتْرَةٍ زَمَنِيَّةٍ.", "The bus route runs along the coast.", "يَمْتَدُّ مَسَارُ الْحَافِلَةِ عَلَى طُولِ السَّاحِلِ."),
+            ("verb", "يُنَفِّذُ بَرْنَامَجاً", "To execute a computer program or command.", "تَشْغِيلُ بَرْنَامَجٍ حَاسُوبِيٍّ أَوْ تَنْفِيذُهُ.", "Click the button to run the diagnostic scan.", "اِضْغَطِ الزِّرَّ لِتَشْغِيلِ الْفَحْصِ التَّشْخِيصِيِّ."),
+            ("verb", "يُوصِلُ بِالسَّيَّارَةِ", "To drive or take someone briefly to a destination.", "إِيصَالُ شَخْصٍ بِالسَّيَّارَةِ إِلَى مَكَانٍ قَرِيبٍ.", "I can run you to the station before work.", "يُمْكِنُنِي إِيصَالُكَ إِلَى الْمَحَطَّةِ قَبْلَ الْعَمَلِ."),
+            ("verb", "يَنْشُرُ؛ يَطْبَعُ", "To publish an article, advertisement, or story in a newspaper or broadcast.", "نَشْرُ مَقَالٍ أَوْ إِعْلَانٍ فِي صَحِيفَةٍ أَوْ وَسِيلَةِ إِعْلَامٍ.", "The paper decided to run the interview on Sunday.", "قَرَّرَتِ الصَّحِيفَةُ نَشْرَ الْمُقَابَلَةِ يَوْمَ الْأَحَدِ."),
+            ("verb", "يُصْبِحُ؛ يَصِيرُ", "To pass into a specified state or condition, such as dry or short.", "التَّحَوُّلُ إِلَى حَالَةٍ مُعَيَّنَةٍ مِثْلَ النَّفَادِ أَوِ الْجَفَافِ.", "Supplies began to run low before winter ended.", "بَدَأَتِ الْإِمْدَادَاتُ تَنِفَدُ قَبْلَ نِهَايَةِ الشِّتَاءِ."),
+            ("verb", "يَنْحَلُّ لَوْنُهُ", "For dye or ink, to spread or bleed when wet.", "سَيَلَانُ اللَّوْنِ أَوِ الْحِبْرِ عِنْدَ تَبَلُّلِهِ.", "Wash dark clothes separately so the colors do not run.", "اِغْسِلِ الْمَلَابِسَ الدَّاكِنَةَ مُنْفَصِلَةً حَتَّى لَا يَسِيلَ لَوْنُهَا."),
+            ("verb", "يَخْطُرُ؛ يَسْرِي", "To pass quickly through one's mind or body.", "مُرُورُ فِكْرَةٍ أَوْ إِحْسَاسٍ بِسُرْعَةٍ.", "An exciting idea began to run through his mind.", "بَدَأَتْ فِكْرَةٌ مُثِيرَةٌ تَسْرِي فِي ذِهْنِهِ."),
+            ("noun", "جَرْيٌ؛ رَكْضٌ", "An act or spell of moving swiftly on foot.", "جَوْلَةٌ أَوْ نَشَاطٌ لِلْجَرْيِ عَلَى الْقَدَمَيْنِ.", "We went for a quick run before breakfast.", "خَرَجْنَا فِي جَوْلَةِ رَكْضٍ سَرِيعَةٍ قَبْلَ الْفُطُورِ."),
+            ("noun", "سِلْسِلَةٌ؛ فَتْرَةُ عَرْضٍ", "A continuous series of performances, events, or successes.", "سِلْسِلَةٌ مُتَوَاصِلَةٌ مِنَ الْعُرُوضِ أَوِ الْأَحْدَاثِ.", "The play had a successful run of six months.", "حَقَّقَتِ الْمَسْرَحِيَّةُ فَتْرَةَ عَرْضٍ نَاجِحَةً اسْتَمَرَّتْ سِتَّةَ أَشْهُرٍ."),
+            ("noun", "رِحْلَةٌ؛ شَوْطٌ", "A regular journey, route, or distance covered.", "رِحْلَةٌ مُنْتَظِمَةٌ أَوْ مَسَارٌ مُحَدَّدٌ.", "The ferry makes four daily runs across the bay.", "تَقُومُ الْعَبَّارَةُ بِأَرْبَعِ رِحْلَاتٍ يَوْمِيَّةٍ عَبْرَ الْخَلِيجِ."),
+            ("noun", "نُقْطَةٌ (فِي الْبَيْسْبُول)", "A unit of scoring in baseball or cricket.", "نُقْطَةٌ تُحْسَبُ فِي لُعْبَةِ الْبَيْسْبُول أَوِ الْكْرِيكِت.", "They scored two runs in the final inning.", "سَجَّلُوا نُقْطَتَيْنِ فِي الشَّوْطِ الْأَخِيرِ."),
+            ("adjective", "مُذَابٌ؛ سَائِلٌ", "Melted or reduced to a liquid state, especially butter or fat.", "مُذَابٌ أَوْ مُسَالٌ بِالْحَرَارَةِ مِثْلَ الزُّبْدَةِ.", "Put some run butter on the vegetables.", "ضَعْ قَلِيلاً مِنَ الزُّبْدَةِ الْمُذَابَةِ عَلَى الْخُضْرَاوَاتِ."),
+            ("adjective", "مُهَرَّبٌ؛ مَمْنُوعٌ", "Brought into a country illegally or smuggled without paying tax.", "مُهَرَّبٌ بِصُورَةٍ غَيْرِ قَانُونِيَّةٍ دُونَ رُسُومٍ.", "Customs inspectors confiscated crates of run brandy.", "صَادَرَ مُفَتِّشُو الْجَمَارِكِ صَنَادِيقَ مِنَ الْبْرَانْدِي الْمُهَرَّبِ."),
+            ("adjective", "مَصْبُوبٌ فِي قَالَبٍ", "Cast or shaped by pouring molten material into a mould.", "مُشَكَّلٌ عَنْ طَرِيقِ صَبِّ الْمَعْدِنِ الْمُصْهَرِ فِي قَالَبٍ.", "Each freshly run bronze fitting was polished by hand.", "تَمَّ تَلْمِيعُ كُلِّ قِطْعَةٍ بْرُونْزِيَّةٍ مَصْبُوبَةٍ فِي قَالَبٍ يَدَوِيّاً."),
+            ("adjective", "مُسْتَنْفَدٌ؛ نَافِدٌ", "Exhausted; depleted.", "مُسْتَنْفَدٌ تَمَاماً أَوْ نَافِدُ الطَّاقَةِ.", "Supply reserves seemed completely run by late winter.", "بَدَتِ احْتِيَاطِيَّاتُ التَّمْوِينِ مُسْتَنْفَدَةً تَمَاماً مَعَ نِهَايَةِ الشِّتَاءِ."),
         ]),
     },
     "play": {
@@ -2409,42 +2497,42 @@ GOLDEN_18_VERB_SENSE_SPECS = {
         "synonyms": ["perform", "compete", "act", "sport", "amuse"],
         "antonyms": ["work", "labor", "rest"],
         "senses": _build_rich_verb_senses("play", [
-            ("verb", "يَلْعَبُ", "To engage in games or activities for enjoyment and recreation.", "مُمَارَسَةُ لُعْبَةٍ أَوْ نَشَاطٍ بِقَصْدِ التَّسْلِيَةِ وَالْمَرَحِ.", "The children love to play in the garden."),
-            ("verb", "يُشَارِكُ فِي مُبَارَاةٍ", "To take part in a sport or competitive match against an opponent.", "الْمُشَارَكَةُ فِي مُبَارَاةٍ رِيَاضِيَّةٍ أَوْ مُنَافَسَةٍ.", "Our team will play Madrid on Saturday."),
-            ("verb", "يَعْزِفُ عَلَى آلَةٍ", "To perform music on an instrument.", "الْعَزْفُ عَلَى آلَةٍ مُوسِيقِيَّةٍ.", "He learned to play the oud as a child."),
-            ("verb", "يُمَثِّلُ دَوْراً", "To act the role of a character in a play or film.", "أَدَاءُ دَوْرِ شَخْصِيَّةٍ فِي مَسْرَحِيَّةٍ أَوْ فِيلْمٍ.", "She will play the lead role in the drama."),
-            ("verb", "يُشَغِّلُ مَقْطَعاً", "To start or reproduce recorded audio or video.", "تَشْغِيلُ تَسْجِيلٍ صَوْتِيٍّ أَوْ مَرْئِيٍّ.", "Press this icon to play the audio recording."),
-            ("verb", "يُؤَدِّي دَوْراً", "To have a specified part or influence in a situation.", "الْقِيَامُ بِدَوْرٍ مُؤَثِّرٍ فِي مَوْقِفٍ مَا.", "Diet plays a vital role in maintaining health."),
-            ("verb", "يَتَصَرَّفُ بِطَرِيقَةٍ", "To behave in a strategic or cautious manner.", "التَّصَرُّفُ بِحَذَرٍ أَوْ حِكْمَةٍ فِي مَوْقِفٍ مَا.", "He decided to play it safe and wait."),
-            ("verb", "يُوَاجِهُ؛ يَلْعَبُ ضِدَّ", "To compete against a particular player or side.", "مُنَافَسَةُ خَصْمٍ فِي لُعْبَةٍ.", "Who did you play in the first round?"),
-            ("verb", "يُضْحِكُ؛ يَمْزَحُ", "To act lightly or joke around without seriousness.", "الْمُدَاعَبَةُ أَوِ التَّصَرُّفُ بِخِفَّةٍ.", "Stop playing around and finish your homework."),
-            ("verb", "يَسْتَغِلُّ؛ يَلْعَبُ عَلَى", "To take advantage of someone's feelings or weaknesses.", "اسْتِغْلَالُ مَشَاعِرِ الْآخَرِينَ أَوْ نِقَاطِ ضَعْفِهِمْ.", "The ad tries to play on people's fears."),
-            ("verb", "يَتَلَأْلَأُ؛ يَتَرَاقَصُ", "For light or shadows, to move lightly over a surface.", "تَحَرُّكُ الضَّوْءِ أَوِ الظِّلَالِ بِلُطْفٍ عَلَى سَطْحٍ.", "Sunlight played across the calm water."),
-            ("verb", "يُرَاهِنُ؛ يَلْعَبُ الْوَرَقَ", "To put down a card or make a move in a board or card game.", "إِنْزَالُ وَرَقَةٍ أَوْ تَنْفِيذُ حَرَكَةٍ فِي لُعْبَةٍ.", "It is your turn to play the next card."),
-            ("noun", "مَسْرَحِيَّةٌ", "A dramatic work written to be performed on stage.", "عَمَلٌ دِرَامِيٌّ يُعْرَضُ عَلَى خَشَبَةِ الْمَسْرَحِ.", "We watched a classic play at the theater."),
-            ("noun", "لَعِبٌ؛ تَسْلِيَةٌ", "Activity engaged in for enjoyment rather than serious work.", "نَشَاطٌ تَرْفِيهِيٌّ لِلْمُتْعَةِ وَالتَّسْلِيَةِ.", "Young children learn a lot through creative play."),
-            ("noun", "فُسْحَةُ حَرَكَةٍ؛ مَجَالٌ", "The space or freedom for movement in a mechanical part or situation.", "مِقْدَارُ الْحَرَكَةِ الْمُتَاحَةِ فِي جُزْءٍ مِيكَانِيكِيٍّ.", "Check whether there is too much play in the steering wheel."),
+            ("verb", "يَلْعَبُ", "To engage in games or activities for enjoyment and recreation.", "مُمَارَسَةُ لُعْبَةٍ أَوْ نَشَاطٍ بِقَصْدِ التَّسْلِيَةِ وَالْمَرَحِ.", "The children love to play in the garden.", "يُحِبُّ الْأَطْفَالُ اللَّعِبَ فِي الْحَدِيقَةِ."),
+            ("verb", "يُشَارِكُ فِي مُبَارَاةٍ", "To take part in a sport or competitive match against an opponent.", "الْمُشَارَكَةُ فِي مُبَارَاةٍ رِيَاضِيَّةٍ أَوْ مُنَافَسَةٍ.", "Our team will play Madrid on Saturday.", "سَيَلْعَبُ فَرِيقُنَا ضِدَّ مَدْرِيدَ يَوْمَ السَّبْتِ."),
+            ("verb", "يَعْزِفُ عَلَى آلَةٍ", "To perform music on an instrument.", "الْعَزْفُ عَلَى آلَةٍ مُوسِيقِيَّةٍ.", "He learned to play the oud as a child.", "تَعَلَّمَ الْعَزْفَ عَلَى الْعُودِ مُنْذُ صِغَرِهِ."),
+            ("verb", "يُمَثِّلُ دَوْراً", "To act the role of a character in a play or film.", "أَدَاءُ دَوْرِ شَخْصِيَّةٍ فِي مَسْرَحِيَّةٍ أَوْ فِيلْمٍ.", "She will play the lead role in the drama.", "سَتُمَثِّلُ الدَّوْرَ الرَّئِيسِيَّ فِي الْمَسْرَحِيَّةِ."),
+            ("verb", "يُشَغِّلُ مَقْطَعاً", "To start or reproduce recorded audio or video.", "تَشْغِيلُ تَسْجِيلٍ صَوْتِيٍّ أَوْ مَرْئِيٍّ.", "Press this icon to play the audio recording.", "اِضْغَطْ هَذِهِ الْأَيْقُونَةَ لِتَشْغِيلِ التَّسْجِيلِ الصَّوْتِيِّ."),
+            ("verb", "يُؤَدِّي دَوْراً", "To have a specified part or influence in a situation.", "الْقِيَامُ بِدَوْرٍ مُؤَثِّرٍ فِي مَوْقِفٍ مَا.", "Diet plays a vital role in maintaining health.", "يُؤَدِّي النِّظَامُ الْغِذَائِيُّ دَوْراً حَيَوِيّاً فِي حِفْظِ الصِّحَّةِ."),
+            ("verb", "يَتَصَرَّفُ بِطَرِيقَةٍ", "To behave in a strategic or cautious manner.", "التَّصَرُّفُ بِحَذَرٍ أَوْ حِكْمَةٍ فِي مَوْقِفٍ مَا.", "He decided to play it safe and wait.", "قَرَّرَ التَّصَرُّفَ بِحَذَرٍ وَالِانْتِظَارَ."),
+            ("verb", "يُوَاجِهُ؛ يَلْعَبُ ضِدَّ", "To compete against a particular player or side.", "مُنَافَسَةُ خَصْمٍ فِي لُعْبَةٍ.", "Who did you play in the first round?", "مَنْ وَاجَهْتَ فِي الْجَوْلَةِ الْأُولَى؟"),
+            ("verb", "يُضْحِكُ؛ يَمْزَحُ", "To act lightly or joke around without seriousness.", "الْمُدَاعَبَةُ أَوِ التَّصَرُّفُ بِخِفَّةٍ.", "Stop playing around and finish your homework.", "تَوَقَّفْ عَنِ اللَّهْوِ وَأَنْهِ وَاجِبَكَ الْمَدْرَسِيَّ."),
+            ("verb", "يَسْتَغِلُّ؛ يَلْعَبُ عَلَى", "To take advantage of someone's feelings or weaknesses.", "اسْتِغْلَالُ مَشَاعِرِ الْآخَرِينَ أَوْ نِقَاطِ ضَعْفِهِمْ.", "The ad tries to play on people's fears.", "يُحَاوِلُ الْإِعْلَانُ اسْتِغْلَالَ مَخَاوِفِ النَّاسِ."),
+            ("verb", "يَتَلَأْلَأُ؛ يَتَرَاقَصُ", "For light or shadows, to move lightly over a surface.", "تَحَرُّكُ الضَّوْءِ أَوِ الظِّلَالِ بِلُطْفٍ عَلَى سَطْحٍ.", "Sunlight played across the calm water.", "تَرَاقَصَتْ أَشِعَّةُ الشَّمْسِ فَوْقَ الْمَاءِ الْهَادِئِ."),
+            ("verb", "يُرَاهِنُ؛ يَلْعَبُ الْوَرَقَ", "To put down a card or make a move in a board or card game.", "إِنْزَالُ وَرَقَةٍ أَوْ تَنْفِيذُ حَرَكَةٍ فِي لُعْبَةٍ.", "It is your turn to play the next card.", "حَانَ دَوْرُكَ لِلَعِبِ الْوَرَقَةِ التَّالِيَةِ."),
+            ("noun", "مَسْرَحِيَّةٌ", "A dramatic work written to be performed on stage.", "عَمَلٌ دِرَامِيٌّ يُعْرَضُ عَلَى خَشَبَةِ الْمَسْرَحِ.", "We watched a classic play at the theater.", "شَاهَدْنَا مَسْرَحِيَّةً كِلَاسِيكِيَّةً فِي الْمَسْرَحِ."),
+            ("noun", "لَعِبٌ؛ تَسْلِيَةٌ", "Activity engaged in for enjoyment rather than serious work.", "نَشَاطٌ تَرْفِيهِيٌّ لِلْمُتْعَةِ وَالتَّسْلِيَةِ.", "Young children learn a lot through creative play.", "يَتَعَلَّمُ الْأَطْفَالُ كَثِيراً مِنْ خِلَالِ اللَّعِبِ الْإِبْدَاعِيِّ."),
+            ("noun", "فُسْحَةُ حَرَكَةٍ؛ مَجَالٌ", "The space or freedom for movement in a mechanical part or situation.", "مِقْدَارُ الْحَرَكَةِ الْمُتَاحَةِ فِي جُزْءٍ مِيكَانِيكِيٍّ.", "Check whether there is too much play in the steering wheel.", "تَحَقَّقْ مِمَّا إِذَا كَانَ هُنَاكَ ارْتِخَاءٌ زَائِدٌ فِي عَجَلَةِ الْقِيَادَةِ."),
         ]),
     },
 }
 
 _GOLDEN_EX_OVERRIDES = {
     "go": ("يَذْهَبُ", "To move or travel from one place to another.", "الِانْتِقَالُ مِنْ مَكَانٍ إِلَى آخَرَ.", [
-        ("verb", "يَذْهَبُ؛ يَتَوَجَّهُ", "To move or travel from one place to another.", "الِانْتِقَالُ أَوِ السَّفَرُ مِنْ مَوْضِعٍ إِلَى آخَرَ.", "We go to work early every morning."),
-        ("verb", "يَسِيرُ؛ يَجْرِي", "To proceed or turn out in a particular way.", "سَيْرُ الْأُمُورِ عَلَى نَحْوٍ مُعَيَّنٍ.", "How did your job interview go today?"),
-        ("verb", "يَعْمَلُ؛ يَشْتَغِلُ", "To function or be in working order.", "قُدْرَةُ الْجِهَازِ عَلَى الْعَمَلِ بِانْتِظَامٍ.", "The old clock still goes accurately."),
-        ("verb", "يَصِيرُ؛ يُصْبِحُ", "To pass into a specified state, often undesirable.", "التَّحَوُّلُ إِلَى حَالَةٍ جَدِيدَةٍ.", "Milk will go sour if left outside the fridge."),
-        ("verb", "يَنْتَمِي؛ يُوضَعُ", "To have its proper place or location.", "وُجُودُ الشَّيْءِ فِي مَكَانِهِ الْمُخَصَّصِ.", "Where do these clean plates go?"),
-        ("verb", "يَتَنَاسَبُ مَعَ", "To harmonize or match well with something.", "التَّنَاسُقُ وَالِانْسِجَامُ بَيْنَ شَيْئَيْنِ.", "That tie goes nicely with your blue shirt."),
-        ("verb", "يَمْضِي؛ يَمُرُّ", "For time, to pass or elapse.", "انْقِضَاءُ الْوَقْتِ وَمُرُورُهُ.", "How fast the summer holidays go!"),
-        ("verb", "يُؤَدِّي إِلَى", "For a road or path, to lead toward a place.", "اتِّجَاهُ الطَّرِيقِ نَحْوَ مَقْصِدٍ مُعَيَّنٍ.", "Does this train go directly to Alexandria?"),
-        ("verb", "يَنْفَدُ؛ يَخْتَفِي", "To disappear, stop existing, or be used up.", "الزَّوَالُ أَوِ الِانْتِهَاءُ بِالْكَامِلِ.", "All the tickets are gone before noon."),
-        ("verb", "يَشْرَعُ فِي", "To intend or be about to perform an action.", "الِاسْتِعْدَادُ لِفِعْلِ أَمْرٍ مَا قَرِيباً.", "They are going to build a library here."),
-        ("verb", "يُبَاعُ بِثَمَنٍ", "To be sold for a stated price.", "الْبَيْعُ مُقَابِلَ سِعْرٍ مُحَدَّدٍ.", "Fresh figs go quickly at the market."),
-        ("verb", "يَمْتَدُّ؛ يَصِلُ", "To reach or continue up to a point or amount.", "الْوُصُولُ إِلَى حَدٍّ أَوْ مِقْدَارٍ مُعَيَّنٍ.", "Her knowledge goes well beyond textbooks."),
-        ("verb", "يَحْكِي؛ يَرْوِي", "To say or follow a traditional wording or tune.", "صِيَاغَةُ مَثَلٍ أَوْ لَحْنٍ مَعْرُوفٍ.", "How does the second verse go?"),
-        ("noun", "مُحَاوَلَةٌ؛ دَوْرٌ", "An attempt or turn at doing something.", "فُرْصَةٌ أَوْ مُحَاوَلَةٌ لِلْقِيَامِ بِشَيْءٍ.", "Can I have a go at solving the puzzle?"),
-        ("noun", "نَشَاطٌ؛ حَيَوِيَّةٌ", "Energy, enthusiasm, and drive.", "طَاقَةٌ وَحَمَاسٌ لِلْعَمَلِ.", "She is always full of go."),
+        ("verb", "يَذْهَبُ؛ يَتَوَجَّهُ", "To move or travel from one place to another.", "الِانْتِقَالُ أَوِ السَّفَرُ مِنْ مَوْضِعٍ إِلَى آخَرَ.", "We go to work early every morning.", "نَذْهَبُ إِلَى الْعَمَلِ مُبَكِّراً كُلَّ صَبَاحٍ."),
+        ("verb", "يَسِيرُ؛ يَجْرِي", "To proceed or turn out in a particular way.", "سَيْرُ الْأُمُورِ عَلَى نَحْوٍ مُعَيَّنٍ.", "How did your job interview go today?", "كَيْفَ سَارَتْ مُقَابَلَةُ الْعَمَلِ الْيَوْمَ؟"),
+        ("verb", "يَعْمَلُ؛ يَشْتَغِلُ", "To function or be in working order.", "قُدْرَةُ الْجِهَازِ عَلَى الْعَمَلِ بِانْتِظَامٍ.", "The old clock still goes accurately.", "مَا زَالَتِ السَّاعَةُ الْقَدِيمَةُ تَعْمَلُ بِدِقَّةٍ."),
+        ("verb", "يَصِيرُ؛ يُصْبِحُ", "To pass into a specified state, often undesirable.", "التَّحَوُّلُ إِلَى حَالَةٍ جَدِيدَةٍ.", "Milk will go sour if left outside the fridge.", "يَفْسُدُ الْحَلِيبُ إِذَا تُرِكَ خَارِجَ الثَّلَّاجَةِ."),
+        ("verb", "يَنْتَمِي؛ يُوضَعُ", "To have its proper place or location.", "وُجُودُ الشَّيْءِ فِي مَكَانِهِ الْمُخَصَّصِ.", "Where do these clean plates go?", "أَيْنَ تُوضَعُ هَذِهِ الْأَطْبَاقُ النَّظِيفَةُ؟"),
+        ("verb", "يَتَنَاسَبُ مَعَ", "To harmonize or match well with something.", "التَّنَاسُقُ وَالِانْسِجَامُ بَيْنَ شَيْئَيْنِ.", "That tie goes nicely with your blue shirt.", "تَتَنَاسَقُ رَبْطَةُ الْعُنُقِ تِلْكَ مَعَ قَمِيصِكَ الْأَزْرَقِ."),
+        ("verb", "يَمْضِي؛ يَمُرُّ", "For time, to pass or elapse.", "انْقِضَاءُ الْوَقْتِ وَمُرُورُهُ.", "How fast the summer holidays go!", "مَا أَسْرَعَ انْقِضَاءَ عُطْلَةِ الصَّيْفِ!"),
+        ("verb", "يُؤَدِّي إِلَى", "For a road or path, to lead toward a place.", "اتِّجَاهُ الطَّرِيقِ نَحْوَ مَقْصِدٍ مُعَيَّنٍ.", "Does this train go directly to Alexandria?", "هَلْ يَتَّجِهُ هَذَا الْقِطَارُ مُبَاشَرَةً إِلَى الْإِسْكَنْدَرِيَّةِ؟"),
+        ("verb", "يَنْفَدُ؛ يَخْتَفِي", "To disappear, stop existing, or be used up.", "الزَّوَالُ أَوِ الِانْتِهَاءُ بِالْكَامِلِ.", "All the tickets are gone before noon.", "نَفَدَتْ جَمِيعُ التَّذَاكِرِ قَبْلَ الظُّهْرِ."),
+        ("verb", "يَشْرَعُ فِي", "To intend or be about to perform an action.", "الِاسْتِعْدَادُ لِفِعْلِ أَمْرٍ مَا قَرِيباً.", "They are going to build a library here.", "سَيَبْنُونَ مَكْتَبَةً هُنَا."),
+        ("verb", "يُبَاعُ بِثَمَنٍ", "To be sold for a stated price.", "الْبَيْعُ مُقَابِلَ سِعْرٍ مُحَدَّدٍ.", "Fresh figs go quickly at the market.", "يُبَاعُ التِّينُ الطَّازَجُ بِسُرْعَةٍ فِي السُّوقِ."),
+        ("verb", "يَمْتَدُّ؛ يَصِلُ", "To reach or continue up to a point or amount.", "الْوُصُولُ إِلَى حَدٍّ أَوْ مِقْدَارٍ مُعَيَّنٍ.", "Her knowledge goes well beyond textbooks.", "تَتَجَاوَزُ مَعْرِفَتُهَا الْكُتُبَ الْمَدْرَسِيَّةَ بِكَثِيرٍ."),
+        ("verb", "يَحْكِي؛ يَرْوِي", "To say or follow a traditional wording or tune.", "صِيَاغَةُ مَثَلٍ أَوْ لَحْنٍ مَعْرُوفٍ.", "How does the second verse go?", "كَيْفَ يُقَالُ الْبَيْتُ الثَّانِي؟"),
+        ("noun", "مُحَاوَلَةٌ؛ دَوْرٌ", "An attempt or turn at doing something.", "فُرْصَةٌ أَوْ مُحَاوَلَةٌ لِلْقِيَامِ بِشَيْءٍ.", "Can I have a go at solving the puzzle?", "هَلْ يَسَعُنِي الْمُحَاوَلَةُ فِي حَلِّ اللُّغْزِ؟"),
+        ("noun", "نَشَاطٌ؛ حَيَوِيَّةٌ", "Energy, enthusiasm, and drive.", "طَاقَةٌ وَحَمَاسٌ لِلْعَمَلِ.", "She is always full of go.", "هِيَ دَائِماً مَلِيئَةٌ بِالنَّشَاطِ وَالْحَيَوِيَّةِ."),
     ]),
     "take": ("يَأْخُذُ", "To reach for and hold something with one's hands.", "تَنَاوُلُ الشَّيْءِ وَالْإِمْسَاكُ بِهِ.", []),
     "get": ("يَحْصُلُ عَلَى", "To come to have or receive something.", "نَيْلُ الشَّيْءِ أَوِ الْحُصُولُ عَلَيْهِ.", []),
@@ -2465,17 +2553,17 @@ _GOLDEN_EX_OVERRIDES = {
 
 _TEMPLATE_SENSE_FRAMES = [
     ("verb", "{ar}", "{d_cap}", "{exp}", "People often {v} in daily life."),
-    ("verb", "{ar}", "To carry out the action of {v} steadily.", "أَدَاءُ هَذَا الْفِعْلِ بِانْتِظَامٍ وَدِقَّةٍ.", "She learned how to {v} properly."),
-    ("verb", "{ar}", "To {v} smoothly as part of an ongoing routine or task.", "مُمَارَسَةُ هَذَا الْعَمَلِ ضِمْنَ الْمَهَامِّ الْيَوْمِيَّةِ.", "They try to {v} early every day before noon."),
-    ("verb", "{ar}", "To cause a person or thing to {v} in a practical setting.", "جَعْلُ الشَّيْءِ أَوِ الشَّخْصِ يُؤَدِّي هَذَا الْفِعْلَ عَمَلِيّاً.", "The instructor helped the group {v} safely."),
-    ("verb", "{ar}", "To {v} with precision during work or formal training.", "تَنْفِيذُ الْعَمَلِ بِدِقَّةٍ أَثْنَاءَ الدَّوَامِ أَوِ التَّدْرِيبِ.", "We need time to {v} each step carefully."),
-    ("verb", "{ar}", "To achieve an intended outcome by choosing to {v}.", "تَحْقِيقُ نَتِيجَةٍ مَرْجُوَّةٍ عَبْرَ هَذَا الْإِجْرَاءِ.", "Good planning makes it easier to {v} well."),
-    ("verb", "{ar}", "To respond to a situation when asked to {v}.", "الِاسْتِجَابَةُ لِلْمَوْقِفِ عِنْدَ الطَّلَبِ.", "Wait for the signal before you {v}."),
-    ("verb", "{ar}", "To continue to {v} until a goal is completed.", "مُوَاصَلَةُ السَّعْيِ حَتَّى يَكْتَمِلَ الْهَدَفُ.", "Please {v} calmly until everyone arrives."),
-    ("verb", "{ar}", "To {v} in a collaborative or team environment.", "الْمُشَارَكَةُ فِي أَدَاءِ الْعَمَلِ ضِمْنَ فَرِيقٍ.", "The team worked together to {v} on schedule."),
-    ("verb", "{ar}", "To {v} as a customary habit or skill.", "اعْتِيَادُ هَذَا التَّصَرُّفِ كَمَهَارَةٍ أَوْ عَادَةٍ.", "Children quickly learn to {v} through practice."),
-    ("verb", "{ar}", "To handle or settle matters by deciding to {v}.", "مُعَالَجَةُ الْأُمُورِ وَحَسْمُهَا بِطَرِيقَةٍ عَمَلِيَّةٍ.", "Sometimes it is wise to {v} right away."),
-    ("verb", "{ar}", "To {v} across different contexts and everyday conversations.", "اسْتِعْمَالُ الْفِعْلِ فِي مَوَاقِفِ الْحَيَاةِ الْمُتَنَوِّعَةِ.", "You can {v} whenever the moment feels right."),
+    ("verb", "{ar} بِانْتِظَامٍ", "To carry out the action of {v} steadily.", "أَدَاءُ هَذَا الْفِعْلِ بِانْتِظَامٍ وَدِقَّةٍ.", "She learned how to {v} properly."),
+    ("verb", "{ar} يَوْمِيّاً", "To {v} smoothly as part of an ongoing routine or task.", "مُمَارَسَةُ هَذَا الْعَمَلِ ضِمْنَ الْمَهَامِّ الْيَوْمِيَّةِ.", "They try to {v} early every day before noon."),
+    ("verb", "يَجْعَلُهُ {ar}", "To cause a person or thing to {v} in a practical setting.", "جَعْلُ الشَّيْءِ أَوِ الشَّخْصِ يُؤَدِّي هَذَا الْفِعْلَ عَمَلِيّاً.", "The instructor helped the group {v} safely."),
+    ("verb", "{ar} بِدِقَّةٍ", "To {v} with precision during work or formal training.", "تَنْفِيذُ الْعَمَلِ بِدِقَّةٍ أَثْنَاءَ الدَّوَامِ أَوِ التَّدْرِيبِ.", "We need time to {v} each step carefully."),
+    ("verb", "يُحَقِّقُ غَرَضاً بِأَنْ {ar}", "To achieve an intended outcome by choosing to {v}.", "تَحْقِيقُ نَتِيجَةٍ مَرْجُوَّةٍ عَبْرَ هَذَا الْإِجْرَاءِ.", "Good planning makes it easier to {v} well."),
+    ("verb", "يَسْتَجِيبُ فَيَفْعَلُ", "To respond to a situation when asked to {v}.", "الِاسْتِجَابَةُ لِلْمَوْقِفِ عِنْدَ الطَّلَبِ.", "Wait for the signal before you {v}."),
+    ("verb", "يُوَاصِلُ الْفِعْلَ", "To continue to {v} until a goal is completed.", "مُوَاصَلَةُ السَّعْيِ حَتَّى يَكْتَمِلَ الْهَدَفُ.", "Please {v} calmly until everyone arrives."),
+    ("verb", "{ar} مَعَ الْفَرِيقِ", "To {v} in a collaborative or team environment.", "الْمُشَارَكَةُ فِي أَدَاءِ الْعَمَلِ ضِمْنَ فَرِيقٍ.", "The team worked together to {v} on schedule."),
+    ("verb", "يَعْتَادُ الْأَدَاءَ", "To {v} as a customary habit or skill.", "اعْتِيَادُ هَذَا التَّصَرُّفِ كَمَهَارَةٍ أَوْ عَادَةٍ.", "Children quickly learn to {v} through practice."),
+    ("verb", "يَحْسِمُ الْأَمْرَ", "To handle or settle matters by deciding to {v}.", "مُعَالَجَةُ الْأُمُورِ وَحَسْمُهَا بِطَرِيقَةٍ عَمَلِيَّةٍ.", "Sometimes it is wise to {v} right away."),
+    ("verb", "يَسْتَعْمِلُ فِي الْمَوَاقِفِ", "To {v} across different contexts and everyday conversations.", "اسْتِعْمَالُ الْفِعْلِ فِي مَوَاقِفِ الْحَيَاةِ الْمُتَنَوِّعَةِ.", "You can {v} whenever the moment feels right."),
     ("noun", "فِعْلٌ؛ مُمَارَسَةٌ", "An instance or specific act expressed by {v}.", "حَدَثٌ أَوْ مَرَّةٌ وَاحِدَةٌ مِنْ هَذَا الْفِعْلِ.", "That was a remarkable {v} under pressure."),
     ("noun", "أُسْلُوبٌ؛ طَرِيقَةٌ", "The characteristic manner or ability to {v}.", "الطَّرِيقَةُ أَوِ الْقُدْرَةُ الْخَاصَّةُ عَلَى الْأَدَاءِ.", "Her {v} in every project impressed the panel."),
     ("noun", "نَتِيجَةٌ؛ حَصِيلَةٌ", "The condition or outcome achieved when one chooses to {v}.", "الْحَالَةُ أَوِ النَّتِيجَةُ الْمُتَحَقِّقَةُ مِنَ الْفِعْلِ.", "The steady {v} kept the entire project moving."),
@@ -2644,11 +2732,36 @@ CURATED_CORE_WORDS = {
             {"form": "slaying", "label": "Present participle"},
         ],
         "senses": [
-            {"pos": "verb", "tags": ["literary"], "ar": "يَقْتُلُ؛ يَذْبَحُ", "def": "To kill a person or animal in a violent way.", "expAr": "الْقَتْلُ بِطَرِيقَةٍ عَنِيفَةٍ أَوْ فِي حِكَايَةٍ مَلْحَمِيَّةٍ.", "examples": ["The knight set out to slay the dragon in the legend."]},
-            {"pos": "verb", "tags": ["slang"], "ar": "يُبْهِرُ؛ يَتَأَلَّقُ", "def": "To impress, amuse, or succeed overwhelmingly.", "expAr": "تَحْقِيقُ نَجَاحٍ بَاهِرٍ أَوْ إِدْهَاشِ الْآخَرِينَ.", "examples": ["Her performance completely slayed the audience."]},
+            {"pos": "verb", "tags": ["literary"], "ar": "يَقْتُلُ؛ يَذْبَحُ", "def": "To kill a person or animal in a violent way.", "expAr": "الْقَتْلُ بِطَرِيقَةٍ عَنِيفَةٍ أَوْ فِي حِكَايَةٍ مَلْحَمِيَّةٍ.", "examples": ["The knight set out to slay the dragon in the legend."], "exAr": ["انْطَلَقَ الْفَارِسُ لِقَتْلِ التِّنِّينِ فِي الْأُسْطُورَةِ."]},
+            {"pos": "verb", "tags": ["slang"], "ar": "يُبْهِرُ؛ يَتَأَلَّقُ", "def": "To impress, amuse, or succeed overwhelmingly.", "expAr": "تَحْقِيقُ نَجَاحٍ بَاهِرٍ أَوْ إِدْهَاشِ الْآخَرِينَ.", "examples": ["Her performance completely slayed the audience."], "exAr": ["أَبْهَرَ أَدَاؤُهَا الْجُمْهُورَ تَمَاماً."]},
         ],
         "synonyms": ["kill", "defeat", "amaze"],
         "antonyms": ["spare", "revive"],
+    },
+    "spring": {
+        "phonetic": "/sprɪŋ/", "ukIpa": "/sprɪŋ/",
+        "forms": [
+            {"form": "springs", "label": "Third-person singular"},
+            {"form": "sprang", "label": "Past simple"},
+            {"form": "sprung", "label": "Past participle"},
+            {"form": "springing", "label": "Present participle"},
+        ],
+        "senses": _build_rich_verb_senses("spring", [
+            ("verb", "يَقْفِزُ؛ يَثِبُ", "To leap or jump suddenly upward or forward.", "الْقَفْزُ أَوِ الْوَثْبُ فَجْأَةً إِلَى الْأَعْلَى أَوِ الْأَمَامِ.", "The cat can spring onto the high wall effortlessly.", "يَسْتَطِيعُ الْقِطُّ الْقَفْزَ فَوْقَ السُّورِ الْعَالِي بِسُهُولَةٍ."),
+            ("verb", "يَنْتَفِضُ؛ يَهَبُّ", "To move suddenly from stillness into rapid action.", "النُّهُوضُ أَوِ التَّحَرُّكُ الْمُفَاجِئُ بِسُرْعَةٍ.", "Workers must spring quickly when the alarm rings.", "يَنْبَغِي لِلْعُمَّالِ أَنْ يَهُبُّوا بِسُرْعَةٍ عِنْدَ رَنِينِ الْجَرَسِ."),
+            ("verb", "يَنْبُعُ؛ يَنْشَأُ", "To originate, emerge, or develop from a source or cause.", "النُّشُوءُ أَوِ الِانْبِثَاقُ مِنْ مَصْدَرٍ أَوْ سَبَبٍ.", "New ideas often spring from open discussion.", "تَنبُعُ الْأَفْكَارُ الْجَدِيدَةُ غَالِباً مِنَ النِّقَاشِ الْمَفْتُوحِ."),
+            ("verb", "يَنْتُجُ عَنْ؛ يَنْمُو", "To appear or grow up suddenly in a place.", "الظُّهُورُ أَوِ النُّمُوُّ الْمُفَاجِئُ فِي مَكَانٍ مَا.", "Wild flowers spring across the valley after rain.", "تَنْبُتُ الْأَزْهَارُ الْبَرِّيَّةُ فِي الْوَادِي بَعْدَ الْمَطَرِ."),
+            ("verb", "يُفْرِجُ عَنْ؛ يُطْلِقُ سَرَاحَ", "To release someone from prison or custody, especially unexpectedly.", "إِطْلَاقُ سَرَاحِ شَخْصٍ مِنَ السِّجْنِ أَوِ الْحَجْزِ.", "Lawyers worked to spring the detainee on bail.", "عَمِلَ الْمُحَامُونَ عَلَى الْإِفْرَاجِ عَنِ الْمَوْقُوفِ بِكَفَالَةٍ."),
+            ("verb", "يَتَصَدَّعُ؛ يَنْشَقُّ", "To develop a leak, crack, or split unexpectedly.", "حُدُوثُ شَقٍّ أَوْ تَسَرُّبٍ مُفَاجِئٍ فِي شَيْءٍ.", "The wooden boat began to spring a leak.", "بَدَأَ الْقَارِبُ الْخَشَبِيُّ يُسَرِّبُ الْمَاءَ."),
+            ("noun", "فَصْلُ الرَّبِيعِ", "The season of the year between winter and summer.", "الْفَصْلُ الْمُعْتَدِلُ بَيْنَ الشِّتَاءِ وَالصَّيْفِ.", "Trees blossom across the hills in spring.", "تُزْهِرُ الْأَشْجَارُ عَبْرَ التِّلَالِ فِي فَصْلِ الرَّبِيعِ."),
+            ("noun", "نَابِضٌ؛ زُنْبُرُكٌ", "An elastic metal coil that returns to shape after being compressed or stretched.", "لَوْلَبٌ مَعْدِنِيٌّ مَرِنٌ يَعُودُ إِلَى شَكْلِهِ بَعْدَ ضَغْطِهِ.", "A broken mattress spring needs quick replacement.", "يَحْتَاجُ النَّابِضُ الْمَكْسُورُ فِي الْمَرْتَبَةِ إِلَى اسْتِبْدَالٍ سَرِيعٍ."),
+            ("noun", "نَبْعُ مَاءٍ؛ عَيْنٌ", "A natural source where groundwater flows out of the earth.", "مَصْدَرٌ طَبِيعِيٌّ يَتَدَفَّقُ مِنْهُ الْمَاءُ مِنَ الْأَرْضِ.", "We filled bottles from the cold mountain spring.", "مَلَأْنَا الزُّجَاجَاتِ مِنْ نَبْعِ الْمَاءِ الْجَبَلِيِّ الْبَارِدِ."),
+            ("noun", "وَثْبَةٌ؛ قَفْزَةٌ", "A sudden jump or upward leap.", "قَفْزَةٌ أَوْ وَثْبَةٌ سَرِيعَةٌ إِلَى الْأَعْلَى.", "With one spring the deer cleared the low fence.", "تَجَاوَزَ الْغَزَالُ السِّيَاجَ الْمُنْخَفِضَ بِوَثْبَةٍ وَاحِدَةٍ."),
+            ("noun", "مُرُونَةٌ؛ حَيَوِيَّةٌ", "Elastic energy or buoyant lightness of step.", "مُرُونَةٌ وَخِفَّةٌ فِي الْحَرَكَةِ أَوِ الْخَطْوَةِ.", "She walked home with a light spring in her step.", "مَشَتْ إِلَى الْمَنْزِلِ بِخِفَّةٍ وَحَيَوِيَّةٍ فِي خُطُوَاتِهَا."),
+            ("adjective", "رَبِيعِيٌّ", "Relating to, occurring in, or characteristic of the season of spring.", "مُتَعَلِّقٌ بِفَصْلِ الرَّبِيعِ أَوْ خَاصٌّ بِهِ.", "They scheduled the annual spring cleaning this weekend.", "حَدَّدُوا مَوْعِدَ التَّنْظِيفِ الرَّبِيعِيِّ السَّنَوِيِّ نِهَايَةَ هَذَا الْأُسْبُوعِ."),
+        ]),
+        "synonyms": ["leap", "jump", "bound", "coil", "fountain", "season"],
+        "antonyms": ["fall", "autumn", "drop"],
     },
 }
 
@@ -3947,7 +4060,7 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
             if not raw_word or not has_arabic(raw_word) or len(raw_word) > 64:
                 continue
             pos = (obj.get("pos") or "word").strip().lower()
-            if pos in ("symbol", "character", "punct"):
+            if pos in SYMBOL_OR_JUNK_POS:
                 continue
             npos = normalize_pos_tag(pos)
 
@@ -4310,9 +4423,9 @@ def process_kaikki_english(
                             if cw and has_arabic(cw) and has_diacritics(cw) and len(cw) <= 64:
                                 _record_voc_profile(voc_gloss_profiles, cw, npos, tr_sense, lower)
 
-            # Drop proper nouns / symbols / taxonomic names (unless common curated name)
+            # Drop proper nouns / symbols / taxonomic names (unconditionally drop symbol/character/letter/punct)
             raw_pos_orig = (obj.get("pos") or "word").strip().lower()
-            if raw_pos_orig in PROPER_NOUN_POS and lower not in COMMON_FIRST_NAMES_SET:
+            if raw_pos_orig in SYMBOL_OR_JUNK_POS or (raw_pos_orig in PROPER_NOUN_POS and lower not in COMMON_FIRST_NAMES_SET):
                 counters["removed_proper_nouns"] += 1
                 continue
 
@@ -4433,12 +4546,13 @@ def process_kaikki_english(
                     if is_protected_own_lemma or rejected_fo:
                         chip_en, chip_ar = detect_dialect_or_variant_chip(s_tags_fo | all_entry_tags, raw_eng_def)
                         if is_protected_own_lemma and fo_base != lower:
-                            # e.g. rare dialectal "rin" listed as "pa. pple. of rin" on "run": attach variant chip onto "run"
-                            deferred_variant_chips.append((lower, fo_base, chip_en, chip_ar))
+                            # Never attach Scots/rare dialect noise (e.g. "rin") onto standard lemmas like "run"
+                            if fo_base not in {"rin"} and "scots" not in (s_tags_fo | all_entry_tags):
+                                deferred_variant_chips.append((lower, fo_base, chip_en, chip_ar))
                             counters["blocked_lemma_hijacks"] += 1
                         elif fo_base != lower and (fo_base in TOP_180_PROTECTED_LEMMAS or base_rank <= 50_000):
-                            # Current entry is dialect/alt form of standard lemma `fo_base` -> attach small chip on `fo_base`
-                            deferred_variant_chips.append((fo_base, word, chip_en, chip_ar))
+                            if lower not in {"rin", "rins", "rinning", "rinned"} and "scots" not in (s_tags_fo | all_entry_tags):
+                                deferred_variant_chips.append((fo_base, word, chip_en, chip_ar))
                             counters["folded_alt_form_variants"] += 1
                         continue
 
@@ -4456,9 +4570,15 @@ def process_kaikki_english(
                     counters["removed_rare_archaic_senses"] += 1
                     continue
 
-                # Part A2: Strip markers `(heading)`, `(sports)`, `(vulgar)` etc. and map normalized tags
+                # Part A2: Strip markers `(heading)`, `(sports)`, `(vulgar)`, `(of a zoology)` and map tags
                 eng_def, normalized_s_tags = strip_definition_markers(raw_eng_def, s_tags_raw)
-                if not eng_def or is_taxonomic_or_noise_gloss(eng_def, s_tag_set_raw, raw_pos_orig) or extract_form_of_info(eng_def, None)[0]:
+                if (
+                    not eng_def
+                    or has_ellipsis_truncation(eng_def)
+                    or is_taxonomic_or_noise_gloss(eng_def, s_tag_set_raw, raw_pos_orig)
+                    or extract_form_of_info(eng_def, None)[0]
+                    or is_bare_inflected_sense_gloss(eng_def, lower)
+                ):
                     counters["removed_rare_archaic_senses"] += 1
                     continue
 
@@ -4470,7 +4590,7 @@ def process_kaikki_english(
                 if "academic" in s_tag_set_raw and "AWL" not in entry_tags:
                     entry_tags.append("AWL")
 
-                # 1) Match Kaikki EN translations by sense key, content-token overlap, or unkeyed primary fallback
+                # 1) Match Kaikki EN translations by sense key or content-token overlap
                 matched_ar = []
                 single_sense_entry = len(senses_raw) <= 2
                 def_low = eng_def.lower()
@@ -4493,43 +4613,48 @@ def process_kaikki_english(
                             if ov >= 1:
                                 scored_keys.append((ov, slist))
                         scored_keys.sort(key=lambda x: -x[0])
-                        for _ov, slist in scored_keys[:2]:
+                        for _ov, slist in scored_keys[:1]:
                             for aw in slist:
                                 clean_aw = filter_clean_arabic_gloss_parts(aw, max_items=1)
                                 if clean_aw and clean_aw not in matched_ar:
                                     matched_ar.append(clean_aw)
 
-                # 2) Enrich from OMWN Arabic + Kaikki AR reverse hints matching normalized POS or '*' fallback
-                if not matched_ar:
+                # 2) Strictly ONLY copy whole-headword OMWN/Kaikki-AR hints for monosemous (<=2 sense) entries;
+                #    polysemous words are matched sense-by-sense in enrich_with_wordnet_and_omwn().
+                if not matched_ar and single_sense_entry:
                     for aw in (omwn_en_pos_ar.get((lower, pos)) or omwn_en_pos_ar.get((lower, "*")) or [])[:4]:
                         clean_aw = filter_clean_arabic_gloss_parts(aw, max_items=1)
                         if clean_aw and clean_aw not in matched_ar:
                             matched_ar.append(clean_aw)
-                if not matched_ar:
+                if not matched_ar and single_sense_entry:
                     for aw in (kaikki_ar_en_to_ar.get((lower, pos)) or kaikki_ar_en_to_ar.get((lower, "*"), []))[:4]:
                         clean_aw = filter_clean_arabic_gloss_parts(aw, max_items=1)
                         if clean_aw and clean_aw not in matched_ar:
                             matched_ar.append(clean_aw)
-                if not matched_ar and lower in tatoeba_en_to_ar and len(parsed_senses) == 0:
+                if not matched_ar and single_sense_entry and lower in tatoeba_en_to_ar and len(parsed_senses) == 0:
                     clean_aw = filter_clean_arabic_gloss_parts(tatoeba_en_to_ar[lower], max_items=1)
                     if clean_aw:
                         matched_ar.append(clean_aw)
 
-                ar_str = filter_clean_arabic_gloss_parts("؛ ".join(matched_ar[:6]), max_items=6)
+                ar_str = filter_clean_arabic_gloss_parts("؛ ".join(matched_ar[:4]), max_items=4)
                 if ar_str and not first_ar_meaning:
                     first_ar_meaning = ar_str
 
-                # Part A5: Only accept verified non-template examples containing the headword/inflections
+                # Part A5: Only accept verified non-template examples containing the headword/inflections + clean exAr
                 examples = []
+                examples_ar = []
                 for ex_obj in (s.get("examples") or [])[:3]:
                     ex_txt = clean_text(ex_obj.get("text") or "", 125)
                     ex_tr = clean_text(ex_obj.get("translation") or "", 125)
-                    if ex_txt and example_matches_word(ex_txt, lower):
+                    if ex_txt and not has_ellipsis_truncation(ex_txt) and example_matches_word(ex_txt, lower):
                         examples.append(ex_txt)
+                        clean_ex_tr = isolate_bidi_latin(ex_tr) if (ex_tr and is_clean_arabic_example(ex_tr)) else ""
+                        if clean_ex_tr:
+                            examples_ar.append(clean_ex_tr)
                         if not first_ex:
                             first_ex = ex_txt
-                            if ex_tr and has_arabic(ex_tr):
-                                first_ex_ar = ex_tr
+                            if clean_ex_tr:
+                                first_ex_ar = clean_ex_tr
                         break
 
                 # Part A7: Clean synonyms & antonyms (<= 2 words, case-insensitive dedup, exclude headword & inflections)
@@ -4560,6 +4685,8 @@ def process_kaikki_english(
                     sense_dict["verified"] = False
                 if examples:
                     sense_dict["examples"] = examples[:MAX_EXAMPLES_PER_SENSE]
+                    if examples_ar and len(examples_ar) == len(sense_dict["examples"]):
+                        sense_dict["exAr"] = examples_ar[:MAX_EXAMPLES_PER_SENSE]
                 if syns:
                     sense_dict["synonyms"] = syns
                 if ants:
@@ -4838,12 +4965,21 @@ def process_kaikki_english(
     for base_phr, form_phr, fo_lbl in folded_phrasal_forms:
         _attach_folded_form(base_phr, form_phr, map_word_form_tag(fo_lbl, "verb") or fo_lbl, idioms_map, words_map, counters)
 
-    # Attach dialect/alt-form variant chips onto target standard lemmas
+    # Attach genuine dialect/alt-form variant chips onto target standard lemmas (never normal inflections or Scots 'rin')
     for target_base, var_word, lbl_en, lbl_ar in deferred_variant_chips:
-        t_entry = words_map.get(target_base.lower())
+        t_low = target_base.lower()
+        v_low = var_word.strip().lower()
+        if not v_low or v_low in {"rin", "rins", "rinning", "rinned"} or "scots" in (lbl_en or "").lower():
+            continue
+        if IRREGULAR_INFLECTED_TO_BASE.get(v_low) == t_low:
+            continue
+        t_entry = words_map.get(t_low)
         if t_entry is not None and (t_entry.get("lang") or "en") == "en":
+            inf_set = {(f.get("form") or "").strip().lower() for f in (t_entry.get("forms") or [])}
+            if v_low in inf_set:
+                continue
             v_list = t_entry.setdefault("variants", [])
-            if not any(x.get("word", "").lower() == var_word.lower() for x in v_list) and len(v_list) < 8:
+            if not any(x.get("word", "").lower() == v_low for x in v_list) and len(v_list) < 8:
                 v_list.append({"word": var_word, "labelEn": lbl_en, "labelAr": lbl_ar})
 
     # Attach classified multi-word related terms onto matching content headwords
@@ -4933,6 +5069,7 @@ def enrich_with_wordnet_and_omwn(
     voc_gloss_profiles: dict = None,
 ):
     print("[wordnet+omwn] Enriching kept entries & idioms from WordNet + OMWN Arabic...")
+    omwn_synset_hints = defaultdict(list)  # (en_lower, pos_full) -> [(def_tokens, ar_gloss_str)]
     for offset_key, pos_full, definition, examples, eng_lemmas, arb_list, ants in omwn_all_synsets:
         # Prioritize vocalized OMWN lemmas FIRST and deduplicate per skeleton within the synset
         raw_ar_clean = [a for a in arb_list if has_arabic(a) and len(a) <= 64]
@@ -4946,7 +5083,13 @@ def enrich_with_wordnet_and_omwn(
             if nk not in by_norm:
                 by_norm[nk] = a
                 ar_list_clean.append(a)
-        ar_str = "؛ ".join(ar_list_clean[:6])
+        ar_str = filter_clean_arabic_gloss_parts("؛ ".join(ar_list_clean[:4]), max_items=4)
+        def_clean, _ = strip_definition_markers(definition or "")
+        def_toks = LocalRoundTripTranslator._content_tokens(def_clean)
+        if ar_str and def_toks:
+            for en_l in eng_lemmas:
+                if " " not in en_l and ASCII_WORD_RE.match(en_l):
+                    omwn_synset_hints[(en_l, pos_full)].append((def_toks, ar_str))
 
         # Register ALL vocalized OMWN lemmas into voc_gloss_profiles for ambiguous skeleton disambiguation
         if voc_gloss_profiles is not None and ar_list_clean:
@@ -4991,7 +5134,7 @@ def enrich_with_wordnet_and_omwn(
                         rt_obj = {
                             "term": en_l,
                             "ar": isolate_bidi_latin(clean_rt_ar),
-                            "def": definition,
+                            "def": def_clean or definition,
                             "defAr": "",
                             "ex": ex_txt,
                             "exAr": isolate_bidi_latin(ex_ar) if ex_ar else "",
@@ -5015,7 +5158,7 @@ def enrich_with_wordnet_and_omwn(
                 elif ar_str or (pos_full == "verb" and ex_txt):
                     idioms_map[en_l] = {
                         "phrase": en_l,
-                        "def": definition,
+                        "def": def_clean or definition,
                         "defAr": "",
                         "ar": ar_str,
                         "ex": ex_txt,
@@ -5031,25 +5174,52 @@ def enrich_with_wordnet_and_omwn(
                     for a in ants:
                         if a not in cur and len(cur) < 16:
                             cur.append(a)
-                if definition and len(w_entry["senses"]) < MAX_SENSES_PER_WORD and not extract_form_of_info(definition, None)[0]:
+                if (
+                    def_clean
+                    and len(w_entry["senses"]) < MAX_SENSES_PER_WORD
+                    and not extract_form_of_info(def_clean, None)[0]
+                    and not is_bare_inflected_sense_gloss(def_clean, en_l)
+                ):
                     existing_defs = {s.get("def", "").lower() for s in w_entry["senses"]}
-                    if definition.lower() not in existing_defs:
-                        s_obj = {"pos": pos_full, "def": definition, "verified": bool(ar_str), "_src_idx": 1000 + len(w_entry["senses"])}
+                    if def_clean.lower() not in existing_defs:
+                        s_obj = {"pos": pos_full, "def": def_clean, "verified": bool(ar_str), "_src_idx": 1000 + len(w_entry["senses"])}
                         if ar_str:
                             s_obj["ar"] = ar_str
                         if examples:
                             s_obj["examples"] = examples[:MAX_EXAMPLES_PER_SENSE]
                         w_entry["senses"].append(s_obj)
 
-    # Back-fill missing sense["ar"] on already-collected words from OMWN / Kaikki-AR before MT
+    # Back-fill missing sense["ar"] strictly by best-matching OMWN synset definition overlap;
+    # only fall back to flat headword lists for monosemous (<=2 sense) entries.
     filled_cross = 0
     for lower, w_entry in words_map.items():
         if (w_entry.get("lang") or "en") != "en":
             continue
-        for s in w_entry.get("senses") or []:
+        all_senses = w_entry.get("senses") or []
+        single_sense = len(all_senses) <= 2
+        for s in all_senses:
             if (s.get("ar") or "").strip():
                 continue
             pos_full = normalize_pos_tag(s.get("pos") or "word")
+            s_toks = LocalRoundTripTranslator._content_tokens(s.get("def") or "")
+            best_syn_ar = ""
+            best_score = 0.0
+            for hint_toks, hint_ar in omwn_synset_hints.get((lower, pos_full), []):
+                if not s_toks or not hint_toks:
+                    continue
+                ov = len(s_toks & hint_toks)
+                if ov >= 1:
+                    sc = ov / min(len(s_toks), len(hint_toks)) + ov / len(s_toks | hint_toks)
+                    if sc > best_score:
+                        best_score = sc
+                        best_syn_ar = hint_ar
+            if best_syn_ar:
+                s["ar"] = best_syn_ar
+                s["verified"] = True
+                filled_cross += 1
+                continue
+            if not single_sense:
+                continue
             cands = (
                 omwn_en_pos_ar.get((lower, pos_full))
                 or omwn_en_pos_ar.get((lower, "*"))
@@ -5057,7 +5227,7 @@ def enrich_with_wordnet_and_omwn(
                 or kaikki_ar_en_to_ar.get((lower, "*"))
             )
             if cands:
-                cleaned_ar = filter_clean_arabic_gloss_parts("؛ ".join(cands[:6]), max_items=6)
+                cleaned_ar = filter_clean_arabic_gloss_parts("؛ ".join(cands[:4]), max_items=4)
                 if cleaned_ar:
                     s["ar"] = cleaned_ar
                     s["verified"] = True
@@ -5160,6 +5330,30 @@ def apply_curated_core_words(words_map: dict, reverse_ar: dict, idioms_map: dict
             for v in meta["variants"]:
                 if not any(x.get("word", "").lower() == v["word"].lower() for x in v_list) and len(v_list) < 8:
                     v_list.append(dict(v))
+        if entry.get("variants"):
+            e_forms_low = {(f.get("form") or "").strip().lower() for f in (entry.get("forms") or [])}
+            cleaned_v = []
+            seen_vw = set()
+            for vr in entry["variants"]:
+                vw = (vr.get("word") or "").strip()
+                vw_l = vw.lower()
+                lbl_l = (vr.get("labelEn") or vr.get("label") or "").strip().lower()
+                if (
+                    not vw
+                    or vw_l == w_key
+                    or vw_l in seen_vw
+                    or vw_l in e_forms_low
+                    or IRREGULAR_INFLECTED_TO_BASE.get(vw_l) == w_key
+                    or vw_l in {"rin", "rins", "rinning", "rinned"}
+                    or "scots" in lbl_l
+                ):
+                    continue
+                seen_vw.add(vw_l)
+                cleaned_v.append(vr)
+            if cleaned_v:
+                entry["variants"] = cleaned_v[:8]
+            else:
+                entry.pop("variants", None)
         if meta.get("relatedTerms"):
             existing_rt = entry.get("relatedTerms") or []
             curated_rts = []
@@ -6322,16 +6516,28 @@ def finalize_word_senses(words_map: dict):
                     entry.pop("relatedTerms", None)
 
             if entry.get("variants"):
+                entry_forms_low = {(f.get("form") or "").strip().lower() for f in (entry.get("forms") or [])}
+                w_low_var = word_str.lower()
                 cleaned_vars = []
                 seen_vk = set()
                 for vr in entry["variants"]:
                     vw = (vr.get("word") or "").strip()
-                    if not vw or vw.lower() == word_str.lower() or vw.lower() in seen_vk:
+                    vw_low = vw.lower()
+                    lbl_en_val = (vr.get("labelEn") or vr.get("label") or "Alt. form").strip()
+                    if (
+                        not vw
+                        or vw_low == w_low_var
+                        or vw_low in seen_vk
+                        or vw_low in entry_forms_low
+                        or IRREGULAR_INFLECTED_TO_BASE.get(vw_low) == w_low_var
+                        or vw_low in {"rin", "rins", "rinning", "rinned"}
+                        or "scots" in lbl_en_val.lower()
+                    ):
                         continue
-                    seen_vk.add(vw.lower())
+                    seen_vk.add(vw_low)
                     cleaned_vars.append({
                         "word": vw,
-                        "labelEn": (vr.get("labelEn") or "Alt. form").strip(),
+                        "labelEn": lbl_en_val,
                         "labelAr": (vr.get("labelAr") or "صيغة بديلة").strip(),
                     })
                 if cleaned_vars:
@@ -6395,10 +6601,12 @@ def finalize_word_senses(words_map: dict):
                         s.pop("expAr", None)
 
                 if s.get("examples"):
+                    raw_ex_ar_list = s.get("exAr") or []
                     clean_exs = []
-                    for ex in s["examples"]:
+                    clean_ex_ars = []
+                    for idx_ex, ex in enumerate(s["examples"]):
                         ex_s = clean_text(ex, 160)
-                        if not ex_s or is_template_example(ex_s):
+                        if not ex_s or is_template_example(ex_s) or has_ellipsis_truncation(ex_s):
                             continue
                         if lang_str == "en" and not example_matches_word(ex_s, word_str, extra_forms=extra_forms):
                             continue
@@ -6407,10 +6615,19 @@ def finalize_word_senses(words_map: dict):
                             continue
                         used_examples.add(ex_low)
                         clean_exs.append(ex_s)
+                        if idx_ex < len(raw_ex_ar_list):
+                            raw_tr = clean_text(raw_ex_ar_list[idx_ex], 180)
+                            if raw_tr and is_clean_arabic_example(raw_tr):
+                                clean_ex_ars.append(isolate_bidi_latin(raw_tr))
                     if clean_exs:
                         s["examples"] = clean_exs[:MAX_EXAMPLES_PER_SENSE]
+                        if len(clean_ex_ars) == len(s["examples"]):
+                            s["exAr"] = clean_ex_ars[:MAX_EXAMPLES_PER_SENSE]
+                        else:
+                            s.pop("exAr", None)
                     else:
                         s.pop("examples", None)
+                        s.pop("exAr", None)
 
                 if lang_str == "en":
                     if s.get("synonyms"):
@@ -6426,9 +6643,15 @@ def finalize_word_senses(words_map: dict):
                         else:
                             s.pop("antonyms", None)
 
+                if npos in SYMBOL_OR_JUNK_POS:
+                    continue
                 if lang_str == "en":
                     cd = (s.get("def") or "").strip()
-                    if not cd or extract_form_of_info(cd, None)[0]:
+                    if (
+                        not cd
+                        or extract_form_of_info(cd, None)[0]
+                        or is_bare_inflected_sense_gloss(cd, word_str)
+                    ):
                         continue
                 dedup_k = (npos, (s.get("def") or "").strip().lower())
                 prev = dedup_by_key.get(dedup_k)
@@ -7178,6 +7401,12 @@ def evaluate_pack_quality_gates(
     dialect_forms_merged_cases = []
     raw_form_tag_leaks = []
     alternative_form_entries_listed = []
+    symbol_pos_leaks = []
+    ellipsis_truncation_leaks = []
+    latin_word_in_arabic_leaks = []
+    def_stray_space_leaks = []
+    duplicated_sense_gloss_leaks = []
+    bare_inflected_sense_leaks = []
     verb_top2k_sense_counts = []
     noun_top5k_sense_counts = []
     top100_rich_checked = 0
@@ -7297,18 +7526,45 @@ def evaluate_pack_quality_gates(
 
         seen_pos_blocks = set()
         prev_pos = None
+        ar_counts_by_pos = defaultdict(Counter)
         for s in senses:
             d = s.get("def", "")
+            s_pos_raw = (s.get("pos") or "word").strip().lower()
+            if s_pos_raw in SYMBOL_OR_JUNK_POS:
+                symbol_pos_leaks.append(f"{word_disp}:{s_pos_raw}")
+            if lang == "en":
+                if re.search(r"\s+[.,;:!?]$", d) or "(of a zoology)" in d.lower():
+                    def_stray_space_leaks.append(f"{word_disp}:{d[:60]}")
+                if is_bare_inflected_sense_gloss(d, word_disp):
+                    bare_inflected_sense_leaks.append(f"{word_disp}:{d}")
+            if has_ellipsis_truncation(d):
+                ellipsis_truncation_leaks.append(f"{word_disp}:def:{d[:50]}")
             is_fo, _, _ = extract_form_of_info(d, None, lang=lang)
             if is_fo:
                 form_of_leaks.append(f"{word}: {d}")
             ar_val = (s.get("ar") or "").strip()
             exp_ar_val = (s.get("expAr") or "").strip()
+            if ar_val and has_ellipsis_truncation(ar_val):
+                ellipsis_truncation_leaks.append(f"{word_disp}:ar:{ar_val[:50]}")
+            if exp_ar_val and has_ellipsis_truncation(exp_ar_val):
+                ellipsis_truncation_leaks.append(f"{word_disp}:expAr:{exp_ar_val[:50]}")
+            if lang == "en":
+                if ar_val and has_embedded_latin_word_in_arabic(ar_val):
+                    latin_word_in_arabic_leaks.append(f"{word_disp}:ar:{ar_val[:50]}")
+                if exp_ar_val and has_embedded_latin_word_in_arabic(exp_ar_val):
+                    latin_word_in_arabic_leaks.append(f"{word_disp}:expAr:{exp_ar_val[:50]}")
+                for ex_ar in (s.get("exAr") or []):
+                    if has_ellipsis_truncation(ex_ar):
+                        ellipsis_truncation_leaks.append(f"{word_disp}:exAr:{ex_ar[:50]}")
+                    if has_embedded_latin_word_in_arabic(ex_ar):
+                        latin_word_in_arabic_leaks.append(f"{word_disp}:exAr:{ex_ar[:50]}")
             if ar_val and has_arabic(ar_val):
                 senses_with_arabic += 1
             elif len(missing_arabic_senses_samples) < 30:
                 missing_arabic_senses_samples.append(f"{word_disp}: {(d or '')[:60]}")
             if lang == "en":
+                if ar_val:
+                    ar_counts_by_pos[s_pos_raw][ar_val] += 1
                 if ar_val and _has_repeated_arabic_words(ar_val):
                     repeated_word_ar_glosses.append(f"{word_disp}: {ar_val}")
                 elif exp_ar_val and _has_repeated_arabic_words(exp_ar_val):
@@ -7330,6 +7586,8 @@ def evaluate_pack_quality_gates(
                         label_chip_mismatches.append(f"{word_disp}:{tg}")
 
             for ex in (s.get("examples") or []):
+                if has_ellipsis_truncation(ex):
+                    ellipsis_truncation_leaks.append(f"{word_disp}:ex:{ex[:50]}")
                 if is_template_example(ex):
                     template_examples.append(f"{word_disp}:{ex}")
                 elif lang == "en" and not example_matches_word(ex, word_disp, extra_forms=extra_forms):
@@ -7355,6 +7613,12 @@ def evaluate_pack_quality_gates(
                     duplicate_pos_blocks.append(f"{word_disp}:{cur_pos}")
                 seen_pos_blocks.add(cur_pos)
                 prev_pos = cur_pos
+
+        if lang == "en":
+            for pk_dup, cnt_map in ar_counts_by_pos.items():
+                for ar_dup, cnt_dup in cnt_map.items():
+                    if cnt_dup >= 3 and ("؛" in ar_dup or cnt_dup >= 4):
+                        duplicated_sense_gloss_leaks.append(f"{word_disp}[{pk_dup}]x{cnt_dup}:{ar_dup[:40]}")
 
         pos_list = [(s.get("pos") or "").lower() for s in senses]
         if "verb" in pos_list and pos_list[0] != "verb":
@@ -7420,12 +7684,15 @@ def evaluate_pack_quality_gates(
             ar_forms_failures.append(form_q)
     arabic_forms_resolved_pct = round(ar_forms_ok * 100.0 / len(required_ar_forms), 2)
 
-    # Check dialectal forms merged into standard entries ("run" must never get rins/rinning or rin in/rin on)
+    # Check dialectal forms merged into standard entries ("run" must never get rins/rinning, Scots "rin", normal inflection "ran" as variant, or rin in/rin on)
     run_entry = words_map.get("run")
     if run_entry:
         run_form_words = {(f.get("form") or "").strip().lower() for f in (run_entry.get("forms") or [])}
         if run_form_words & {"rins", "rinning", "rinned"}:
             dialect_forms_merged_cases.append("run:rin_forms")
+        run_variant_words = {(v.get("word") or "").strip().lower() for v in (run_entry.get("variants") or [])}
+        if run_variant_words & {"rin", "rins", "rinning", "rinned", "ran", "runs", "running"}:
+            dialect_forms_merged_cases.append("run:noisy_variants")
         if run_entry.get("inflectionOf"):
             lemma_hijack_cases.append(f"run->{run_entry['inflectionOf'].get('base', '')}")
     for rin_ph in ("rin in", "rin on", "rin out", "rin away"):
@@ -7688,6 +7955,12 @@ def evaluate_pack_quality_gates(
         {"name": "compounds_with_arabic_pct", "gate_class": "integrity", "value": f"{compounds_with_arabic_pct}%", "threshold": "100.0%", "passed": compounds_count > 0 and compounds_with_arabic_pct == 100.0, "hard": True, "samples": [c.get("word", "") for c in compounds_list if not ((c.get("ar") or "").strip() and has_arabic(c["ar"]) and is_clean_arabic_gloss(c["ar"], max_words=8))][:30]},
         {"name": "golden_compounds_passed", "gate_class": "integrity", "value": f"{golden_compounds_ok}/20", "threshold": "20/20", "passed": golden_compounds_ok == len(GOLDEN_20_COMPOUNDS), "hard": True, "samples": [gc["word"] for gc in GOLDEN_20_COMPOUNDS if not comp_by_norm.get(normalize_compound_key(gc["word"]))][:30]},
         {"name": "compound_variant_resolution_pct", "gate_class": "integrity", "value": f"{compound_variant_resolution_pct}%", "threshold": "100.0%", "passed": compound_variant_resolution_pct == 100.0, "hard": True, "samples": []},
+        {"name": "symbol_pos_leaks", "gate_class": "integrity", "value": str(len(symbol_pos_leaks)), "threshold": "== 0", "passed": len(symbol_pos_leaks) == 0, "hard": True, "samples": symbol_pos_leaks[:30]},
+        {"name": "ellipsis_truncation_leaks", "gate_class": "integrity", "value": str(len(ellipsis_truncation_leaks)), "threshold": "== 0", "passed": len(ellipsis_truncation_leaks) == 0, "hard": True, "samples": ellipsis_truncation_leaks[:30]},
+        {"name": "latin_word_in_arabic_leaks", "gate_class": "integrity", "value": str(len(latin_word_in_arabic_leaks)), "threshold": "== 0", "passed": len(latin_word_in_arabic_leaks) == 0, "hard": True, "samples": latin_word_in_arabic_leaks[:30]},
+        {"name": "def_stray_space_leaks", "gate_class": "integrity", "value": str(len(def_stray_space_leaks)), "threshold": "== 0", "passed": len(def_stray_space_leaks) == 0, "hard": True, "samples": def_stray_space_leaks[:30]},
+        {"name": "duplicated_sense_gloss_leaks", "gate_class": "integrity", "value": str(len(duplicated_sense_gloss_leaks)), "threshold": "== 0", "passed": len(duplicated_sense_gloss_leaks) == 0, "hard": True, "samples": duplicated_sense_gloss_leaks[:30]},
+        {"name": "bare_inflected_sense_leaks", "gate_class": "integrity", "value": str(len(bare_inflected_sense_leaks)), "threshold": "== 0", "passed": len(bare_inflected_sense_leaks) == 0, "hard": True, "samples": bare_inflected_sense_leaks[:30]},
         {"name": "compressed_size_mb", "gate_class": "integrity", "value": f"{compressed_mb} MB", "threshold": "< 80.0 MB", "passed": size_ok, "hard": True, "samples": [f"compressed_mb={compressed_mb} >= 80.0"] if not size_ok else []},
         # QUALITY gates (reported in summary with top-30 samples, do NOT block publishing)
         {"name": "idioms_kept", "gate_class": "quality", "value": f"{idioms_kept_count:,}", "threshold": f">= {idioms_min_req} (quality)", "passed": idioms_kept_count >= idioms_min_req, "hard": False, "samples": [f"idioms_kept={idioms_kept_count} < {idioms_min_req}"] if idioms_kept_count < idioms_min_req else []},
@@ -8529,7 +8802,8 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
     assert not words_map["undertaken"].get("forms")
     assert not words_map["run"].get("inflectionOf"), "run must NOT be hijacked by rin"
     assert len(words_map["run"].get("senses") or []) >= 15
-    assert any(v["word"] == "rin" for v in (words_map["run"].get("variants") or []))
+    assert not any(v["word"].lower() in ("rin", "ran", "runs", "running") for v in (words_map["run"].get("variants") or []))
+    assert normalize_arabic_key((words_map["run"]["senses"][0].get("ar") or "")).startswith("يجري")
     assert "rin in" not in idioms_map
     assert "virus" in words_map and "virus 1" not in words_map and "virus 2" not in words_map
     assert "hueman" not in words_map

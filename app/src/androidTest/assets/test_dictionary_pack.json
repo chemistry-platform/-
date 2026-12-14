@@ -1,7 +1,7 @@
 {
-  "version": 4,
-  "packSchemaVersion": 4,
-  "packBuildId": "android-hermetic-test-v4",
+  "version": 5,
+  "packSchemaVersion": 5,
+  "packBuildId": "android-hermetic-test-v5",
   "generated_at": "2026-12-10T00:00:00Z",
   "words": [
     {

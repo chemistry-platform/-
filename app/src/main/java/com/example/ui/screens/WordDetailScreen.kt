@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -90,10 +91,13 @@ import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
 import com.example.core.CompoundWordEngine
 import com.example.core.LinguisticRanker
+import com.example.core.LocalAppLanguage
 import com.example.core.OfflinePackState
 import com.example.core.StaticLabels
+import com.example.core.tr
 import com.example.data.repository.WordLoadState
 import com.example.domain.model.CompoundSummaryItem
+import com.example.domain.model.LanguageDirection
 import com.example.domain.model.SenseItem
 import com.example.ui.components.AppIcons
 import com.example.ui.components.ArabicTranslatedText
@@ -240,9 +244,21 @@ fun WordDetailScreen(
         }
     }
 
-    val onToggleDirection = remember(viewModel) { { viewModel.toggleDirectionManual() } }
+    val appLanguage = LocalAppLanguage.current
+    val onToggleDirection: () -> Unit = remember(viewModel, focusRequester, keyboardController) {
+        {
+            viewModel.toggleDirectionManual()
+            runCatching { focusRequester.requestFocus() }
+            keyboardController?.show()
+        }
+    }
     val onToggleFavorite = remember(viewModel) { { viewModel.toggleFavorite() } }
     val onSelectUsageFilter = remember(viewModel) { { opt: UsageFilterOption -> viewModel.selectUsageFilter(opt) } }
+    val searchPlaceholder = if (direction == LanguageDirection.AR_TO_EN) {
+        tr(appLanguage, "Search Arabic → English...", "ابحث بالعربية ← الإنجليزية...")
+    } else {
+        tr(appLanguage, "Search English → Arabic...", "ابحث بالإنجليزية ← العربية...")
+    }
 
     Box(
         modifier = modifier
@@ -280,7 +296,7 @@ fun WordDetailScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = tr(appLanguage, "Back", "رجوع"),
                             tint = colors.onBackground
                         )
                     }
@@ -294,7 +310,7 @@ fun WordDetailScreen(
                             .testTag("word_detail_search_field"),
                         placeholder = {
                             Text(
-                                text = "Search a word or sentence...",
+                                text = searchPlaceholder,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant
                             )
@@ -442,7 +458,11 @@ fun WordDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        val sentQueryText = "Translate sentence: \"${inlineQuery.trim()}\""
+                                        val sentQueryText = if (appLanguage == AppLanguage.ARABIC) {
+                                            "ترجمة الجملة: \"${inlineQuery.trim()}\""
+                                        } else {
+                                            "Translate sentence: \"${inlineQuery.trim()}\""
+                                        }
                                         Text(
                                             text = sentQueryText,
                                             style = adaptiveTextStyle(
@@ -454,7 +474,7 @@ fun WordDetailScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                         Text(
-                                            text = "Translate",
+                                            text = tr(appLanguage, "Translate", "ترجم"),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = colors.onSurfaceVariant
                                         )
@@ -503,12 +523,59 @@ fun WordDetailScreen(
             } else {
                 when (val state = uiState) {
                     is WordLoadState.Loading -> {
-                        // Hold silently without any spinner or loading text
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(colors.background)
-                        )
+                                .padding(horizontal = 16.dp, vertical = 20.dp)
+                                .testTag("word_detail_loading_state"),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = colors.surface,
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, semantic.divider)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(18.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = colors.primary,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = tr(appLanguage, "Loading entry...", "جارٍ تحميل الكلمة..."),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = colors.onSurface
+                                        )
+                                        if (currentQuery.isNotBlank()) {
+                                            Text(
+                                                text = currentQuery,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.secondary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            repeat(3) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(88.dp),
+                                    color = colors.surfaceVariant,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, semantic.divider)
+                                ) {}
+                            }
+                        }
                     }
 
                     is WordLoadState.Error -> {
@@ -522,7 +589,7 @@ fun WordDetailScreen(
                             if (state.isOffline) {
                                 Icon(
                                     imageVector = AppIcons.WifiOff,
-                                    contentDescription = "Offline",
+                                    contentDescription = tr(appLanguage, "Offline", "غير متصل"),
                                     tint = colors.primary,
                                     modifier = Modifier.size(36.dp)
                                 )
@@ -551,11 +618,11 @@ fun WordDetailScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = "Retry",
+                                        contentDescription = tr(appLanguage, "Retry", "إعادة المحاولة"),
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Retry", style = MaterialTheme.typography.labelLarge)
+                                    Text(tr(appLanguage, "Retry", "إعادة المحاولة"), style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }
@@ -877,7 +944,7 @@ fun WordDetailScreen(
                                                 onClick = { onSelectUsageFilter(option) },
                                                 label = {
                                                     Text(
-                                                        text = option.labelFor(AppLanguage.ENGLISH),
+                                                        text = option.labelFor(appLanguage),
                                                         style = MaterialTheme.typography.labelMedium
                                                     )
                                                 },
@@ -928,9 +995,13 @@ fun WordDetailScreen(
 
                             if (showEmptyFilterNotice) {
                                 item(key = "empty_filter_notice", contentType = "notice") {
-                                    val filterLabel = usageFilter.labelFor(AppLanguage.ENGLISH)
+                                    val filterLabel = usageFilter.labelFor(appLanguage)
                                     Text(
-                                        text = "No meanings match \"$filterLabel\".",
+                                        text = if (appLanguage == AppLanguage.ARABIC) {
+                                            "لا توجد معانٍ تطابق \"$filterLabel\"."
+                                        } else {
+                                            "No meanings match \"$filterLabel\"."
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.onSurfaceVariant
                                     )
@@ -1791,7 +1862,7 @@ fun WordDetailScreen(
                                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             if (visibleGen.isNotEmpty()) {
                                                 Text(
-                                                    text = "Broader terms",
+                                                    text = tr(appLanguage, "Broader terms", "مصطلحات أعم"),
                                                     style = wordFamilyTypo.chipEn,
                                                     color = wordFamilyStyle.accent
                                                 )
@@ -1807,7 +1878,7 @@ fun WordDetailScreen(
                                             }
                                             if (visibleSpec.isNotEmpty()) {
                                                 Text(
-                                                    text = "Narrower terms",
+                                                    text = tr(appLanguage, "Narrower terms", "مصطلحات أخص"),
                                                     style = wordFamilyTypo.chipEn,
                                                     color = wordFamilyStyle.accent
                                                 )
@@ -2062,16 +2133,25 @@ fun WordDetailScreen(
         AlertDialog(
             onDismissRequest = { showAwlDialog = false },
             containerColor = colors.surface,
-            title = { Text("Academic Word (AWL)", style = MaterialTheme.typography.headlineSmall) },
+            title = {
+                Text(
+                    tr(appLanguage, "Academic Word (AWL)", "كلمة أكاديمية (AWL)"),
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            },
             text = {
                 Text(
-                    text = "From the Academic Word List (AWL), commonly studied for TOEFL and IELTS preparation. Not an official ETS or IELTS list.",
+                    text = tr(
+                        appLanguage,
+                        "From the Academic Word List (AWL), commonly studied for TOEFL and IELTS preparation. Not an official ETS or IELTS list.",
+                        "من قائمة الكلمات الأكاديمية (AWL) المستخدمة في التحضير لاختباري التوفل والآيلتس. ليست قائمة رسمية من ETS أو IELTS."
+                    ),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
                 TextButton(onClick = { showAwlDialog = false }) {
-                    Text("OK", color = colors.primary)
+                    Text(tr(appLanguage, "OK", "حسناً"), color = colors.primary)
                 }
             }
         )
@@ -2081,21 +2161,30 @@ fun WordDetailScreen(
         AlertDialog(
             onDismissRequest = { viewModel.dismissCellularDownload() },
             containerColor = colors.surface,
-            title = { Text("Download over mobile data?", style = MaterialTheme.typography.headlineSmall) },
+            title = {
+                Text(
+                    tr(appLanguage, "Download over mobile data?", "التحميل عبر بيانات الجوال؟"),
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            },
             text = {
                 Text(
-                    "You are currently on mobile data. Continue downloading the Arabic & English packs?",
+                    tr(
+                        appLanguage,
+                        "You are currently on mobile data. Continue downloading the Arabic & English packs?",
+                        "أنت تستخدم بيانات الجوال حالياً. هل تريد متابعة تحميل حزم العربية والإنجليزية؟"
+                    ),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
                 Button(onClick = { viewModel.confirmCellularDownload() }) {
-                    Text("Continue")
+                    Text(tr(appLanguage, "Continue", "متابعة"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissCellularDownload() }) {
-                    Text("Cancel", color = colors.onSurfaceVariant)
+                    Text(tr(appLanguage, "Cancel", "إلغاء"), color = colors.onSurfaceVariant)
                 }
             }
         )

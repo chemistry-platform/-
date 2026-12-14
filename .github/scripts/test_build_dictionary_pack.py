@@ -1074,6 +1074,147 @@ class TestBuildDictionaryPack(unittest.TestCase):
             if os.path.exists(out_gz):
                 os.remove(out_gz)
 
+    def test_big_quality_fix_items_1_to_8_and_new_integrity_gates(self):
+        # 1) spring curated entry: distinct per-sense Arabic, no sprung sense, custody sense fixed, exAr present
+        spring_senses = bdp.CURATED_CORE_WORDS["spring"]["senses"]
+        self.assertGreaterEqual(len(spring_senses), 10)
+        ar_list = [s["ar"] for s in spring_senses]
+        self.assertEqual(len(set(ar_list)), len(ar_list), "spring senses must not share identical Arabic list")
+        self.assertFalse(any(s["def"].strip().lower() == "sprung" for s in spring_senses))
+        custody = [s for s in spring_senses if "custody" in s["def"].lower()]
+        self.assertTrue(custody and "يُفْرِجُ" in custody[0]["ar"] and "أشتم" not in custody[0]["ar"])
+        self.assertTrue(all(s.get("exAr") for s in spring_senses), "Every spring sense should have exAr")
+
+        # 2) run curated entry: includes all 4 adjective senses + exAr
+        run_senses = bdp.CURATED_CORE_WORDS["run"]["senses"]
+        run_adj_defs = [s["def"].lower() for s in run_senses if s["pos"] == "adjective"]
+        self.assertGreaterEqual(len(run_adj_defs), 4)
+        self.assertTrue(any("liquid" in d for d in run_adj_defs))
+        self.assertTrue(any("smuggled" in d for d in run_adj_defs))
+        self.assertTrue(any("mould" in d or "mold" in d for d in run_adj_defs))
+        self.assertTrue(any("exhausted" in d for d in run_adj_defs))
+        self.assertTrue(all(s.get("exAr") for s in run_senses if s.get("examples")))
+
+        # 3) Idioms in the long/short/on the run have non-template defAr and matching exAr
+        for phrase in ("in the long run", "in the short run", "on the run"):
+            meta = bdp.ALL_CURATED_IDIOMS_MAP[phrase]
+            self.assertTrue(meta["defAr"])
+            self.assertFalse(meta["defAr"].startswith("تعبير اصطلاحي"))
+            self.assertTrue(meta["exAr"])
+
+        # 4) Definition normalization fixes (of a zoology) and stray period space
+        self.assertEqual(bdp.strip_definition_markers("(of a zoology) A genus animal ."), ("A genus animal.", ["zoology"]))
+        self.assertEqual(bdp.strip_definition_markers("A genus (of a zoology) animal .")[0], "A genus (zoology) animal.")
+        cleaned, labels = bdp.strip_definition_markers("(of a zoology) Exhausted; depleted .")
+        self.assertEqual(cleaned, "Exhausted; depleted.")
+        self.assertIn("zoology", labels)
+
+        # 5) Ellipsis, embedded Latin alibi, and short fragment rejection
+        self.assertFalse(bdp.is_clean_arabic_example("... من ر ..."))
+        self.assertFalse(bdp.is_clean_arabic_example("قدم alibi كدليل في المحكمة."))
+        self.assertTrue(bdp.is_clean_arabic_example("تقرير AI دقيق"))
+        self.assertFalse(bdp.is_clean_arabic_gloss("تقرير alibi"))
+        self.assertTrue(bdp.is_clean_arabic_gloss("عَرْضٌ تَقْدِيمِيٌّ"))
+        self.assertTrue(bdp.is_template_example("Run away."))
+        self.assertTrue(bdp.is_template_example("He runs."))
+        self.assertTrue(bdp.is_template_example("Run!"))
+        self.assertTrue(bdp.is_template_example("Truncated example ..."))
+
+        # 6) Symbol POS rejection and bare inflected gloss check
+        self.assertIn("symbol", bdp.SYMBOL_OR_JUNK_POS)
+        self.assertTrue(bdp.is_bare_inflected_sense_gloss("sprung", "spring"))
+        self.assertFalse(bdp.is_bare_inflected_sense_gloss("To leap upward suddenly.", "spring"))
+
+        # 7) New integrity gates trip cleanly on synthetic defects
+        from collections import defaultdict
+        words_map = {}
+        rev = defaultdict(dict)
+        for i, v in enumerate(bdp.GOLDEN_VERBS_30):
+            ar_g = "يَأْكُلُ" if v == "eat" else "يَفْعَلُ"
+            words_map[v] = {"word": v, "lang": "en", "rank": i + 1, "senses": [{"pos": "verb", "def": f"to {v}", "ar": ar_g}]}
+        for gv in bdp.GOLDEN_18_VERBS:
+            c_meta = bdp.CURATED_CORE_WORDS[gv]
+            words_map[gv] = {
+                "word": gv, "lang": "en", "rank": words_map.get(gv, {}).get("rank", 40),
+                "forms": [dict(f) for f in (c_meta.get("forms") or [])],
+                "senses": [dict(s) for s in (c_meta.get("senses") or [])],
+            }
+        words_map["human"] = {
+            "word": "human", "lang": "en", "rank": 120,
+            "forms": [{"form": "humans", "label": "Plural"}],
+            "senses": [dict(s) for s in bdp.CURATED_CORE_WORDS["human"]["senses"]],
+            "relatedTerms": [dict(rt) for rt in bdp.CURATED_RELATED_TERMS["human"]],
+        }
+        words_map["because"] = {
+            "word": "because", "lang": "en", "rank": 50,
+            "senses": [{"pos": "conjunction", "def": "for the reason that", "ar": "لِأَنَّ"}],
+            "colloquialArabic": [{"dialect": "egyptian", "arabic": "عَلَشَان", "arabicNormalized": "علشان", "glossEn": "because", "msaEquivalent": "لِأَنَّ", "exampleAr": "", "exampleEn": "", "partOfSpeech": "conj", "source": "s"}],
+        }
+        words_map["want"]["informalSlang"] = [{"term": "wanna", "arabicMeaning": "عَايِز", "registerLabel": "colloquial", "partOfSpeech": "verb", "exampleEn": "I wanna go", "exampleAr": "عَايِز أَرُوح"}]
+        bdp.apply_curated_arabic_verbs(words_map, rev)
+        words_map["badword"] = {
+            "word": "badword",
+            "lang": "en",
+            "rank": 500,
+            "senses": [
+                {"pos": "verb", "def": "First verb sense copied.", "ar": "نَفْسُ الْمَعْنَى؛ مَعْنًى ثَانٍ؛ مَعْنًى ثَالِثٌ", "examples": ["Example with ..."], "exAr": ["مثال alibi ..."]},
+                {"pos": "verb", "def": "Second sense copied.", "ar": "نَفْسُ الْمَعْنَى؛ مَعْنًى ثَانٍ؛ مَعْنًى ثَالِثٌ"},
+                {"pos": "verb", "def": "Third sense copied.", "ar": "نَفْسُ الْمَعْنَى؛ مَعْنًى ثَانٍ؛ مَعْنًى ثَالِثٌ"},
+                {"pos": "verb", "def": "badworded", "ar": "يَقْفِزُ"},
+                {"pos": "symbol", "def": "ISO code for test .", "ar": "رَمْزٌ"},
+            ],
+        }
+        idioms_map = {
+            ph: {"phrase": ph, "def": "d", "defAr": "تَعْرِيفٌ وَاضِحٌ", "ar": "تَعْبِيرٌ شَائِعٌ", "ex": "This is a real sentence.", "exAr": "هَذِهِ جُمْلَةٌ حَقِيقِيَّةٌ.", "cat": "IDIOM", "rank": 10}
+            for ph in bdp.GOLDEN_15_IDIOMS
+        }
+        compounds_list = bdp.build_compounds_and_link_components(words_map, defaultdict(dict))
+        rev_list = [
+            {"ar": "مر", "voc": "مُرّ", "matches": [{"en": "bitter", "pos": "adj", "def": "bitter", "rank": 50, "src": "c"}]},
+            {"ar": "مر", "voc": "مَرَّ", "matches": [{"en": "pass", "pos": "verb", "def": "pass", "rank": 60, "src": "c"}]},
+            {"ar": "مر", "voc": "مَرّ", "matches": [{"en": "passage", "pos": "noun", "def": "passage", "rank": 70, "src": "c"}]},
+        ]
+        rep = bdp.evaluate_pack_quality_gates(words_map, idioms_map, rev_list, compressed_bytes=1024, compounds_list=compounds_list)
+        for gate_name in (
+            "symbol_pos_leaks",
+            "ellipsis_truncation_leaks",
+            "latin_word_in_arabic_leaks",
+            "def_stray_space_leaks",
+            "duplicated_sense_gloss_leaks",
+            "bare_inflected_sense_leaks",
+        ):
+            self.assertIn(gate_name, rep["failed_integrity_gates"], f"Expected {gate_name} in failed_integrity_gates")
+
+    def test_run_excludes_scots_rin_and_inflections_from_variants_and_leads_with_yajri(self):
+        from collections import defaultdict
+        words_map = {
+            "run": {
+                "word": "run",
+                "lang": "en",
+                "rank": 15,
+                "forms": [
+                    {"form": "runs", "label": "Third-person singular"},
+                    {"form": "ran", "label": "Past simple"},
+                    {"form": "running", "label": "Present participle"},
+                ],
+                "variants": [
+                    {"word": "rin", "labelEn": "Scots", "labelAr": "لهجة اسكتلندية"},
+                    {"word": "ran", "labelEn": "Nonstandard form", "labelAr": "صيغة غير قياسية"},
+                ],
+                "senses": [
+                    {"pos": "verb", "def": "To move swiftly on foot faster than a walk.", "ar": "يَرْكُضُ"},
+                ],
+            }
+        }
+        idioms_map = {}
+        rev = defaultdict(dict)
+        bdp.apply_curated_core_words(words_map, rev, idioms_map=idioms_map)
+        bdp.vocalize_pack_and_reconcile_reverse(words_map, idioms_map, rev)
+        run_variants = {v["word"].lower() for v in (words_map["run"].get("variants") or [])}
+        self.assertNotIn("rin", run_variants)
+        self.assertNotIn("ran", run_variants)
+        self.assertTrue(bdp.normalize_arabic_key(words_map["run"]["senses"][0]["ar"]).startswith("يجري"))
+
 
 if __name__ == "__main__":
     unittest.main()

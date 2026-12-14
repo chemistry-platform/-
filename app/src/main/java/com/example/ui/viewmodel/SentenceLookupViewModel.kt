@@ -531,10 +531,20 @@ class SentenceLookupViewModel(
     }
 
     fun toggleDirectionManual() {
-        _direction.value = when (_direction.value) {
+        val nextDirection = when (_direction.value) {
             LanguageDirection.EN_TO_AR -> LanguageDirection.AR_TO_EN
             LanguageDirection.AR_TO_EN -> LanguageDirection.EN_TO_AR
         }
+        val trimmed = _inlineQuery.value.trim()
+        val isArabicText = ArabicTextUtils.containsArabicLetters(trimmed)
+        val oppositeScript = trimmed.isNotBlank() && (
+            (nextDirection == LanguageDirection.AR_TO_EN && !isArabicText) ||
+                (nextDirection == LanguageDirection.EN_TO_AR && isArabicText)
+            )
+        if (oppositeScript) {
+            clearInlineSearch()
+        }
+        _direction.value = nextDirection
     }
 
     class Factory(

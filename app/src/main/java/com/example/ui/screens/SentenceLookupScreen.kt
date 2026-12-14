@@ -177,7 +177,13 @@ fun SentenceLookupScreen(
         }
     }
 
-    val onToggleDirection = remember(viewModel) { { viewModel.toggleDirectionManual() } }
+    val onToggleDirection: () -> Unit = remember(viewModel, focusRequester, keyboardController) {
+        {
+            viewModel.toggleDirectionManual()
+            runCatching { focusRequester.requestFocus() }
+            keyboardController?.show()
+        }
+    }
 
     Box(
         modifier = modifier
@@ -213,6 +219,11 @@ fun SentenceLookupScreen(
                     )
                 }
 
+                val sentencePlaceholder = if (direction == com.example.domain.model.LanguageDirection.AR_TO_EN) {
+                    com.example.core.tr("Search Arabic → English...", "ابحث بالعربية ← الإنجليزية...")
+                } else {
+                    com.example.core.tr("Search English → Arabic...", "ابحث بالإنجليزية ← العربية...")
+                }
                 OutlinedTextField(
                     value = inlineQuery,
                     onValueChange = { viewModel.onInlineQueryChanged(it) },
@@ -222,7 +233,7 @@ fun SentenceLookupScreen(
                         .testTag("sentence_lookup_search_field"),
                     placeholder = {
                         Text(
-                            text = "Search a word or sentence...",
+                            text = sentencePlaceholder,
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant
                         )

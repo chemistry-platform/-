@@ -16,7 +16,7 @@ enum class ThemeMode(val key: String, val labelAr: String, val labelEn: String) 
 
     companion object {
         fun fromKey(key: String?): ThemeMode =
-            entries.firstOrNull { it.key == key } ?: SYSTEM
+            entries.firstOrNull { it.key == key } ?: DARK
     }
 }
 
@@ -25,7 +25,7 @@ class ThemePreferences(context: Context) {
         .getSharedPreferences("theme_prefs", Context.MODE_PRIVATE)
 
     private val _themeMode = MutableStateFlow(
-        ThemeMode.fromKey(prefs.getString("theme_mode", ThemeMode.SYSTEM.key))
+        ThemeMode.fromKey(prefs.getString("theme_mode", ThemeMode.DARK.key))
     )
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 

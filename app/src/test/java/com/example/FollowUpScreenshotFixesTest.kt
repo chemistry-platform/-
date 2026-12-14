@@ -219,8 +219,8 @@ class FollowUpScreenshotFixesTest {
         // Offline pack with "run" + "rin": searching "run" shows "run" lemma meanings, zero "رين" hijack
         val packJson = """
             {
-              "version": 4,
-              "packSchemaVersion": 4,
+              "version": 5,
+              "packSchemaVersion": 5,
               "packBuildId": "test-build-001",
               "generated_at": "2026-12-08T10:00:00Z",
               "words": [
@@ -235,7 +235,8 @@ class FollowUpScreenshotFixesTest {
                     {"form": "running", "label": "pres. pple."}
                   ],
                   "variants": [
-                    {"word": "rin", "label": "Scotland dialect", "labelArabic": "لهجة اسكتلندية"}
+                    {"word": "rin", "label": "Scotland dialect", "labelArabic": "لهجة اسكتلندية"},
+                    {"word": "ran", "label": "nonstandard form", "labelArabic": "صيغة غير قياسية"}
                   ],
                   "senses": [
                     {
@@ -261,15 +262,15 @@ class FollowUpScreenshotFixesTest {
         assertTrue(state.entry.posGroups.any { g ->
             g.senses.any { (it.definitionArabic ?: "").contains("يَجْرِي") }
         })
-        assertTrue(state.entry.dialectVariants.any { it.word == "rin" })
+        assertFalse(state.entry.dialectVariants.any { it.word.equals("rin", ignoreCase = true) || it.word.equals("ran", ignoreCase = true) })
     }
 
     @Test
     fun humanRelatedTerms_andBroaderNarrowerTitle_verifiedInPackAndUi() {
         val packJson = """
             {
-              "version": 4,
-              "packSchemaVersion": 4,
+              "version": 5,
+              "packSchemaVersion": 5,
               "packBuildId": "test-build-002",
               "words": [
                 {
@@ -564,13 +565,13 @@ class FollowUpScreenshotFixesTest {
     }
 
     @Test
-    fun offlinePackManager_schemaV4MetadataOutdatedCheckAndCacheInvalidation() = runBlocking {
-        // 1. Import old v3 pack -> must report isOutdated = true & "Pro Pack is outdated, updating"
-        val oldV3Pack = """
+    fun offlinePackManager_schemaV5MetadataOutdatedCheckAndCacheInvalidation() = runBlocking {
+        // 1. Import old v4 pack -> must report isOutdated = true & "Pro Pack is outdated, updating"
+        val oldV4Pack = """
             {
-              "version": 3,
-              "packSchemaVersion": 3,
-              "packBuildId": "old-build-v3",
+              "version": 4,
+              "packSchemaVersion": 4,
+              "packBuildId": "old-build-v4",
               "words": [
                 {"word": "play", "lang": "en", "rank": 30, "senses": [{"pos": "verb", "def": "Old def", "ar": "قديم"}]}
               ],
@@ -578,11 +579,11 @@ class FollowUpScreenshotFixesTest {
               "reverse_ar": []
             }
         """.trimIndent()
-        packManager.importPackFromJsonStream(ByteArrayInputStream(oldV3Pack.toByteArray()))
+        packManager.importPackFromJsonStream(ByteArrayInputStream(oldV4Pack.toByteArray()))
         packManager.refreshStatus()
         val oldReady = packManager.state.value as OfflinePackState.Ready
         assertTrue(oldReady.isInstalled)
-        assertEquals(3, oldReady.schemaVersion)
+        assertEquals(4, oldReady.schemaVersion)
         assertTrue(oldReady.isOutdated)
         assertEquals("Pro Pack is outdated, updating", oldReady.updateCheckedMessage)
 
@@ -591,33 +592,33 @@ class FollowUpScreenshotFixesTest {
             .first { it is WordLoadState.Success && !it.isUpdating } as WordLoadState.Success
         assertEquals("Old def", oldEntry.entry.posGroups.first().senses.first().definition)
 
-        // 2. Import new v4 pack -> clears caches, sets schemaVersion = 4 & isOutdated = false
-        val newV4Pack = """
+        // 2. Import new v5 pack -> clears caches, sets schemaVersion = 5 & isOutdated = false
+        val newV5Pack = """
             {
-              "version": 4,
-              "packSchemaVersion": 4,
-              "packBuildId": "new-build-v4",
-              "generated_at": "2026-12-08T12:00:00Z",
+              "version": 5,
+              "packSchemaVersion": 5,
+              "packBuildId": "new-build-v5",
+              "generated_at": "2026-12-14T12:00:00Z",
               "words": [
-                {"word": "play", "lang": "en", "rank": 30, "senses": [{"pos": "verb", "def": "Fresh v4 def", "ar": "يَلْعَب"}]}
+                {"word": "play", "lang": "en", "rank": 30, "senses": [{"pos": "verb", "def": "Fresh v5 def", "ar": "يَلْعَب"}]}
               ],
               "idioms": [],
               "reverse_ar": []
             }
         """.trimIndent()
-        packManager.importPackFromJsonStream(ByteArrayInputStream(newV4Pack.toByteArray()))
+        packManager.importPackFromJsonStream(ByteArrayInputStream(newV5Pack.toByteArray()))
         packManager.refreshStatus()
         val newReady = packManager.state.value as OfflinePackState.Ready
         assertTrue(newReady.isInstalled)
-        assertEquals(4, newReady.schemaVersion)
-        assertEquals("new-build-v4", newReady.buildId)
-        assertEquals("2026-12-08T12:00:00Z", newReady.generatedAt)
+        assertEquals(5, newReady.schemaVersion)
+        assertEquals("new-build-v5", newReady.buildId)
+        assertEquals("2026-12-14T12:00:00Z", newReady.generatedAt)
         assertFalse(newReady.isOutdated)
 
-        // Subsequent lookup must see fresh v4 definition (stale cache cleared!)
+        // Subsequent lookup must see fresh v5 definition (stale cache cleared!)
         val freshEntry = repository.observeWordEntry("play")
             .first { it is WordLoadState.Success && !it.isUpdating } as WordLoadState.Success
-        assertEquals("Fresh v4 def", freshEntry.entry.posGroups.first().senses.first().definition)
+        assertEquals("Fresh v5 def", freshEntry.entry.posGroups.first().senses.first().definition)
     }
 
     @Test
@@ -898,8 +899,8 @@ class FollowUpScreenshotFixesTest {
     fun idioms_keepsArabicUnverifiedAfterVerifiedAndDisplaysMoreIdiomsHeader() {
         val packJson = """
             {
-              "version": 4,
-              "packSchemaVersion": 4,
+              "version": 5,
+              "packSchemaVersion": 5,
               "packBuildId": "test-unverified-idioms",
               "words": [
                 {

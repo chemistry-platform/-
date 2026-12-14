@@ -18,9 +18,9 @@ val HcLightArabicBlue = Color(0xFF062A60)
 
 // Dedicated flat Example Arabic colors (distinct hue ~115° from ARABIC_BLUE, green/red/yellow, and all 7 section accents; >= 4.5:1 on canvas/surface/surfaceVariant)
 val EXAMPLE_AR = Color(0xFFA8E6A3)
-val LightExampleAr = Color(0xFF1A5E1E)
+val LightExampleAr = Color(0xFF3F2373)
 val HcDarkExampleAr = Color(0xFFBEF5B8)
-val HcLightExampleAr = Color(0xFF0E4212)
+val HcLightExampleAr = Color(0xFF2B1259)
 
 val CAUTION_YELLOW = Color(0xFFFFE9A0)
 val LIGHT_YELLOW = CAUTION_YELLOW
@@ -65,10 +65,10 @@ val DarkRedAccent = ERROR_RED
 val DarkBlueLink = ARABIC_BLUE
 
 // Flat Light Palette
-val LightCanvas = Color(0xFFF3F5F8)
+val LightCanvas = Color(0xFFF7F7F8)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceElevated = Color(0xFFE7EBF2)
-val LightOutline = Color(0xFF8A94A6)
+val LightSurfaceElevated = Color(0xFFF0F1F4)
+val LightOutline = Color(0xFF8E95A2)
 val LightTextPrimary = Color(0xFF131722)
 val LightTextMuted = Color(0xFF2C3342)
 
@@ -76,8 +76,8 @@ val LightRedAccent = LightWrongRed
 val LightBlueLink = LightArabicBlue
 
 val LightSectionOrange = Color(0xFF9E4400)
-val LightSectionLime = Color(0xFF3E6100)
-val LightSectionTeal = Color(0xFF005A50)
+val LightSectionLime = Color(0xFF7A4B00)
+val LightSectionTeal = Color(0xFF0B5366)
 val LightSectionIndigo = Color(0xFF1F3FA8)
 val LightSectionViolet = Color(0xFF5D1A94)
 val LightSectionMagenta = Color(0xFF870B99)
@@ -294,14 +294,14 @@ val HighContrastDarkSectionPalette = SectionAccentPalette(
 
 val HighContrastLightSectionPalette = SectionAccentPalette(
     meanings = SectionAccentStyle(accent = Color(0xFF003B34), container = HcLightSurface),
-    verbForms = SectionAccentStyle(accent = Color(0xFF284000), container = HcLightSurface),
+    verbForms = SectionAccentStyle(accent = Color(0xFF5C3400), container = HcLightSurface),
     synonyms = SectionAccentStyle(accent = Color(0xFF3E0E66), container = HcLightSurface),
     antonyms = SectionAccentStyle(accent = Color(0xFF6B083B), container = HcLightSurface),
     phrasalVerbs = SectionAccentStyle(accent = Color(0xFF6B2D00), container = HcLightSurface),
     idioms = SectionAccentStyle(accent = Color(0xFF5D046B), container = HcLightSurface),
     collocations = SectionAccentStyle(accent = Color(0xFF102875), container = HcLightSurface),
     confusables = SectionAccentStyle(accent = Color(0xFF003B34), container = HcLightSurface),
-    wordFamily = SectionAccentStyle(accent = Color(0xFF284000), container = HcLightSurface),
+    wordFamily = SectionAccentStyle(accent = Color(0xFF5C3400), container = HcLightSurface),
     examples = SectionAccentStyle(accent = Color(0xFF6B2D00), container = HcLightSurface)
 )
 

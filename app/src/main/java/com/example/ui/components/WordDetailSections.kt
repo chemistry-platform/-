@@ -52,9 +52,11 @@ import com.example.core.AppLanguage
 import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
 import com.example.core.LinguisticRanker
+import com.example.core.LocalAppLanguage
 import com.example.core.LocalizedLabels
 import com.example.core.StaticLabels
 import com.example.core.WordFormTagMapper
+import com.example.core.tr
 import com.example.domain.model.ArabicVocalizedGroup
 import com.example.domain.model.ColloquialArabicVariant
 import com.example.domain.model.CompoundPart
@@ -206,6 +208,7 @@ internal fun PosBadgeWithArabic(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val isArabicUi = LocalAppLanguage.current == AppLanguage.ARABIC
     val enLabel = LinguisticRanker.formatPosBadgeLabel(
         partOfSpeech = partOfSpeech,
         partOfSpeechArabic = partOfSpeechArabic,
@@ -222,18 +225,33 @@ internal fun PosBadgeWithArabic(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = enLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = accentColor ?: colors.onSurface
-            )
-            if (arLabel.isNotBlank()) {
+            if (isArabicUi && arLabel.isNotBlank()) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Text(
                         text = arLabel,
-                        style = ArabicSublineStyle,
-                        color = accentColor ?: semantic.arabicText
+                        style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
+                        color = accentColor ?: colors.onSurface
                     )
+                }
+                Text(
+                    text = enLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = enLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accentColor ?: colors.onSurface
+                )
+                if (arLabel.isNotBlank()) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = arLabel,
+                            style = ArabicSublineStyle,
+                            color = accentColor ?: semantic.arabicText
+                        )
+                    }
                 }
             }
         }
@@ -398,7 +416,7 @@ internal fun HeadwordCard(
                 val activeCanonical = ArabicTextUtils.canonicalizeArabicWithDiacritics(entry.displayWord)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Vocalized forms",
+                        text = tr("Vocalized forms", "الصيغ المشكولة"),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant
                     )
@@ -745,7 +763,7 @@ internal fun HeadwordCard(
                                         )
                                         if (variant.label.isNotBlank()) {
                                             Text(
-                                                text = variant.label,
+                                                text = LocalizedLabels.usageLabel(variant.label, LocalAppLanguage.current),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = colors.onSurfaceVariant
                                             )
@@ -816,7 +834,7 @@ internal fun HeadwordCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Speech speed",
+                    text = tr("Speech speed", "سرعة النطق"),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant
                 )
@@ -961,7 +979,7 @@ internal fun PosGroupCard(
                     if (!shownMoreMeaningsHeader && hasVerifiedAndUnverified && !sense.isRareOrArchaic && !sense.isVerifiedArabic) {
                         shownMoreMeaningsHeader = true
                         Text(
-                            text = "More meanings • ${StaticLabels.arabicFor("more meanings")}",
+                            text = tr("More meanings • ${StaticLabels.arabicFor("more meanings")}", StaticLabels.arabicFor("more meanings")),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = semantic.definitionTranslation,
                             modifier = Modifier
@@ -972,7 +990,7 @@ internal fun PosGroupCard(
                     if (!shownRareHeader && sense.isRareOrArchaic && orderedNonRare.isNotEmpty()) {
                         shownRareHeader = true
                         Text(
-                            text = "Rare / Archaic • ${StaticLabels.arabicFor("rare / archaic")}",
+                            text = tr("Rare / Archaic • ${StaticLabels.arabicFor("rare / archaic")}", StaticLabels.arabicFor("rare / archaic")),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.onSurfaceVariant,
                             modifier = Modifier
@@ -1046,6 +1064,7 @@ private fun SenseCardContent(
     val defIsArabic = ArabicTextUtils.containsArabicLetters(cleanDef)
     val translatedMeaning = sense.definitionArabic?.takeIf { it.isNotBlank() }
     val explanationColor = semantic.definitionTranslation
+    val appLanguage = LocalAppLanguage.current
     val defPrefix = "def_${sense.partOfSpeech}_${sense.index}"
 
     Column(
@@ -1059,14 +1078,14 @@ private fun SenseCardContent(
             ) {
                 sense.usageLabels.forEach { label ->
                     UsageLabelChip(
-                        text = LocalizedLabels.usageLabel(label, AppLanguage.ENGLISH),
+                        text = LocalizedLabels.usageLabel(label, appLanguage),
                         accentColor = sectionStyle.accent,
                         textStyle = typo.chipEn
                     )
                 }
                 sense.spellingVariantLabel?.let { variantLabel ->
                     UsageLabelChip(
-                        text = LocalizedLabels.usageLabel(variantLabel, AppLanguage.ENGLISH),
+                        text = LocalizedLabels.usageLabel(variantLabel, appLanguage),
                         accentColor = sectionStyle.accent,
                         textStyle = typo.chipEn
                     )
@@ -1100,7 +1119,7 @@ private fun SenseCardContent(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = "${sense.index}",
+                        text = "${index + 1}",
                         style = typo.chipEn,
                         color = sectionStyle.accent
                     )
@@ -1207,7 +1226,7 @@ private fun SenseCardContent(
                 }
                 if (showUsageNote && !sense.usageNote.isNullOrBlank()) {
                     Text(
-                        text = LocalizedLabels.usageNote(sense.usageNote, AppLanguage.ENGLISH),
+                        text = LocalizedLabels.usageNote(sense.usageNote, appLanguage),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth()
@@ -1312,7 +1331,7 @@ private fun SenseCardContent(
         if (sense.synonyms.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Synonyms",
+                    text = tr("Synonyms", "المترادفات"),
                     style = synTypo.chipEn,
                     color = synStyle.accent
                 )
@@ -1330,7 +1349,7 @@ private fun SenseCardContent(
         if (sense.antonyms.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Antonyms",
+                    text = tr("Antonyms", "الأضداد"),
                     style = antTypo.chipEn,
                     color = antStyle.accent
                 )
@@ -1367,7 +1386,8 @@ internal fun PhrasalIdiomDetailCard(
     val typo = sectionTypographyFor(defaultTypographyKindFor(sectionKind))
     val phrasePrefix = "phrasal_${item.phrase.hashCode()}"
     val phraseIsArabic = ArabicTextUtils.containsArabicLetters(item.phrase)
-    val badgeText = LocalizedLabels.phraseBadge(item.category, item.isIdiom, AppLanguage.ENGLISH)
+    val appLanguage = LocalAppLanguage.current
+    val badgeText = LocalizedLabels.phraseBadge(item.category, item.isIdiom, appLanguage)
 
     Column(
         modifier = Modifier
@@ -1434,7 +1454,7 @@ internal fun PhrasalIdiomDetailCard(
         if (!item.grammarStructure.isNullOrBlank()) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(
-                    text = LocalizedLabels.formatGrammarStructure(item.grammarStructure, AppLanguage.ENGLISH),
+                    text = LocalizedLabels.formatGrammarStructure(item.grammarStructure, appLanguage),
                     style = typo.formulaOrIpa,
                     color = sectionStyle.accent,
                     modifier = Modifier.fillMaxWidth()
@@ -1633,7 +1653,7 @@ internal fun UsefulPhrasesSectionCard(
                     arabicMeaning = if (showArabicTranslations) item.arabicMeaning else null,
                     accentColor = sectionStyle.accent,
                     typographySpec = typo,
-                    badgeText = LocalizedLabels.phraseBadge(item.category, isIdiom = false, AppLanguage.ENGLISH),
+                    badgeText = LocalizedLabels.phraseBadge(item.category, isIdiom = false, LocalAppLanguage.current),
                     englishExplanation = item.englishMeaning.takeIf {
                         it.isNotBlank() && !it.equals(item.phrase, ignoreCase = true)
                     },
@@ -1779,7 +1799,7 @@ private fun ConfusableCard(
                 ) {
                     detail.labels.forEach { label ->
                         UsageLabelChip(
-                            text = LocalizedLabels.usageLabel(label, AppLanguage.ENGLISH),
+                            text = LocalizedLabels.usageLabel(label, LocalAppLanguage.current),
                             accentColor = sectionStyle.accent,
                             textStyle = typo.chipEn
                         )
@@ -2587,7 +2607,7 @@ private fun ColloquialVariantCard(
     val sectionStyle = semantic.sections.styleFor(SectionKind.IDIOMS)
     val typo = sectionTypographyFor(AppSectionTypographyKind.COLLOQUIAL)
     val cardInteraction = remember(keyPrefix) { MutableInteractionSource() }
-    val dialectLabel = LocalizedLabels.usageLabel(variant.dialect.ifBlank { "egyptian" }, AppLanguage.ENGLISH)
+    val dialectLabel = LocalizedLabels.usageLabel(variant.dialect.ifBlank { "egyptian" }, LocalAppLanguage.current)
     val wordSpeakKey = "${keyPrefix}_word_ar"
     val exArSpeakKey = "${keyPrefix}_ex_ar"
     val exEnPrefix = "${keyPrefix}_ex_en"
@@ -2809,7 +2829,7 @@ internal fun InformalSlangSectionCard(
                 val slangInteraction = remember(termPrefix) { MutableInteractionSource() }
                 val registerText = LocalizedLabels.usageLabel(
                     item.registerLabel.ifBlank { "informal" },
-                    AppLanguage.ENGLISH
+                    LocalAppLanguage.current
                 )
                 Surface(
                     modifier = Modifier

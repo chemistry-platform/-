@@ -1187,6 +1187,22 @@ class OfflinePackManager(
                         if (exp.isNotEmpty()) obj.put("expAr", exp)
                     }
                     "examples" -> obj.put("examples", readStringArray(reader))
+                    "exAr" -> {
+                        when (reader.peek()) {
+                            JsonToken.BEGIN_ARRAY -> obj.put("exAr", readStringArray(reader))
+                            JsonToken.STRING -> {
+                                val single = readStringOrNull(reader).orEmpty().trim()
+                                if (single.isNotEmpty()) {
+                                    obj.put("exAr", JSONArray().apply { put(single) })
+                                }
+                            }
+                            JsonToken.NULL -> reader.nextNull()
+                            else -> reader.skipValue()
+                        }
+                    }
+                    "exampleTranslations" -> {
+                        readSingleObject(reader)?.let { obj.put("exampleTranslations", it) }
+                    }
                     "synonyms" -> obj.put("synonyms", readStringArray(reader))
                     "antonyms" -> obj.put("antonyms", readStringArray(reader))
                     "tags" -> obj.put("tags", readStringArray(reader))
@@ -1437,7 +1453,7 @@ class OfflinePackManager(
     private class PackUnavailableException(message: String) : Exception(message)
 
     companion object {
-        const val REQUIRED_PACK_SCHEMA_VERSION = 4
+        const val REQUIRED_PACK_SCHEMA_VERSION = 5
         const val UNIQUE_AUTO_DOWNLOAD_WORK = "pro_pack_auto_download"
         const val UNIQUE_AUTO_UPDATE_WORK = "pro_pack_auto_update"
     }

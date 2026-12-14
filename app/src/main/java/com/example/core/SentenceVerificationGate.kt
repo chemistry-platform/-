@@ -41,13 +41,29 @@ object SentenceVerificationGate {
         setOf("good", "fine", "nice", "well")
     )
 
+    private val SAFE_AR_ACRONYMS = setOf(
+        "US", "UK", "TV", "PDF", "TXT", "OCR", "AI", "DNA", "HIV", "AIDS",
+        "API", "OK", "AWL", "IQ", "IT", "PC", "CD", "DVD", "CEFR"
+    )
+    private val LATIN_WORD_REGEX = Regex("[A-Za-z]{2,}")
+
+    fun hasEllipsisTruncation(text: String): Boolean {
+        return text.contains("...") || text.contains('\u2026')
+    }
+
+    fun hasEmbeddedLatinWordInArabic(text: String): Boolean {
+        return LATIN_WORD_REGEX.findAll(text).any { match ->
+            match.value.uppercase(Locale.US) !in SAFE_AR_ACRONYMS
+        }
+    }
+
     fun hasValidTargetScript(targetText: String, sourceIsArabic: Boolean): Boolean {
         val clean = targetText.trim()
-        if (clean.isEmpty()) return false
+        if (clean.isEmpty() || hasEllipsisTruncation(clean)) return false
         val arCount = clean.count { it in '\u0600'..'\u06FF' }
         val enCount = clean.count { it in 'a'..'z' || it in 'A'..'Z' }
         return if (!sourceIsArabic) {
-            arCount > 0 && enCount <= (arCount * 0.6f)
+            arCount > 0 && enCount <= (arCount * 0.6f) && !hasEmbeddedLatinWordInArabic(clean)
         } else {
             enCount > 0 && arCount == 0
         }
@@ -183,7 +199,10 @@ object SentenceVerificationGate {
         Regex("^They are [a-z]+ now\\.$", RegexOption.IGNORE_CASE),
         Regex("^(?:أقوم|يفعل|فعلت|هم يفعلون) ذلك \\(", RegexOption.IGNORE_CASE),
         Regex("^Eat bread\\.?$", RegexOption.IGNORE_CASE),
-        Regex("^Example sentence for\\b", RegexOption.IGNORE_CASE)
+        Regex("^Example sentence for\\b", RegexOption.IGNORE_CASE),
+        Regex("^run\\s+away[!.]?$", RegexOption.IGNORE_CASE),
+        Regex("^(?:he|she|it)\\s+runs?[!.]?$", RegexOption.IGNORE_CASE),
+        Regex("^better\\s+run[!.]?$", RegexOption.IGNORE_CASE)
     )
 
     private fun normalizeArabicContentStem(rawToken: String): String {
@@ -221,7 +240,9 @@ object SentenceVerificationGate {
     fun isCleanArabicGloss(text: String, maxWords: Int = 8): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
+        if (hasEllipsisTruncation(trimmed)) return false
         if (!ArabicTextUtils.containsArabicLetters(trimmed)) return false
+        if (hasEmbeddedLatinWordInArabic(trimmed)) return false
         if (hasRepeatedArabicTokens(trimmed)) return false
         val wordCount = trimmed.split(Regex("\\s+")).count { it.isNotBlank() }
         if (wordCount > maxWords) return false
@@ -231,7 +252,9 @@ object SentenceVerificationGate {
     fun isCleanArabicExplanation(text: String, maxWords: Int = 38): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
+        if (hasEllipsisTruncation(trimmed)) return false
         if (!ArabicTextUtils.containsArabicLetters(trimmed)) return false
+        if (hasEmbeddedLatinWordInArabic(trimmed)) return false
         if (hasRepeatedArabicTokens(trimmed)) return false
         val wordCount = trimmed.split(Regex("\\s+")).count { it.isNotBlank() }
         return wordCount in 1..maxWords
@@ -292,6 +315,11 @@ object SentenceVerificationGate {
     fun isTemplateExample(example: String): Boolean {
         val clean = example.trim()
         if (clean.length < 6) return true
+        if (hasEllipsisTruncation(clean)) return true
+        if (!ArabicTextUtils.containsArabicLetters(clean)) {
+            val words = clean.split(Regex("\\s+")).count { it.isNotBlank() }
+            if (words < 2) return true
+        }
         return GENERIC_TEMPLATE_EXAMPLE_PATTERNS.any { it.containsMatchIn(clean) }
     }
 
@@ -503,6 +531,7 @@ object SentenceVerificationGate {
             .replace(Regex("\\s+"), " ")
             .trim(' ', '.', ':', ';', '؛')
         if (cleaned.isEmpty()) return null
+        if (hasEllipsisTruncation(cleaned)) return null
         if (RAW_WIKTIONARY_INFLECTION_REGEX.containsMatchIn(cleaned)) return null
         if (cleaned.contains('ʔ') || cleaned.contains('ʕ')) return null
         if (cleaned.contains(':')) {
@@ -512,6 +541,19 @@ object SentenceVerificationGate {
             }
         }
         return cleaned
+    }
+
+    fun isBareInflectedSenseGloss(defText: String, headword: String): Boolean {
+        val clean = defText.trim().replace(Regex("^\\([^)]*\\)\\s*"), "").trim()
+        if (clean.isEmpty()) return false
+        val body = clean.trimEnd('.', '!', '?', ' ')
+        if (body.contains(' ')) return false
+        val token = body.lowercase(Locale.US).replace(Regex("[^a-z'-]"), "")
+        val hw = headword.trim().lowercase(Locale.US)
+        if (token.isEmpty() || hw.isEmpty() || token == hw) return false
+        if (token in (headwordSurfaceForms(hw) - hw)) return true
+        val detected = InflectionFormHelper.detectKnownInflection(token)
+        return detected != null && detected.baseWord.equals(hw, ignoreCase = true)
     }
 
     fun cleanSynonymList(

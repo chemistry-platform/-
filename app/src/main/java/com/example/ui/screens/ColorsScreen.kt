@@ -80,6 +80,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.AppLanguage
+import com.example.core.LocalAppLanguage
+import com.example.core.tr
 import com.example.ui.components.AppIcons
 import com.example.ui.components.CollapsingHeaderContainer
 import com.example.ui.components.rememberEnterAlwaysHeaderState
@@ -183,14 +186,15 @@ fun ColorsScreen(
                                 )
                             }
                             Column {
+                                val isArabicUi = LocalAppLanguage.current == AppLanguage.ARABIC
                                 Text(
-                                    text = "Colors",
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    text = if (isArabicUi) "الأَلْوَانُ وَالتَّنْسِيقُ" else "Colors",
+                                    style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineMedium,
                                     color = colors.onBackground
                                 )
                                 Text(
-                                    text = "الأَلْوَانُ وَالتَّنْسِيقُ",
-                                    style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
+                                    text = if (isArabicUi) "Colors" else "الأَلْوَانُ وَالتَّنْسِيقُ",
+                                    style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
                                     color = semantic.arabicText
                                 )
                             }
@@ -213,7 +217,7 @@ fun ColorsScreen(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Reset all",
+                                text = tr("Reset all", "إعادة ضبط الكل"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.secondary
                             )
@@ -231,7 +235,7 @@ fun ColorsScreen(
                         FilterChip(
                             selected = prefState.activePaletteId == null && prefState.activeOverrides.isEmpty(),
                             onClick = { colorPreferences.resetAllColors() },
-                            label = { Text("Default", style = MaterialTheme.typography.labelMedium) },
+                            label = { Text(tr("Default", "الافتراضي"), style = MaterialTheme.typography.labelMedium) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = colors.surfaceVariant,
                                 selectedLabelColor = colors.secondary
@@ -286,7 +290,7 @@ fun ColorsScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Save palette", style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+                            Text(tr("Save palette", "حفظ السمة"), style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
                         }
                         OutlinedButton(
                             onClick = {
@@ -302,7 +306,7 @@ fun ColorsScreen(
                                 .heightIn(min = 40.dp)
                                 .testTag("colors_export_palette_button")
                         ) {
-                            Text("Export", style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+                            Text(tr("Export", "تصدير"), style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
                         }
                         OutlinedButton(
                             onClick = { showImportDialog = true },
@@ -312,7 +316,7 @@ fun ColorsScreen(
                                 .heightIn(min = 40.dp)
                                 .testTag("colors_import_palette_button")
                         ) {
-                            Text("Import", style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+                            Text(tr("Import", "استيراد"), style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
                         }
                     }
                 }

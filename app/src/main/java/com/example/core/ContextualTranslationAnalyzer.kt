@@ -44,21 +44,24 @@ object ContextualTranslationAnalyzer {
             englishMeaning = "over a long period of time; ultimately",
             arabicMeaning = "على المدى الطويل؛ في نهاية المطاف",
             example = "Investing in education pays off in the long run.",
-            usageNote = "تعبير اصطلاحي يدل على النتيجة النهائية بعد فترة طويلة"
+            explanationArabic = "يصف النتائج أو العواقب التي تتجلى بعد مرور فترة زمنية ممتدة لا في اللحظة الراهنة.",
+            exampleArabic = "الاستثمار في التعليم يؤتي ثماره على المدى الطويل."
         ),
         IdiomKnowledge(
             phrase = "in the short run",
             englishMeaning = "over a brief period of time; immediately",
             arabicMeaning = "على المدى القصير",
             example = "The plan looks costly in the short run.",
-            usageNote = "تعبير اصطلاحي يشير إلى الفترة القريبة"
+            explanationArabic = "يشير إلى الآثار أو التكاليف القريبة التي تظهر خلال فترة وجيزة قبل استقرار النتائج النهائية.",
+            exampleArabic = "تبدو الخطة مكلفة على المدى القصير."
         ),
         IdiomKnowledge(
             phrase = "on the run",
             englishMeaning = "fleeing from the authorities or continually busy",
             arabicMeaning = "هاربٌ؛ في حالة فِرار أو انشغال دائم",
             example = "The suspect was on the run for weeks.",
-            usageNote = "تعبير اصطلاحي: الهروب أو الاستعجال المتواصل"
+            explanationArabic = "يُستعمل لوصف شخص يتوارى هرباً من الملاحقة أو يتحرك على عجل دون توقف.",
+            exampleArabic = "ظلّ المشتبه به هارباً لعدة أسابيع."
         ),
         IdiomKnowledge(
             phrase = "run out of",
@@ -66,7 +69,8 @@ object ContextualTranslationAnalyzer {
             arabicMeaning = "يَنْفَدُ مِنْ؛ يَسْتَنْفِدُ",
             example = "We are running out of time.",
             isPhrasalVerb = true,
-            usageNote = "فعل مركب: run out of + [اسم]"
+            explanationArabic = "يعني استهلاك المخزون أو الوقت أو الطاقة حتى لا يتبقى منه شيء.",
+            exampleArabic = "الوقت ينفد منا."
         ),
         IdiomKnowledge(
             phrase = "run into",
@@ -74,7 +78,8 @@ object ContextualTranslationAnalyzer {
             arabicMeaning = "يُصَادِفُ (شخصاً)؛ يَوَاجِهُ (مشكلة)",
             example = "I ran into an old friend at the station.",
             isPhrasalVerb = true,
-            usageNote = "فعل مركب متعدٍّ: run into + [person/problem]"
+            explanationArabic = "يدل على الالتقاء العرضي بشخص دون موعد أو الاصطدام بعقبة غير متوقعة.",
+            exampleArabic = "صادفت صديقاً قديماً في المحطة."
         ),
         IdiomKnowledge(
             phrase = "run across",
@@ -82,7 +87,8 @@ object ContextualTranslationAnalyzer {
             arabicMeaning = "يَعْثُرُ عَلَى صُدْفَةً؛ يُصَادِفُ",
             example = "She ran across an interesting article yesterday.",
             isPhrasalVerb = true,
-            usageNote = "فعل مركب: run across + [something/someone]"
+            explanationArabic = "يشير إلى العثور على شيء أو مقابلة شخص بالمصادفة البحتة أثناء البحث أو التجوال.",
+            exampleArabic = "عثرتْ بالصدفة على مقالٍ شيّق أمس."
         ),
         IdiomKnowledge(
             phrase = "run over",
@@ -90,56 +96,64 @@ object ContextualTranslationAnalyzer {
             arabicMeaning = "يَتَجَاوَزُ (الوقت)؛ يُرَاجِعُ سَرِيعاً؛ يَدْهَسُ",
             example = "The meeting ran over by twenty minutes.",
             isPhrasalVerb = true,
-            usageNote = "فعل مركب متعدد السياقات حسب المفعول"
+            explanationArabic = "يتغيّر معناه بحسب السياق بين تجاوز الوقت المحدد أو مراجعة النقاط بسرعة أو الدهس.",
+            exampleArabic = "تجاوز الاجتماع وقته المحدد بعشرين دقيقة."
         ),
         IdiomKnowledge(
             phrase = "run out of steam",
             englishMeaning = "to lose energy, momentum, or enthusiasm before finishing",
             arabicMeaning = "تَخُورُ قُوَاهُ؛ يَفْقِدُ حَمَاسَهُ أَوْ زَخَمَهُ",
             example = "The campaign ran out of steam halfway through the month.",
-            usageNote = "تعبير اصطلاحي يعني التوقف أو الفتور بعد انطلاقة قوية"
+            explanationArabic = "يصف تراجع الاندفاع أو النشاط وتلاشي الزخم قبل بلوغ الغاية.",
+            exampleArabic = "فقدت الحملة زخمها في منتصف الشهر."
         ),
         IdiomKnowledge(
             phrase = "run wild",
             englishMeaning = "to behave without control or restraint",
             arabicMeaning = "يَنْفَلِتُ؛ يَسْرَحُ دُونَ رَقِيبٍ أَوْ قَيْدٍ",
             example = "Her imagination ran wild after reading the story.",
-            usageNote = "تعبير اصطلاحي يدل على عدم الانضباط أو جموح الخيال"
+            explanationArabic = "يصف جموح الخيال أو التصرف بحرية تامة دون ضابط أو كابح.",
+            exampleArabic = "سرح خيالها بعيداً بعد قراءة القصة."
         ),
         IdiomKnowledge(
             phrase = "run the risk",
             englishMeaning = "to do something that might result in a bad outcome or loss",
             arabicMeaning = "يُخَاطِرُ بِـ؛ يُعَرِّضُ نَفْسَهُ لِخَطَرِ",
             example = "If you skip backups, you run the risk of losing your files.",
-            usageNote = "تعبير اصطلاحي: run the risk of + [noun/-ing]"
+            explanationArabic = "يعني الإقدام على فعل قد يترتب عليه ضرر أو خسارة محتملة.",
+            exampleArabic = "إذا أهملت النسخ الاحتياطي، فإنك تخاطر بفقدان ملفاتك."
         ),
         IdiomKnowledge(
             phrase = "dry run",
             englishMeaning = "a rehearsal or practice session before the actual event",
             arabicMeaning = "تَجْرِبَةٌ تَمْهِيدِيَّةٌ؛ بَرُوفَا قَبْلَ التَّنْفِيذِ الفِعْلِيِّ",
             example = "Let's do a dry run of the presentation before tomorrow.",
-            usageNote = "تعبير اصطلاحي عملي"
+            explanationArabic = "يشير إلى إجراء تدريب أو اختبار عملي مسبق لاكتشاف الأخطاء قبل التنفيذ الحقيقي.",
+            exampleArabic = "لنجرِ تجربة تمهيدية للعرض التقديمي قبل الغد."
         ),
         IdiomKnowledge(
             phrase = "hit and run",
             englishMeaning = "a road accident in which the driver flees without stopping, or a brief sudden attack",
             arabicMeaning = "حَادِثُ دَهْسٍ وَفِرَارٍ؛ هُجُومٌ خَاطِفٌ",
             example = "Police are investigating a hit and run near the square.",
-            usageNote = "تعبير اصطلاحي قانوني وعام"
+            explanationArabic = "يصف اصطدام مركبة ولاذ سائقها بالفرار فوراً، كما يُطلق على ضربة سريعة يتبعها انسحاب.",
+            exampleArabic = "تحقق الشرطة في حادث صدم وفرار قرب الميدان."
         ),
         IdiomKnowledge(
             phrase = "cut and run",
             englishMeaning = "to leave a difficult situation suddenly in order to escape trouble",
             arabicMeaning = "يَلُوذُ بِالْفِرَارِ؛ يَنْسَحِبُ سَرِيعاً عِنْدَ الأَزْمَةِ",
             example = "Instead of solving the crisis, the partner decided to cut and run.",
-            usageNote = "تعبير اصطلاحي يدل على الهروب من المسؤولية"
+            explanationArabic = "يعبّر عن التخلّي المفاجئ عن الموقف الصعب والانسحاب هرباً من تبعاته.",
+            exampleArabic = "بدلاً من حلّ الأزمة، قرر الشريك الانسحاب والهرب."
         ),
         IdiomKnowledge(
             phrase = "in the running",
             englishMeaning = "having a realistic chance of winning or being selected",
             arabicMeaning = "فِي دَائِرَةِ الْمُنَافَسَةِ؛ مُرَشَّحٌ بِقُوَّةٍ",
             example = "Three candidates are still in the running for the award.",
-            usageNote = "تعبير اصطلاحي في المنافسات والانتخابات"
+            explanationArabic = "يُقال عمّن لا يزال يحتفظ بفرصة حقيقية للفوز أو الاختيار في سباق أو منصب.",
+            exampleArabic = "لا يزال ثلاثة مرشحين في دائرة المنافسة على الجائزة."
         ),
         IdiomKnowledge(
             phrase = "spring into action",
@@ -154,35 +168,40 @@ object ContextualTranslationAnalyzer {
             englishMeaning = "to do something official or decisive to deal with a situation",
             arabicMeaning = "يَتَّخِذُ إِجْرَاءً؛ يَتَحَرَّكُ لِمُعَالَجَةِ الأَمْرِ",
             example = "The committee must take action immediately.",
-            usageNote = "متلازمة وتعبير شائع في السياق الرسمي والعملي"
+            explanationArabic = "يعني الانتقال من النقاش أو الانتظار إلى خطوة عملية أو رسمية لمعالجة الموقف.",
+            exampleArabic = "يجب على اللجنة اتخاذ إجراء فوري."
         ),
         IdiomKnowledge(
             phrase = "actions speak louder than words",
             englishMeaning = "what people actually do matters more than what they say",
             arabicMeaning = "الأَفْعَالُ أَبْلَغُ مِنَ الأَقْوَالِ",
             example = "Don't just promise to help—actions speak louder than words.",
-            usageNote = "مثل إنجليزي شائع"
+            explanationArabic = "يؤكد أن السلوك العملي وما ينفذه المرء على أرض الواقع أصدق دلالة من الوعود وحدها.",
+            exampleArabic = "لا تكتفِ بالوعد بالمساعدة، فالأفعال أبلغ من الأقوال."
         ),
         IdiomKnowledge(
             phrase = "out of action",
             englishMeaning = "not working, broken, or unable to participate due to injury",
             arabicMeaning = "خَارِجَ الخِدْمَةِ؛ مُعَطَّلٌ أَوْ غَيْرُ قَادِرٍ عَلَى العَمَلِ",
             example = "The main elevator has been out of action all morning.",
-            usageNote = "تعبير اصطلاحي للأجهزة المعطّلة أو اللاعبين المصابين"
+            explanationArabic = "يُقال عن الآلة المعطلة التي توقفت عن التشغيل أو الشخص المصاب العاجز مؤقتاً عن المشاركة.",
+            exampleArabic = "المصعد الرئيسي متعطّل طوال الصباح."
         ),
         IdiomKnowledge(
             phrase = "put into action",
             englishMeaning = "to start using a plan, idea, or system in practice",
             arabicMeaning = "يَضَعُ مَوْضِعَ التَّنْفِيذِ",
             example = "It is time to put our strategy into action.",
-            usageNote = "تعبير اصطلاحي يعني البدء الفعلي بالتطبيق"
+            explanationArabic = "يعني البدء الفعلي بتطبيق خطة أو فكرة ونقلها من حيّز التصور إلى الواقع.",
+            exampleArabic = "حان الوقت لوضع استراتيجيتنا موضع التنفيذ."
         ),
         IdiomKnowledge(
             phrase = "call it a day",
             englishMeaning = "to stop working for the rest of the day",
             arabicMeaning = "يُنْهِي العَمَلَ لِهَذَا اليَوْمِ؛ يَكْتَفِي بِمَا أَنْجَزَ",
             example = "We've finished the report, so let's call it a day.",
-            usageNote = "تعبير اصطلاحي غير رسمي"
+            explanationArabic = "يُستخدم عند التوقف عن مواصلة العمل والاكتفاء بما أُنجز حتى نهاية اليوم.",
+            exampleArabic = "لقد أنهينا التقرير، فلنكتفِ بهذا القدر لليوم."
         ),
         IdiomKnowledge(
             phrase = "under the weather",
@@ -221,42 +240,48 @@ object ContextualTranslationAnalyzer {
             englishMeaning = "used to wish a performer good luck",
             arabicMeaning = "حَظّاً مُوَفَّقاً (تُقَالُ تَمَنِّياً لِلنَّجَاحِ)",
             example = "Break a leg on stage tonight!",
-            usageNote = "تعبير اصطلاحي مجازي لا يُقصد به المعنى الحرفي"
+            explanationArabic = "عبارة مسرحية مألوفة يُقصد بها الدعاء بالتوفيق والنجاح قبل العرض لا المعنى الحرفي.",
+            exampleArabic = "حظاً موفقاً على خشبة المسرح الليلة!"
         ),
         IdiomKnowledge(
             phrase = "see eye to eye",
             englishMeaning = "to agree fully with someone",
             arabicMeaning = "يَتَّفِقُ تَمَاماً فِي الرَّأْيِ",
             example = "They don't always see eye to eye on politics.",
-            usageNote = "تعبير اصطلاحي يدل على التوافق في الرأي"
+            explanationArabic = "يعني تطابق وجهات النظر والاتفاق الكامل بين شخصين حيال مسألة معينة.",
+            exampleArabic = "لا يتفقان دائماً في الرأي حول السياسة."
         ),
         IdiomKnowledge(
             phrase = "at the end of the day",
             englishMeaning = "ultimately; when everything is considered",
             arabicMeaning = "فِي نِهَايَةِ المَطَافِ؛ فِي الخُلَاصَةِ",
             example = "At the end of the day, quality matters most.",
-            usageNote = "تعبير اصطلاحي شائع في الكلام والنقاش"
+            explanationArabic = "يُستعمل لتلخيص الخلاصة الحاسمة أو الأمر الجوهري بعد الموازنة بين جميع التفاصيل.",
+            exampleArabic = "في نهاية المطاف، الجودة هي الأهم."
         ),
         IdiomKnowledge(
             phrase = "take for granted",
             englishMeaning = "to fail to appreciate someone or something properly",
             arabicMeaning = "يَعْتَبِرُ الشَّيْءَ مُسَلَّماً بِهِ دُونَ تَقْدِيرٍ",
             example = "We often take clean water for granted.",
-            usageNote = "تعبير اصطلاحي شائع"
+            explanationArabic = "يصف الاعتياد على نعمة أو معروف ما إلى حدّ إغفال قيمته الحقيقية أو عدم شكر صاحبه.",
+            exampleArabic = "كثيراً ما نعتبر المياه النظيفة أمراً مُسلّماً به."
         ),
         IdiomKnowledge(
             phrase = "bear in mind",
             englishMeaning = "to remember and consider a fact when deciding",
             arabicMeaning = "يَضَعُ فِي الحُسْبَانِ؛ يَتَذَكَّرُ",
             example = "Bear in mind that traffic is heavy at 5 PM.",
-            usageNote = "تعبير اصطلاحي رسمي وشائع"
+            explanationArabic = "يعني إبقاء معلومة أو حقيقة مهمة حاضرة في الذهن ومراعاتها عند اتخاذ قرار.",
+            exampleArabic = "ضع في الحسبان أن الازدحام شديد عند الخامسة مساءً."
         ),
         IdiomKnowledge(
             phrase = "make up one's mind",
             englishMeaning = "to make a firm decision",
             arabicMeaning = "يَحْسِمُ أَمْرَهُ؛ يَتَّخِذُ قَرَاراً",
             example = "She finally made up her mind to study medicine.",
-            usageNote = "تعبير اصطلاحي"
+            explanationArabic = "يدل على إنهاء التردد وحسم الاختيار والوصول إلى قرار نهائي واضح.",
+            exampleArabic = "حسمت أمرها أخيراً على دراسة الطب."
         ),
         IdiomKnowledge(
             phrase = "figure out",
@@ -264,7 +289,8 @@ object ContextualTranslationAnalyzer {
             arabicMeaning = "يَسْتَنْتِجُ؛ يَحُلُّ؛ يَفْهَمُ",
             example = "I can't figure out how this device works.",
             isPhrasalVerb = true,
-            usageNote = "فعل مركب شائع"
+            explanationArabic = "يعني التوصل إلى حل لغز أو فهم آلية عمل شيء بالتفكير والتأمل.",
+            exampleArabic = "لا أستطيع فهم كيفية عمل هذا الجهاز."
         ),
         IdiomKnowledge(
             phrase = "carry out",
@@ -272,7 +298,8 @@ object ContextualTranslationAnalyzer {
             arabicMeaning = "يُنَفِّذُ؛ يُجْرِي",
             example = "Researchers carried out a detailed study.",
             isPhrasalVerb = true,
-            usageNote = "فعل مركب متعدٍّ"
+            explanationArabic = "يُستخدم بمعنى إنجاز مهمة أو إجراء دراسة أو تنفيذ خطة على نحو منظم.",
+            exampleArabic = "أجرى الباحثون دراسة تفصيلية."
         ),
         IdiomKnowledge(
             phrase = "give up",
@@ -280,7 +307,8 @@ object ContextualTranslationAnalyzer {
             arabicMeaning = "يَسْتَسْلِمُ؛ يُقْلِعُ عَنْ",
             example = "Never give up on your goals.",
             isPhrasalVerb = true,
-            usageNote = "فعل مركب"
+            explanationArabic = "يشير إلى التوقف عن المحاولة أو التخلي عن هدف أو الإقلاع عن عادة معينة.",
+            exampleArabic = "لا تتخلَّ أبداً عن أهدافك."
         ),
         IdiomKnowledge(
             phrase = "look forward to",
@@ -288,7 +316,8 @@ object ContextualTranslationAnalyzer {
             arabicMeaning = "يَتَطَلَّعُ بِشَوْقٍ إِلَى",
             example = "I look forward to hearing from you.",
             isPhrasalVerb = true,
-            usageNote = "فعل مركب يتبعه اسم أو مصدر (-ing)"
+            explanationArabic = "يعبّر عن الترقّب الممزوج بالسرور والحماس لحدثٍ قادم أو لقاء منتظر.",
+            exampleArabic = "أتطلع بشوق إلى سماع أخبارك."
         ),
         IdiomKnowledge(
             phrase = "break the ice",
@@ -303,21 +332,24 @@ object ContextualTranslationAnalyzer {
             englishMeaning = "to force yourself to accept or do something difficult or unpleasant",
             arabicMeaning = "يَتَجَرَّعُ الصَّعْبَ؛ يُوَاجِهُ الأَمْرَ الصَّعْبَ بِشَجَاعَةٍ",
             example = "We have to bite the bullet and pay for the repair.",
-            usageNote = "تعبير اصطلاحي مجازي"
+            explanationArabic = "يعني تحمّل مشقةٍ لا مفرّ منها ومواجهتها بعزمٍ وثبات رغم صعوبتها.",
+            exampleArabic = "علينا أن نتحمل الصعب وندفع تكلفة الإصلاح."
         ),
         IdiomKnowledge(
             phrase = "hit the nail on the head",
             englishMeaning = "to describe exactly what is causing a situation or problem",
             arabicMeaning = "يُصِيبُ كَبِدَ الحَقِيقَةِ؛ يُصِيبُ المَعْنَى تَمَاماً",
             example = "You hit the nail on the head with that analysis.",
-            usageNote = "تعبير اصطلاحي يدل على دقة الملاحظة"
+            explanationArabic = "يصف تشخيص جوهر المشكلة أو قول الصواب الدقيق الذي يلامس الحقيقة مباشرة.",
+            exampleArabic = "لقد أصبت كبد الحقيقة بهذا التحليل."
         ),
         IdiomKnowledge(
             phrase = "burn the midnight oil",
             englishMeaning = "to work or study late into the night",
             arabicMeaning = "يَسْهَرُ حَتَّى وَقْتٍ مُتَأَخِّرٍ فِي العَمَلِ أَوِ الدِّرَاسَةِ",
             example = "Students often burn the midnight oil before final exams.",
-            usageNote = "تعبير اصطلاحي مجازي عن الاجتهاد والسهر"
+            explanationArabic = "يشير إلى مواصلة السهر والاجتهاد في العمل أو التحصيل العلمي حتى ساعات متأخرة من الليل.",
+            exampleArabic = "غالباً ما يسهر الطلاب حتى وقت متأخر قبل الامتحانات النهائية."
         ),
         IdiomKnowledge(
             phrase = "spill the beans",
@@ -356,35 +388,40 @@ object ContextualTranslationAnalyzer {
             englishMeaning = "to begin a journey or leave a place",
             arabicMeaning = "يَنطَلِقُ فِي رِحْلَةٍ؛ يَبْدَأُ السَّفَرَ",
             example = "We should hit the road early before traffic builds up.",
-            usageNote = "تعبير اصطلاحي غير رسمي يعني الانطلاق في السفر"
+            explanationArabic = "يعني المغادرة والشروع في السفر أو القيادة نحو وجهة معينة.",
+            exampleArabic = "يجدر بنا الانطلاق في الطريق مبكراً قبل اشتداد الزحام."
         ),
         IdiomKnowledge(
             phrase = "hit the sack",
             englishMeaning = "to go to bed in order to sleep",
             arabicMeaning = "يَذْهَبُ إِلَى النَّوْمِ؛ يَأْوِي إِلَى فِرَاشِهِ",
             example = "I'm exhausted after work, so I'm going to hit the sack.",
-            usageNote = "تعبير اصطلاحي غير رسمي يعني الخلود للنوم"
+            explanationArabic = "يُقال عند الشعور بالإرهاق والرغبة في الذهاب مباشرة إلى السرير للنوم.",
+            exampleArabic = "أنا منهك بعد العمل، لذا سأذهب إلى النوم."
         ),
         IdiomKnowledge(
             phrase = "hit the books",
             englishMeaning = "to study very hard and seriously",
             arabicMeaning = "يَنْكَبُّ عَلَى الدِّرَاسَةِ وَالمُذَاكَرَةِ بِجِدٍّ",
             example = "Finals start next week, so it's time to hit the books.",
-            usageNote = "تعبير اصطلاحي طلابي شائع"
+            explanationArabic = "يعبّر عن التفرغ التام للمذاكرة والقراءة المركّزة قبل الاختبارات.",
+            exampleArabic = "تبدأ الامتحانات الأسبوع المقبل، لذا حان وقت الانكباب على الدراسة."
         ),
         IdiomKnowledge(
             phrase = "out of the blue",
             englishMeaning = "completely unexpectedly and without warning",
             arabicMeaning = "فَجْأَةً دُونَ سَابِقِ إِنْذَارٍ",
             example = "An old college friend called me out of the blue.",
-            usageNote = "تعبير اصطلاحي يدل على المفاجأة"
+            explanationArabic = "يصف وقوع أمر أو تواصل شخص على نحو مباغت لم يسبقه تمهيد أو توقّع.",
+            exampleArabic = "اتصل بي صديق قديم من الجامعة فجأة دون سابق إنذار."
         ),
         IdiomKnowledge(
             phrase = "in the same boat",
             englishMeaning = "in the same difficult or unpleasant situation as others",
             arabicMeaning = "فِي نَفْسِ الوَضْعِ أَوِ المَأْزِقِ",
             example = "Everyone on the team is in the same boat before the deadline.",
-            usageNote = "تعبير اصطلاحي يدل على الاشتراك في نفس الظرف"
+            explanationArabic = "يدل على تشارك مجموعة من الأشخاص في الموقف الصعب أو التحدي ذاته.",
+            exampleArabic = "جميع أفراد الفريق في نفس الوضع الصعب قبل الموعد النهائي."
         ),
         IdiomKnowledge(
             phrase = "cut corners",
@@ -458,84 +495,84 @@ object ContextualTranslationAnalyzer {
             englishMeaning = "in full swing; actively underway",
             arabicMeaning = "تَجْرِي بِجِدٍّ وَنَشَاطٍ مُتَوَاصِلٍ",
             example = "التحضيرات للمؤتمر تجري على قدم وساق.",
-            usageNote = "تعبير اصطلاحي عربي فصيح يدل على سرعة العمل وجديته"
+            explanationArabic = "يشير إلى سير العمل بنشاطٍ متواصل واستعدادٍ كامل على أعلى وتيرة."
         ),
         IdiomKnowledge(
             phrase = "في نهاية المطاف",
             englishMeaning = "in the long run; ultimately",
             arabicMeaning = "أَخِيراً؛ بَعْدَ كُلِّ شَيْءٍ",
             example = "في نهاية المطاف، الحقيقة ستظهر.",
-            usageNote = "تعبير اصطلاحي للاستنتاج النهائي"
+            explanationArabic = "يُستخدم لتلخيص النتيجة التي تؤول إليها الأمور بعد مرور الوقت وظهور المعطيات."
         ),
         IdiomKnowledge(
             phrase = "بين عشية وضحاها",
             englishMeaning = "overnight; very suddenly",
             arabicMeaning = "فِي وَقْتٍ قَصِيرٍ جِدّاً؛ فَجْأَةً",
             example = "لا يتحقق النجاح بين عشية وضحاها.",
-            usageNote = "تعبير اصطلاحي فصيح"
+            explanationArabic = "يدل على التحول السريع المفاجئ الذي يحدث في زمن وجيز بين المساء والصباح."
         ),
         IdiomKnowledge(
             phrase = "ضرب عصفورين بحجر واحد",
             englishMeaning = "to kill two birds with one stone",
             arabicMeaning = "حَقَّقَ هَدَفَيْنِ بِعَمَلٍ وَاحِدٍ",
             example = "بالتعلم أثناء السفر، ضرب عصفورين بحجر واحد.",
-            usageNote = "مثل وتعبير اصطلاحي شائع"
+            explanationArabic = "يعبّر عن بلوغ غايتين مفيدتين في آنٍ واحد من خلال خطوة أو جهد واحد."
         ),
         IdiomKnowledge(
             phrase = "أخذ بعين الاعتبار",
             englishMeaning = "to take into consideration; bear in mind",
             arabicMeaning = "رَاعَى؛ حَسَبَ حِسَابَ",
             example = "يجب أخذ الظروف المحيطة بعين الاعتبار.",
-            usageNote = "تعبير رسمي وشائع"
+            explanationArabic = "يعني مراعاة عاملٍ مؤثرٍ وإدخاله في التقدير عند الحكم أو التخطيط."
         ),
         IdiomKnowledge(
             phrase = "في متناول اليد",
             englishMeaning = "within reach; accessible and available",
             arabicMeaning = "قَرِيبٌ وَسَهْلُ المَنَالِ",
             example = "أصبحت المعلومات اليوم في متناول اليد.",
-            usageNote = "تعبير اصطلاحي"
+            explanationArabic = "يصف الشيء القريب الميسور الذي يسهل الحصول عليه أو الوصول إليه دون عناء."
         ),
         IdiomKnowledge(
             phrase = "يدير شركة",
             englishMeaning = "to manage or run a company",
             arabicMeaning = "يَتَوَلَّى إِدَارَةَ شَرِكَةٍ وَتَسْيِيرَ أَعْمَالِهَا",
             example = "هذا الرجل يدير شركة بنجاح.",
-            usageNote = "تعبير سياقي (الإدارة وليس الجري)"
+            explanationArabic = "يُقصد به الإشراف على أعمال مؤسسة وتنظيم شؤونها المالية والإدارية."
         ),
         IdiomKnowledge(
             phrase = "على أحر من الجمر",
             englishMeaning = "on tenterhooks; eagerly and anxiously waiting",
             arabicMeaning = "فِي غَايَةِ الشَّوْقِ وَالتَّرَقُّبِ وَالقَلَقِ",
             example = "ننتظر نتائج الاختبار على أحر من الجمر.",
-            usageNote = "تعبير اصطلاحي عربي بليغ يدل على شدة الانتظار"
+            explanationArabic = "يصف لهفة الانتظار والقلق المتوتر ترقّباً لخبر مهم أو نتيجة حاسمة."
         ),
         IdiomKnowledge(
             phrase = "في غمضة عين",
             englishMeaning = "in the blink of an eye; instantaneously",
             arabicMeaning = "بِسُرْعَةٍ فَائِقَةٍ؛ فِي لَحْظَةٍ خَاطِفَةٍ",
             example = "تغيّرت الأحوال في غمضة عين.",
-            usageNote = "تعبير اصطلاحي للسرعة الشديدة"
+            explanationArabic = "يشير إلى حدوث أمرٍ في لحظةٍ خاطفة أسرع من طرفة العين."
         ),
         IdiomKnowledge(
             phrase = "لا يمت بصلة",
             englishMeaning = "to have nothing to do with; completely unrelated",
             arabicMeaning = "لَا عَلَاقَةَ لَهُ بِالأَمْرِ إِطْلَاقاً",
             example = "هذا الادعاء لا يمت بصلة إلى الحقيقة.",
-            usageNote = "تعبير اصطلاحي فصيح لنفي أي صلة"
+            explanationArabic = "يُستعمل لنفي أي رابط أو علاقة منطقية أو واقعية بين أمرين."
         ),
         IdiomKnowledge(
             phrase = "يصب الزيت على النار",
             englishMeaning = "to add fuel to the fire; worsen a conflict",
             arabicMeaning = "يُزِيدُ الأَزْمَةَ اشْتِعَالاً وَتَفَاقُماً",
             example = "تصريحاته لم تهدّئ الموقف بل صبّت الزيت على النار.",
-            usageNote = "تعبير اصطلاحي مجازي"
+            explanationArabic = "يصف تصرفاً أو قولاً يؤجّج الخلاف القائم ويزيد حدة التوتر بدلاً من تهدئته."
         ),
         IdiomKnowledge(
             phrase = "من باب أولى",
             englishMeaning = "all the more so; even more importantly",
             arabicMeaning = "بِطَرِيقَةِ الأَحْرَى وَالأَجْدَرِ",
             example = "إذا احترمت القوانين الصغيرة فمن باب أولى احترام الكبرى.",
-            usageNote = "تعبير فقهي وفصيح شائع"
+            explanationArabic = "يدل على أن ما ثبت للأدنى أو الأقل يكون وجوبه للأعلى أو الأهم أشدّ وأحق."
         )
     )
 

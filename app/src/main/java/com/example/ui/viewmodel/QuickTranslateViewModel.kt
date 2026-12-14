@@ -338,10 +338,20 @@ class QuickTranslateViewModel(
     }
 
     fun swapLanguages() {
-        _direction.value = when (_direction.value) {
+        val nextDirection = when (_direction.value) {
             LanguageDirection.EN_TO_AR -> LanguageDirection.AR_TO_EN
             LanguageDirection.AR_TO_EN -> LanguageDirection.EN_TO_AR
         }
+        val trimmed = _query.value.trim()
+        val isArabicText = ArabicTextUtils.containsArabicLetters(trimmed)
+        val oppositeScript = trimmed.isNotBlank() && (
+            (nextDirection == LanguageDirection.AR_TO_EN && !isArabicText) ||
+                (nextDirection == LanguageDirection.EN_TO_AR && isArabicText)
+            )
+        if (oppositeScript) {
+            onQueryChange("")
+        }
+        _direction.value = nextDirection
     }
 
     fun deleteHistoryItem(queryKey: String) {

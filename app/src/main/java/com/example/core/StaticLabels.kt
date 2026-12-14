@@ -125,6 +125,17 @@ object StaticLabels {
         "compound noun" to "اسم مركب",
         "phrasal verb" to "فعل مركب",
         "word" to "كلمة",
+        "symbol" to "رمز",
+        "character" to "حرف",
+        "letter" to "حرف",
+        "syllable" to "مقطع صوتي",
+        "punct" to "علامة ترقيم",
+        "punctuation" to "علامة ترقيم",
+        "zoology" to "علم الحيوان",
+        "botany" to "علم النبات",
+        "chemistry" to "الكيمياء",
+        "physics" to "الفيزياء",
+        "music" to "موسيقى",
         "proper noun" to "اسم علم",
 
         // Word forms / inflection labels

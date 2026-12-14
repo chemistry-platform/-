@@ -41,11 +41,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.AppLanguage
+import com.example.core.LocalAppLanguage
 import com.example.core.OfflinePackState
 import com.example.core.StaticLabels
+import com.example.core.tr
 import com.example.domain.model.LanguageDirection
 import com.example.ui.components.AppIcons
 import com.example.ui.components.ChipWrapRow
@@ -109,6 +113,7 @@ fun HomeScreen(
             searchTag = "home_floating_search",
             topTag = "home_floating_top",
             header = {
+                val isArabicUi = LocalAppLanguage.current == AppLanguage.ARABIC
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -116,17 +121,20 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "Almakhzanji Dictionary",
-                        style = MaterialTheme.typography.headlineLarge,
+                        text = if (isArabicUi) StaticLabels.arabicFor("Almakhzanji Dictionary") else "Almakhzanji Dictionary",
+                        style = if (isArabicUi) ArabicSublineStyle else MaterialTheme.typography.headlineLarge,
                         color = colors.onBackground
                     )
                     Text(
-                        text = StaticLabels.arabicFor("Almakhzanji Dictionary"),
-                        style = ArabicSublineStyle,
+                        text = if (isArabicUi) "Almakhzanji Dictionary" else StaticLabels.arabicFor("Almakhzanji Dictionary"),
+                        style = if (isArabicUi) MaterialTheme.typography.labelLarge else ArabicSublineStyle,
                         color = semantic.arabicText
                     )
                     Text(
-                        text = "Open-Source English–Arabic Dictionary & Translator",
+                        text = tr(
+                            "Open-Source English–Arabic Dictionary & Translator",
+                            "قاموس ومترجم مفتوح المصدر بين الإنجليزية والعربية"
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant
                     )
@@ -193,15 +201,26 @@ fun HomeScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                             Column {
+                                val isArabicUi = LocalAppLanguage.current == AppLanguage.ARABIC
+                                val arHint = if (direction == LanguageDirection.AR_TO_EN) {
+                                    "ابحث عن كلمة أو جملة بالعربية..."
+                                } else {
+                                    "ابحث عن كلمة أو جملة بالإنجليزية..."
+                                }
+                                val enHint = if (direction == LanguageDirection.AR_TO_EN) {
+                                    "Search an Arabic word or sentence..."
+                                } else {
+                                    "Search an English word or sentence..."
+                                }
                                 Text(
-                                    text = "Search a word or sentence...",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = colors.onSurfaceVariant
+                                    text = if (isArabicUi) arHint else enHint,
+                                    style = if (isArabicUi) ArabicSublineStyle else MaterialTheme.typography.bodyLarge,
+                                    color = if (isArabicUi) semantic.arabicText else colors.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "ابحث عن كلمة أو جملة...",
-                                    style = ArabicSublineStyle,
-                                    color = semantic.arabicText
+                                    text = if (isArabicUi) enHint else arHint,
+                                    style = if (isArabicUi) MaterialTheme.typography.bodySmall else ArabicSublineStyle,
+                                    color = if (isArabicUi) colors.onSurfaceVariant else semantic.arabicText
                                 )
                             }
                         }
@@ -222,7 +241,7 @@ fun HomeScreen(
                         HomeActionTile(
                             title = "Text Translation",
                             arabicTitle = "ترجمة النصوص",
-                            subtitle = "59 offline languages",
+                            subtitle = tr("59 offline languages", "٥٩ لغة دون إنترنت"),
                             icon = AppIcons.Translate,
                             accentColor = semantic.sections.meanings.accent,
                             onClick = onOpenTranslation,
@@ -233,7 +252,7 @@ fun HomeScreen(
                         HomeActionTile(
                             title = "File Translation",
                             arabicTitle = "ترجمة الملفات",
-                            subtitle = "PDF • Images • TXT",
+                            subtitle = tr("PDF • Images • TXT", "PDF • صور • نصوص"),
                             icon = AppIcons.Description,
                             accentColor = semantic.sections.phrasalVerbs.accent,
                             onClick = onOpenFileTranslation,
@@ -245,7 +264,10 @@ fun HomeScreen(
                     HomeActionTile(
                         title = "Manage Languages & Packs",
                         arabicTitle = "إدارة اللغات وحزم العمل دون إنترنت",
-                        subtitle = "Download and update offline translation packs",
+                        subtitle = tr(
+                            "Download and update offline translation packs",
+                            "تحميل وتحديث حزم الترجمة والعمل دون إنترنت"
+                        ),
                         icon = AppIcons.Language,
                         accentColor = semantic.sections.synonyms.accent,
                         onClick = onOpenLanguages,
@@ -256,7 +278,7 @@ fun HomeScreen(
                     HomeActionTile(
                         title = "Grammar",
                         arabicTitle = "القواعد",
-                        subtitle = "Explanation • Questions",
+                        subtitle = tr("Explanation • Questions", "شروحات • تدريبات"),
                         icon = AppIcons.Description,
                         accentColor = semantic.sections.verbForms.accent,
                         onClick = onOpenGrammar,
@@ -353,15 +375,16 @@ private fun HomeActionTile(
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.height(5.dp))
+                val isArabicUi = LocalAppLanguage.current == AppLanguage.ARABIC
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
+                    text = if (isArabicUi) arabicTitle else title,
+                    style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.labelLarge,
                     color = accentColor,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = arabicTitle,
-                    style = ArabicSublineStyle,
+                    text = if (isArabicUi) title else arabicTitle,
+                    style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle,
                     color = accentColor,
                     textAlign = TextAlign.Center
                 )

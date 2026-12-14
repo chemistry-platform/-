@@ -67,11 +67,13 @@ import com.example.BuildConfig
 import com.example.core.Accent
 import com.example.core.AppLanguage
 import com.example.core.AudioDebugEntry
+import com.example.core.LocalAppLanguage
 import com.example.core.OfflinePackState
 import com.example.core.OfflineVoicePackState
 import com.example.core.SearchTraceEvent
 import com.example.core.StaticLabels
 import com.example.core.UpdateUiState
+import com.example.core.tr
 import com.example.ui.components.AppIcons
 import com.example.ui.components.AudioSpeedSelector
 import com.example.ui.components.CollapsingHeaderContainer
@@ -172,18 +174,35 @@ fun MoreScreen(
                         .testTag("more_settings_header"),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    if (appLanguage == AppLanguage.ARABIC) {
+                        Text(
+                            text = StaticLabels.arabicFor("Settings"),
+                            style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
+                            color = colors.onBackground
+                        )
+                        Text(
+                            text = "Settings & More",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = semantic.arabicText
+                        )
+                    } else {
+                        Text(
+                            text = "Settings & More",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = colors.onBackground
+                        )
+                        Text(
+                            text = StaticLabels.arabicFor("Settings"),
+                            style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
+                            color = semantic.arabicText
+                        )
+                    }
                     Text(
-                        text = "Settings & More",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.onBackground
-                    )
-                    Text(
-                        text = StaticLabels.arabicFor("Settings"),
-                        style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
-                        color = semantic.arabicText
-                    )
-                    Text(
-                        text = "Language, theme, Pro Pack, Voice Pack, history, and updates",
+                        text = tr(
+                            appLanguage,
+                            "Language, theme, Pro Pack, Voice Pack, history, and updates",
+                            "اللغة والمظهر والحزمة الاحترافية وحزمة الصوت والسجل والتحديثات"
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant
                     )
@@ -533,7 +552,11 @@ fun MoreScreen(
                             )
                         }
                         Text(
-                            text = "Choose default helper language preference",
+                            text = tr(
+                                appLanguage,
+                                "Choose default helper language preference",
+                                "اختر لغة الواجهة الافتراضية للتطبيق"
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant
                         )
@@ -545,7 +568,7 @@ fun MoreScreen(
                                 selected = appLanguage == AppLanguage.ENGLISH,
                                 onClick = { viewModel.setAppLanguage(AppLanguage.ENGLISH) },
                                 label = {
-                                    Text(text = "English", style = MaterialTheme.typography.labelMedium)
+                                    Text(text = tr(appLanguage, "English", "الإنجليزية"), style = MaterialTheme.typography.labelMedium)
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = colors.primaryContainer,
@@ -557,7 +580,7 @@ fun MoreScreen(
                                 selected = appLanguage == AppLanguage.ARABIC,
                                 onClick = { viewModel.setAppLanguage(AppLanguage.ARABIC) },
                                 label = {
-                                    Text(text = "Arabic", style = MaterialTheme.typography.labelMedium)
+                                    Text(text = tr(appLanguage, "Arabic", "العربية"), style = MaterialTheme.typography.labelMedium)
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = colors.primaryContainer,
@@ -588,7 +611,7 @@ fun MoreScreen(
                         ) {
                             Icon(
                                 imageVector = AppIcons.Palette,
-                                contentDescription = "Appearance",
+                                contentDescription = tr(appLanguage, "Appearance", "المظهر"),
                                 tint = colors.secondary,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -609,7 +632,7 @@ fun MoreScreen(
                                     onClick = { viewModel.setThemeMode(mode) },
                                     label = {
                                         Text(
-                                            text = mode.labelFor(AppLanguage.ENGLISH),
+                                            text = mode.labelFor(appLanguage),
                                             style = MaterialTheme.typography.labelMedium
                                         )
                                     },
@@ -638,18 +661,23 @@ fun MoreScreen(
                                     .padding(end = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
+                                val isArabicUi = appLanguage == AppLanguage.ARABIC
                                 Text(
-                                    text = "High contrast",
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    text = if (isArabicUi) "التباين العالي" else "High contrast",
+                                    style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = colors.onSurface
                                 )
                                 Text(
-                                    text = "التباين العالي",
-                                    style = ArabicSublineStyle,
+                                    text = if (isArabicUi) "High contrast" else "التباين العالي",
+                                    style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle,
                                     color = semantic.arabicText
                                 )
                                 Text(
-                                    text = "Pure black/white surfaces, 2dp borders & AAA+ text",
+                                    text = tr(
+                                        appLanguage,
+                                        "Pure black/white surfaces, 2dp borders & AAA+ text",
+                                        "خلفيات سوداء/بيضاء نقية وحدود واضحة وتباين فائق للنصوص"
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.onSurfaceVariant
                                 )
@@ -672,7 +700,11 @@ fun MoreScreen(
                             iconTint = semantic.sections.idioms.accent,
                             title = "Colors",
                             arabicTitle = "الألوان",
-                            subtitle = "Customize section colors, saved palettes & contrast",
+                            subtitle = tr(
+                                appLanguage,
+                                "Customize section colors, saved palettes & contrast",
+                                "تخصيص ألوان الأقسام والسمات المحفوظة والتباين"
+                            ),
                             onClick = onOpenColors,
                             testTag = "more_open_colors"
                         )
@@ -715,14 +747,15 @@ fun MoreScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column {
+                                val isArabicUi = appLanguage == AppLanguage.ARABIC
                                 Text(
-                                    text = "Speech Speed",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = if (isArabicUi) "سرعة النطق" else "Speech Speed",
+                                    style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium,
                                     color = colors.onSurface
                                 )
                                 Text(
-                                    text = "سرعة النطق",
-                                    style = ArabicSublineStyle,
+                                    text = if (isArabicUi) "Speech Speed" else "سرعة النطق",
+                                    style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle,
                                     color = semantic.arabicText
                                 )
                             }
@@ -735,14 +768,15 @@ fun MoreScreen(
                         HorizontalDivider(color = semantic.divider)
 
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val isArabicUi = appLanguage == AppLanguage.ARABIC
                             Text(
-                                text = "Sentence Speech Accent",
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = if (isArabicUi) "لهجة نطق الجمل (US / UK)" else "Sentence Speech Accent",
+                                style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurface
                             )
                             Text(
-                                text = "لهجة نطق الجمل (US / UK)",
-                                style = ArabicSublineStyle,
+                                text = if (isArabicUi) "Sentence Speech Accent" else "لهجة نطق الجمل (US / UK)",
+                                style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle,
                                 color = semantic.arabicText
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -750,7 +784,7 @@ fun MoreScreen(
                                     selected = sentenceAccent == Accent.US,
                                     onClick = { viewModel.setSentenceAccent(Accent.US) },
                                     label = {
-                                        Text(text = "US English", style = MaterialTheme.typography.labelMedium)
+                                        Text(text = tr(appLanguage, "US English", "إنجليزية أمريكية"), style = MaterialTheme.typography.labelMedium)
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = colors.primaryContainer,
@@ -762,7 +796,7 @@ fun MoreScreen(
                                     selected = sentenceAccent == Accent.UK,
                                     onClick = { viewModel.setSentenceAccent(Accent.UK) },
                                     label = {
-                                        Text(text = "UK English", style = MaterialTheme.typography.labelMedium)
+                                        Text(text = tr(appLanguage, "UK English", "إنجليزية بريطانية"), style = MaterialTheme.typography.labelMedium)
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = colors.primaryContainer,
@@ -781,14 +815,15 @@ fun MoreScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                val isArabicUi = appLanguage == AppLanguage.ARABIC
                                 Text(
-                                    text = "Show Translations",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = if (isArabicUi) "إظهار المعاني والترجمات أسفل كل تعريف ومثال" else "Show Translations",
+                                    style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium,
                                     color = colors.onSurface
                                 )
                                 Text(
-                                    text = "إظهار المعاني والترجمات أسفل كل تعريف ومثال",
-                                    style = ArabicSublineStyle,
+                                    text = if (isArabicUi) "Show Translations" else "إظهار المعاني والترجمات أسفل كل تعريف ومثال",
+                                    style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle,
                                     color = semantic.arabicText
                                 )
                             }
@@ -808,18 +843,24 @@ fun MoreScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                val isArabicUi = appLanguage == AppLanguage.ARABIC
+                                val arLit = StaticLabels.arabicFor("Literal Translation")
                                 Text(
-                                    text = "Literal Translation",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = if (isArabicUi) arLit else "Literal Translation",
+                                    style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium,
                                     color = colors.onSurface
                                 )
                                 Text(
-                                    text = StaticLabels.arabicFor("Literal Translation"),
-                                    style = ArabicSublineStyle,
+                                    text = if (isArabicUi) "Literal Translation" else arLit,
+                                    style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle,
                                     color = semantic.arabicText
                                 )
                                 Text(
-                                    text = "Word-by-word instead of contextual translation (default OFF)",
+                                    text = tr(
+                                        appLanguage,
+                                        "Word-by-word instead of contextual translation (default OFF)",
+                                        "ترجمة حرفية كلمة بكلمة بدلاً من السياقية (معطّلة افتراضياً)"
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant
                                 )
@@ -840,18 +881,24 @@ fun MoreScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                val isArabicUi = appLanguage == AppLanguage.ARABIC
+                                val arVulgar = StaticLabels.arabicFor("Show vulgar and offensive meanings")
                                 Text(
-                                    text = "Show vulgar and offensive meanings",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = if (isArabicUi) arVulgar else "Show vulgar and offensive meanings",
+                                    style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium,
                                     color = colors.onSurface
                                 )
                                 Text(
-                                    text = StaticLabels.arabicFor("Show vulgar and offensive meanings"),
-                                    style = ArabicSublineStyle,
+                                    text = if (isArabicUi) "Show vulgar and offensive meanings" else arVulgar,
+                                    style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle,
                                     color = semantic.arabicText
                                 )
                                 Text(
-                                    text = "Hidden by default for safer reading (default OFF)",
+                                    text = tr(
+                                        appLanguage,
+                                        "Hidden by default for safer reading (default OFF)",
+                                        "مخفية افتراضياً لقراءة أكثر أماناً (معطّلة افتراضياً)"
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant
                                 )
@@ -881,7 +928,11 @@ fun MoreScreen(
                             iconTint = semantic.accentAt(0),
                             title = "Languages",
                             arabicTitle = "اللغات",
-                            subtitle = "Download and manage offline ML Kit language packs",
+                            subtitle = tr(
+                                appLanguage,
+                                "Download and manage offline ML Kit language packs",
+                                "تحميل وإدارة حزم اللغات للعمل دون إنترنت"
+                            ),
                             onClick = onOpenLanguages,
                             testTag = "more_open_languages"
                         )
@@ -891,7 +942,11 @@ fun MoreScreen(
                             iconTint = semantic.accentAt(1),
                             title = "Text Translation",
                             arabicTitle = "ترجمة النصوص",
-                            subtitle = "Translate sentences and long text offline",
+                            subtitle = tr(
+                                appLanguage,
+                                "Translate sentences and long text offline",
+                                "ترجمة الجمل والنصوص الطويلة دون إنترنت"
+                            ),
                             onClick = onOpenTranslation,
                             testTag = "more_open_translation"
                         )
@@ -901,7 +956,11 @@ fun MoreScreen(
                             iconTint = semantic.accentAt(2),
                             title = "File Translation",
                             arabicTitle = "ترجمة الملفات",
-                            subtitle = "PDF • Images • TXT with page-by-page OCR",
+                            subtitle = tr(
+                                appLanguage,
+                                "PDF • Images • TXT with page-by-page OCR",
+                                "ملفات PDF والصور والنصوص مع قراءة ضوئية صفحة بصفحة"
+                            ),
                             onClick = onOpenFileTranslation,
                             testTag = "more_open_file_translation"
                         )
@@ -911,7 +970,11 @@ fun MoreScreen(
                             iconTint = semantic.accentAt(3),
                             title = "TOEFL & IELTS",
                             arabicTitle = "التوفل والآيلتس",
-                            subtitle = "Exam guide and Academic Word List (AWL)",
+                            subtitle = tr(
+                                appLanguage,
+                                "Exam guide and Academic Word List (AWL)",
+                                "دليل الاختبارين وقائمة الكلمات الأكاديمية (AWL)"
+                            ),
                             onClick = onOpenToeflIelts,
                             testTag = "more_open_toefl_ielts"
                         )
@@ -996,7 +1059,11 @@ fun MoreScreen(
                             modifier = Modifier.testTag("check_update_button")
                         ) {
                             Text(
-                                text = if (isChecking) "Checking..." else "Check Updates",
+                                text = if (isChecking) {
+                                    tr(appLanguage, "Checking...", "جارٍ التحقق...")
+                                } else {
+                                    tr(appLanguage, "Check Updates", "التحقق من التحديثات")
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.onSurface
                             )
@@ -1028,7 +1095,7 @@ fun MoreScreen(
                             ) {
                                 Icon(
                                     imageVector = AppIcons.History,
-                                    contentDescription = "Search History",
+                                    contentDescription = tr(appLanguage, "Search History", "سجل البحث"),
                                     tint = colors.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -1044,7 +1111,7 @@ fun MoreScreen(
                                     modifier = Modifier.testTag("more_clear_history_button")
                                 ) {
                                     Text(
-                                        text = "Clear",
+                                        text = tr(appLanguage, "Clear", "مسح"),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = colors.primary
                                     )
@@ -1054,7 +1121,7 @@ fun MoreScreen(
 
                         if (recentHistory.isEmpty()) {
                             Text(
-                                text = "Search history is empty.",
+                                text = tr(appLanguage, "Search history is empty.", "سجل البحث فارغ."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant
                             )
@@ -1139,7 +1206,11 @@ fun MoreScreen(
                                     titleColor = colors.onSurface
                                 )
                                 Text(
-                                    text = "$cachedCount entries stored locally",
+                                    text = tr(
+                                        appLanguage,
+                                        "$cachedCount entries stored locally",
+                                        "$cachedCount مدخل مخزن محلياً"
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant
                                 )
@@ -1151,12 +1222,12 @@ fun MoreScreen(
                         ) {
                             Icon(
                                 imageVector = AppIcons.DeleteOutline,
-                                contentDescription = "Clear",
+                                contentDescription = tr(appLanguage, "Clear", "مسح"),
                                 tint = colors.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Clear", color = colors.onSurface)
+                            Text(tr(appLanguage, "Clear", "مسح"), color = colors.onSurface)
                         }
                     }
                 }
@@ -1185,7 +1256,7 @@ fun MoreScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Info,
-                                contentDescription = "Sources & Licenses",
+                                contentDescription = tr(appLanguage, "Sources & Licenses", "المصادر والتراخيص"),
                                 tint = colors.secondary,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -1201,7 +1272,7 @@ fun MoreScreen(
                                 )
                             }
                         }
-                        Text("Open", color = colors.secondary, style = MaterialTheme.typography.labelMedium)
+                        Text(tr(appLanguage, "Open", "فتح"), color = colors.secondary, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -1219,7 +1290,11 @@ fun MoreScreen(
                         iconTint = colors.secondary,
                         title = "Search trace",
                         arabicTitle = StaticLabels.arabicFor("search trace"),
-                        subtitle = "Last ${searchTraceEvents.size} search & state transitions",
+                        subtitle = tr(
+                            appLanguage,
+                            "Last ${searchTraceEvents.size} search & state transitions",
+                            "آخر ${searchTraceEvents.size} عمليات بحث وانتقال"
+                        ),
                         onClick = { showSearchTraceDialog = true },
                         testTag = "more_search_trace_button"
                     )
@@ -1251,19 +1326,19 @@ fun MoreScreen(
         AlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
             containerColor = colors.surface,
-            title = { Text("Clear History", style = MaterialTheme.typography.headlineSmall) },
-            text = { Text("Clear your entire search history?", style = MaterialTheme.typography.bodyMedium) },
+            title = { Text(tr(appLanguage, "Clear History", "مسح السجل"), style = MaterialTheme.typography.headlineSmall) },
+            text = { Text(tr(appLanguage, "Clear your entire search history?", "هل تريد مسح سجل البحث بالكامل؟"), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.clearHistory()
                     showClearHistoryDialog = false
                 }) {
-                    Text("Clear", color = colors.primary)
+                    Text(tr(appLanguage, "Clear", "مسح"), color = colors.primary)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryDialog = false }) {
-                    Text("Cancel", color = colors.onSurfaceVariant)
+                    Text(tr(appLanguage, "Cancel", "إلغاء"), color = colors.onSurfaceVariant)
                 }
             }
         )
@@ -1390,6 +1465,8 @@ private fun SettingsNavRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
+    val appLanguage = LocalAppLanguage.current
+    val isArabicUi = appLanguage == AppLanguage.ARABIC
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1406,19 +1483,19 @@ private fun SettingsNavRow(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = title,
+                contentDescription = if (isArabicUi) arabicTitle else title,
                 tint = iconTint,
                 modifier = Modifier.size(20.dp)
             )
             Column {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = if (isArabicUi) arabicTitle else title,
+                    style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.headlineSmall,
                     color = colors.onSurface
                 )
                 Text(
-                    text = arabicTitle,
-                    style = ArabicSublineStyle,
+                    text = if (isArabicUi) title else arabicTitle,
+                    style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle,
                     color = semantic.arabicText
                 )
                 Text(
@@ -1428,7 +1505,7 @@ private fun SettingsNavRow(
                 )
             }
         }
-        Text("Open", color = colors.secondary, style = MaterialTheme.typography.labelMedium)
+        Text(tr(appLanguage, "Open", "فتح"), color = colors.secondary, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -1473,8 +1550,13 @@ private fun ProPackCard(
                     titleColor = colors.onSurface
                 )
             }
+            val appLanguage = LocalAppLanguage.current
             Text(
-                text = "Full offline EN↔AR dictionary, reverse meanings, idioms, and phrasal verbs.",
+                text = tr(
+                    appLanguage,
+                    "Full offline EN↔AR dictionary, reverse meanings, idioms, and phrasal verbs.",
+                    "قاموس كامل دون إنترنت بين الإنجليزية والعربية مع المعاني العكسية والتعبيرات والأفعال المركبة."
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant
             )
@@ -1483,21 +1565,31 @@ private fun ProPackCard(
                 is OfflinePackState.Ready -> {
                     Text(
                         text = if (state.isInstalled) {
-                            "Installed (${state.wordCount} words • ${formatBytes(state.diskSizeBytes)})"
+                            tr(
+                                appLanguage,
+                                "Installed (${state.wordCount} words • ${formatBytes(state.diskSizeBytes)})",
+                                "مثبتة (${state.wordCount} كلمة • ${formatBytes(state.diskSizeBytes)})"
+                            )
                         } else {
-                            "Not installed"
+                            tr(appLanguage, "Not installed", "غير مثبتة")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (state.isInstalled) colors.secondary else colors.onSurfaceVariant
                     )
                     val metaParts = if (state.isInstalled) {
                         listOfNotNull(
-                            "Schema v${state.schemaVersion}",
+                            tr(appLanguage, "Schema v${state.schemaVersion}", "إصدار البنية v${state.schemaVersion}"),
                             state.buildId.takeIf { it.isNotBlank() },
                             state.generatedAt.takeIf { it.isNotBlank() }
                         )
                     } else {
-                        listOf("Schema v${com.example.core.OfflinePackManager.REQUIRED_PACK_SCHEMA_VERSION} • Ready to download")
+                        listOf(
+                            tr(
+                                appLanguage,
+                                "Schema v${com.example.core.OfflinePackManager.REQUIRED_PACK_SCHEMA_VERSION} • Ready to download",
+                                "إصدار البنية v${com.example.core.OfflinePackManager.REQUIRED_PACK_SCHEMA_VERSION} • جاهز للتحميل"
+                            )
+                        )
                     }
                     Text(
                         text = metaParts.joinToString(" • "),
@@ -1529,9 +1621,9 @@ private fun ProPackCard(
                         ) {
                             Text(
                                 text = when {
-                                    state.updateAvailable -> "Update Pack"
-                                    state.isInstalled -> "Reinstall"
-                                    else -> "Download"
+                                    state.updateAvailable -> tr(appLanguage, "Update Pack", "تحديث الحزمة")
+                                    state.isInstalled -> tr(appLanguage, "Reinstall", "إعادة التثبيت")
+                                    else -> tr(appLanguage, "Download", "تحميل")
                                 }
                             )
                         }
@@ -1540,7 +1632,7 @@ private fun ProPackCard(
                             border = BorderStroke(1.dp, semantic.divider),
                             modifier = Modifier.testTag("check_offline_pack_updates_button")
                         ) {
-                            Text("Check Updates", color = colors.onSurface)
+                            Text(tr(appLanguage, "Check Updates", "التحقق من التحديثات"), color = colors.onSurface)
                         }
                         if (state.isInstalled) {
                             OutlinedButton(
@@ -1548,7 +1640,7 @@ private fun ProPackCard(
                                 border = BorderStroke(1.dp, semantic.divider),
                                 modifier = Modifier.testTag("delete_offline_pack_button")
                             ) {
-                                Text("Delete", color = colors.primary)
+                                Text(tr(appLanguage, "Delete", "حذف"), color = colors.primary)
                             }
                         }
                     }
@@ -1735,8 +1827,13 @@ private fun OfflineVoicePackCard(
                     titleColor = colors.onSurface
                 )
             }
+            val appLanguage = LocalAppLanguage.current
             Text(
-                text = "Optional ~30 MB pack with US & UK natural voice clips for the top 5,000 English words.",
+                text = tr(
+                    appLanguage,
+                    "Optional ~30 MB pack with US & UK natural voice clips for the top 5,000 English words.",
+                    "حزمة اختيارية (~30 MB) تضم نطقاً طبيعياً أمريكياً وبريطانياً لأشهر 5,000 كلمة إنجليزية."
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant
             )
@@ -1745,9 +1842,13 @@ private fun OfflineVoicePackCard(
                 is OfflineVoicePackState.Ready -> {
                     Text(
                         text = if (state.isInstalled) {
-                            "Installed (${state.clipCount} clips • ${formatBytes(state.diskSizeBytes)})"
+                            tr(
+                                appLanguage,
+                                "Installed (${state.clipCount} clips • ${formatBytes(state.diskSizeBytes)})",
+                                "مثبتة (${state.clipCount} مقطع • ${formatBytes(state.diskSizeBytes)})"
+                            )
                         } else {
-                            "Not installed"
+                            tr(appLanguage, "Not installed", "غير مثبتة")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (state.isInstalled) colors.secondary else colors.onSurfaceVariant
@@ -1763,7 +1864,13 @@ private fun OfflineVoicePackCard(
                                 .weight(1f)
                                 .testTag("download_voice_pack_button")
                         ) {
-                            Text(if (state.isInstalled) "Update Voice Pack" else "Download (~30 MB)")
+                            Text(
+                                if (state.isInstalled) {
+                                    tr(appLanguage, "Update Voice Pack", "تحديث حزمة الصوت")
+                                } else {
+                                    tr(appLanguage, "Download (~30 MB)", "تحميل (~30 MB)")
+                                }
+                            )
                         }
                         if (state.isInstalled) {
                             OutlinedButton(
@@ -1773,7 +1880,7 @@ private fun OfflineVoicePackCard(
                                     .weight(1f)
                                     .testTag("delete_voice_pack_button")
                             ) {
-                                Text("Delete", color = colors.onSurface)
+                                Text(tr(appLanguage, "Delete", "حذف"), color = colors.onSurface)
                             }
                         }
                     }

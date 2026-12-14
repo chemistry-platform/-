@@ -183,9 +183,18 @@ fun LanguageSwapBar(
     val targetLabel = if (direction == LanguageDirection.EN_TO_AR) "Arabic" else "English"
     val targetAr = if (direction == LanguageDirection.EN_TO_AR) "العربية" else "الإنجليزية"
 
+    val isArabicUi = LocalAppLanguage.current == AppLanguage.ARABIC
+    val sourcePrimary = if (isArabicUi) sourceAr else sourceLabel
+    val sourceSecondary = if (isArabicUi) sourceLabel else sourceAr
+    val targetPrimary = if (isArabicUi) targetAr else targetLabel
+    val targetSecondary = if (isArabicUi) targetLabel else targetAr
+
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onSwap)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -195,15 +204,15 @@ fun LanguageSwapBar(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = sourceLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.onSurface,
+                text = sourcePrimary,
+                style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.labelLarge,
+                color = if (isArabicUi) semantic.arabicText else colors.onSurface,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = sourceAr,
-                style = ArabicSublineStyle,
-                color = semantic.arabicText,
+                text = sourceSecondary,
+                style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle,
+                color = if (isArabicUi) colors.onSurfaceVariant else semantic.arabicText,
                 textAlign = TextAlign.Center
             )
         }
@@ -218,7 +227,7 @@ fun LanguageSwapBar(
         ) {
             Icon(
                 imageVector = AppIcons.SwapHoriz,
-                contentDescription = "Swap languages",
+                contentDescription = tr("Swap languages", "تبديل اللغتين"),
                 tint = colors.secondary,
                 modifier = Modifier.size(22.dp)
             )
@@ -229,15 +238,15 @@ fun LanguageSwapBar(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = targetLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.onSurface,
+                text = targetPrimary,
+                style = if (isArabicUi) ArabicSublineStyle.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.labelLarge,
+                color = if (isArabicUi) semantic.arabicText else colors.onSurface,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = targetAr,
-                style = ArabicSublineStyle,
-                color = semantic.arabicText,
+                text = targetSecondary,
+                style = if (isArabicUi) MaterialTheme.typography.labelSmall else ArabicSublineStyle,
+                color = if (isArabicUi) colors.onSurfaceVariant else semantic.arabicText,
                 textAlign = TextAlign.Center
             )
         }
@@ -802,9 +811,10 @@ fun AlMakhzanjiBottomBar(
             tonalElevation = 0.dp,
             modifier = Modifier.navigationBarsPadding()
         ) {
+            val appLanguage = LocalAppLanguage.current
             BottomNavTab.entries.forEach { tab ->
                 val selected = tab == currentTab
-                val tabLabel = tab.labelEn
+                val tabLabel = tab.label(appLanguage)
                 val icon = when (tab) {
                     BottomNavTab.HOME -> if (selected) Icons.Rounded.Home else Icons.Outlined.Home
                     BottomNavTab.DISCOVER -> AppIcons.Explore
@@ -2160,6 +2170,7 @@ fun SectionHeaderWithArabic(
     val resolvedTypoKind = typographyKind ?: sectionKind?.let { defaultTypographyKindFor(it) }
     val titleStyle = resolvedTypoKind?.let { sectionTypographyFor(it).sectionTitleEn }
         ?: MaterialTheme.typography.headlineSmall
+    val isArabicUi = LocalAppLanguage.current == AppLanguage.ARABIC
     val arabicSub = (arabicSublineOverride ?: StaticLabels.arabicFor(englishTitle)).trim()
     Row(
         modifier = modifier,
@@ -2183,31 +2194,61 @@ fun SectionHeaderWithArabic(
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+        Column(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (isArabicUi && arabicSub.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = ArabicTextUtils.isolateBidiTokens(arabicSub),
+                            style = ArabicSublineStyle.copy(fontWeight = FontWeight.Bold),
+                            color = resolvedTitleColor
+                        )
+                    }
+                    if (count != null) {
+                        Text(
+                            text = "($count)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
                 Text(
                     text = englishTitle,
-                    style = titleStyle,
-                    color = resolvedTitleColor
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant
                 )
-                if (count != null) {
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = "($count)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant
+                        text = englishTitle,
+                        style = titleStyle,
+                        color = resolvedTitleColor
                     )
+                    if (count != null) {
+                        Text(
+                            text = "($count)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
                 }
-            }
-            if (arabicSub.isNotEmpty()) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Text(
-                        text = ArabicTextUtils.isolateBidiTokens(arabicSub),
-                        style = ArabicSublineStyle,
-                        color = resolvedArabicColor
-                    )
+                if (arabicSub.isNotEmpty()) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = ArabicTextUtils.isolateBidiTokens(arabicSub),
+                            style = ArabicSublineStyle,
+                            color = resolvedArabicColor
+                        )
+                    }
                 }
             }
         }
@@ -2423,14 +2464,18 @@ fun FullWidthSeeMoreFooter(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalSemanticColors.current
-    val label = if (isExpanded) {
+    val isArabicUi = LocalAppLanguage.current == AppLanguage.ARABIC
+    val enLabel = if (isExpanded) {
         "See less"
     } else if (remainingCount > 0) {
         "See more ($remainingCount)"
     } else {
         "See more"
     }
-    val subLabel = if (isExpanded) StaticLabels.arabicFor("See less") else StaticLabels.arabicFor("See more")
+    val arBase = if (isExpanded) StaticLabels.arabicFor("See less") else StaticLabels.arabicFor("See more")
+    val arLabel = if (!isExpanded && remainingCount > 0) "$arBase ($remainingCount)" else arBase
+    val primaryLabel = if (isArabicUi && arLabel.isNotBlank()) arLabel else enLabel
+    val secondaryLabel = if (isArabicUi && arLabel.isNotBlank()) enLabel else arLabel
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Surface(
             modifier = modifier
@@ -2456,25 +2501,40 @@ fun FullWidthSeeMoreFooter(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.onSurface
-                    )
-                    if (subLabel.isNotEmpty()) {
+                    if (isArabicUi && arLabel.isNotBlank()) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Text(
-                                text = subLabel,
+                                text = primaryLabel,
                                 style = ArabicButtonStyle,
-                                color = semantic.arabicText
+                                color = colors.onSurface
                             )
+                        }
+                        Text(
+                            text = secondaryLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = primaryLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.onSurface
+                        )
+                        if (secondaryLabel.isNotEmpty()) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = secondaryLabel,
+                                    style = ArabicButtonStyle,
+                                    color = semantic.arabicText
+                                )
+                            }
                         }
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = label,
+                    contentDescription = primaryLabel,
                     tint = semantic.arabicText,
                     modifier = Modifier.size(20.dp)
                 )

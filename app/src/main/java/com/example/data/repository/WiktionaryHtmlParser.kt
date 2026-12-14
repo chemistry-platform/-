@@ -442,15 +442,19 @@ object WiktionaryHtmlParser {
             if (gTokens.isEmpty()) continue
             val overlap = defTokens.count { it in gTokens }
             if (overlap == 0) continue
+            val minTok = minOf(defTokens.size, gTokens.size)
+            val acceptable = overlap >= 2 || (minTok <= 2 && overlap == minTok)
+            if (!acceptable) continue
             val union = (defTokens + gTokens).size
-            val score = overlap.toDouble() / minOf(defTokens.size, gTokens.size).toDouble() +
+            val score = overlap.toDouble() / minTok.toDouble() +
                 (overlap.toDouble() / union.toDouble())
-            if (score > bestScore && overlap >= 1) {
+            if (score > bestScore) {
                 bestScore = score
                 bestTerms = gloss.arabicTerms
             }
         }
-        return bestTerms?.take(25)?.joinToString("؛ ")
+        val joined = bestTerms?.joinToString("؛ ") ?: return null
+        return com.example.core.SentenceVerificationGate.repairArabicGloss(joined, maxItems = 4)
     }
 
     private fun extractLanguageBlock(html: String, langName: String): String? {
@@ -536,7 +540,9 @@ object WiktionaryHtmlParser {
     }
 
     private val STOP_WORDS = setOf(
-        "to", "of", "the", "a", "an", "in", "on", "at", "for", "with", "by", "or", "and", "be", "something", "someone"
+        "to", "of", "the", "a", "an", "in", "on", "at", "for", "with", "by", "or", "and",
+        "be", "something", "someone", "that", "from", "into", "used", "such", "having",
+        "being", "relating", "pertaining", "especially", "particular", "usually", "often"
     )
 
     private fun tokenizeEnglish(text: String): Set<String> {

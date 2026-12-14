@@ -29,8 +29,55 @@ fun tr(language: AppLanguage, en: String, ar: String): String {
 object LocalizedLabels {
 
     fun usageLabel(rawLabel: String, language: AppLanguage): String {
-        if (language == AppLanguage.ARABIC) return rawLabel
-        return when (rawLabel.trim()) {
+        val trimmed = rawLabel.trim()
+        if (language == AppLanguage.ARABIC) {
+            return when (trimmed.lowercase(Locale.US)) {
+                "all" -> "الكل"
+                "formal" -> "رسمي"
+                "informal" -> "غير رسمي"
+                "us" -> "أمريكي"
+                "uk" -> "بريطاني"
+                "us spelling" -> "إملاء أمريكي"
+                "uk spelling" -> "إملاء بريطاني"
+                "figurative" -> "مجازي"
+                "idiomatic" -> "اصطلاحي"
+                "technical" -> "فني"
+                "computing" -> "حوسبة"
+                "business", "finance", "business & finance" -> "أعمال ومالية"
+                "law" -> "قانون"
+                "medicine" -> "طب"
+                "sports" -> "رياضة"
+                "grammar" -> "نحو ولغة"
+                "mathematics" -> "رياضيات"
+                "nautical" -> "بحري"
+                "archaic" -> "قديم"
+                "rare" -> "نادر"
+                "offensive" -> "مسيء"
+                "vulgar" -> "بذيء"
+                "derogatory" -> "ازدرائي"
+                "profane" -> "نابي"
+                "transitive" -> "متعدٍّ"
+                "intransitive" -> "لازم"
+                "slang" -> "عامية"
+                "egyptian" -> "مصري"
+                "levantine" -> "شامي"
+                "gulf" -> "خليجي"
+                "colloquial" -> "عامي"
+                "literary" -> "أدبي"
+                "zoology" -> "علم الحيوان"
+                "botany" -> "علم النبات"
+                "chemistry" -> "الكيمياء"
+                "physics" -> "الفيزياء"
+                "music" -> "موسيقى"
+                "symbol" -> "رمز"
+                "nonstandard" -> "غير قياسي"
+                "alternative form" -> "صيغة بديلة"
+                "dialectal" -> "لهجي"
+                "regional" -> "إقليمي"
+                else -> StaticLabels.arabicFor(trimmed).ifBlank { trimmed }
+            }
+        }
+        return when (trimmed) {
             "الكل" -> "All"
             "رسمي" -> "Formal"
             "غير رسمي" -> "Informal"
@@ -65,7 +112,13 @@ object LocalizedLabels {
             "خليجي" -> "Gulf"
             "عامي" -> "Colloquial"
             "أدبي" -> "Literary"
-            else -> rawLabel
+            "علم الحيوان" -> "Zoology"
+            "علم النبات" -> "Botany"
+            "الكيمياء" -> "Chemistry"
+            "الفيزياء" -> "Physics"
+            "موسيقى" -> "Music"
+            "رمز" -> "Symbol"
+            else -> trimmed
         }
     }
 
@@ -81,12 +134,19 @@ object LocalizedLabels {
         }
     }
 
-    @Suppress("UNUSED_PARAMETER")
     fun phraseBadge(category: String, isIdiom: Boolean, language: AppLanguage): String {
-        return when {
-            category == "COMPOUND" -> "Compound noun"
-            isIdiom || category == "IDIOM" -> "Idiom"
-            else -> "Phrasal verb"
+        return if (language == AppLanguage.ARABIC) {
+            when {
+                category == "COMPOUND" -> "اسم مركب"
+                isIdiom || category == "IDIOM" -> "تعبير اصطلاحي"
+                else -> "فعل مركب"
+            }
+        } else {
+            when {
+                category == "COMPOUND" -> "Compound noun"
+                isIdiom || category == "IDIOM" -> "Idiom"
+                else -> "Phrasal verb"
+            }
         }
     }
 

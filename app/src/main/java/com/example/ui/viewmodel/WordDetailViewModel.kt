@@ -568,7 +568,7 @@ class WordDetailViewModel(
                 .sortedWith(compareByDescending<IndexedValue<com.example.domain.model.SenseItem>> {
                     scoreSense(it.value.definition, it.value.definitionArabic)
                 }.thenBy { it.index })
-                .map { it.value }
+                .mapIndexed { newIdx, indexed -> indexed.value.copy(index = newIdx + 1) }
             group.copy(senses = sortedSenses)
         }.withIndex()
             .sortedWith(compareByDescending<IndexedValue<com.example.domain.model.PosSenseGroup>> {
@@ -803,10 +803,20 @@ class WordDetailViewModel(
     }
 
     fun toggleDirectionManual() {
-        _direction.value = when (_direction.value) {
+        val nextDirection = when (_direction.value) {
             LanguageDirection.EN_TO_AR -> LanguageDirection.AR_TO_EN
             LanguageDirection.AR_TO_EN -> LanguageDirection.EN_TO_AR
         }
+        val trimmed = _inlineQuery.value.trim()
+        val isArabicText = ArabicTextUtils.containsArabicLetters(trimmed)
+        val oppositeScript = trimmed.isNotBlank() && (
+            (nextDirection == LanguageDirection.AR_TO_EN && !isArabicText) ||
+                (nextDirection == LanguageDirection.EN_TO_AR && isArabicText)
+            )
+        if (oppositeScript) {
+            clearInlineSearch()
+        }
+        _direction.value = nextDirection
     }
 
     fun clearHighlightedChip() {
