@@ -374,6 +374,20 @@ object ArabicTextUtils {
         return cleaned to extracted.toList()
     }
 
+    private val BARE_GRAMMAR_AR_LABELS = setOf(
+        "لازم", "متعد", "متعدي", "فعل لازم", "فعل متعد", "فعل متعدي",
+        "اسم", "فعل", "صفه", "ظرف", "حال", "حرف", "حرف جر", "ضمير",
+        "اداه", "مفرد", "جمع", "مثني", "مذكر", "مؤنث", "مبني للمجهول",
+        "مبني للمعلوم", "مصدر", "غير قابل للعد", "قابل للعد", "عامي",
+        "عاميه", "رسمي", "مهجور", "ادبي", "مجازي", "تعبير"
+    )
+
+    fun isBareGrammarLabelAr(text: String): Boolean {
+        val clean = normalizeArabicForMatching(text)
+            .trim('.', ',', '؛', ';', ':', '(', ')', '[', ']', ' ')
+        return clean.isNotEmpty() && clean in BARE_GRAMMAR_AR_LABELS
+    }
+
     /**
      * Rule A9: Isolates `#Top N` rank badge with LTR directional isolates so it never reverses in RTL.
      */

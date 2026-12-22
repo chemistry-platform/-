@@ -6350,12 +6350,17 @@ class LexiconRepository(
                         readJsonStringList(sObj.optJSONArray("antonyms")), word, maxCount = 25
                     )
                     val rawSenseTags = readJsonStringList(sObj.optJSONArray("tags"))
-                    val mappedUsageLabels = (rawSenseTags.mapNotNull { ArabicTextUtils.mapTokenToArabicLabel(it) } + markerLabels)
+                    val isBareGrammarAr = !defArabic.isNullOrBlank() && ArabicTextUtils.isBareGrammarLabelAr(defArabic)
+                    val cleanDefArabic = if (isBareGrammarAr) null else defArabic
+                    val extraGrammarLabels = if (isBareGrammarAr && !defArabic.isNullOrBlank()) listOf(defArabic.trim()) else emptyList()
+                    val mappedUsageLabels = (rawSenseTags.mapNotNull { ArabicTextUtils.mapTokenToArabicLabel(it) } + markerLabels + extraGrammarLabels)
                         .distinct()
+                    val isMachineAr = sObj.optBoolean("arIsMachine", false) ||
+                        sObj.optString("arSource", "").equals("mt", ignoreCase = true)
                     val verifiedFlag = if (sObj.has("verified")) {
-                        sObj.optBoolean("verified", !defArabic.isNullOrBlank())
+                        sObj.optBoolean("verified", !cleanDefArabic.isNullOrBlank())
                     } else {
-                        !defArabic.isNullOrBlank()
+                        !cleanDefArabic.isNullOrBlank()
                     }
                     val rareOrArchaicFlag = sObj.optBoolean("rareOrArchaic", false) ||
                         rawSenseTags.any { it.lowercase(Locale.US) in setOf("archaic", "obsolete", "dated", "rare", "dialectal") }
@@ -6368,16 +6373,16 @@ class LexiconRepository(
                             partOfSpeech = pos,
                             partOfSpeechArabic = mapPosToArabic(pos),
                             definition = def,
-                            definitionArabic = defArabic,
+                            definitionArabic = cleanDefArabic,
                             explanationArabic = expArabic,
-                            definitionArabicIsMachine = false,
+                            definitionArabicIsMachine = isMachineAr,
                             examples = exList,
                             exampleTranslations = exTransMap,
                             exampleIsMachine = exMachineMap,
                             synonyms = sSyns,
                             antonyms = sAnts,
                             usageLabels = mappedUsageLabels,
-                            isVerifiedArabic = verifiedFlag && !defArabic.isNullOrBlank(),
+                            isVerifiedArabic = verifiedFlag && !cleanDefArabic.isNullOrBlank(),
                             isRareOrArchaic = rareOrArchaicFlag,
                             source = SenseSource.OFFLINE_PACK
                         )
@@ -6823,6 +6828,24 @@ class LexiconRepository(
     companion object {
         private val SYMBOL_OR_JUNK_POS = setOf("symbol", "character", "punct", "punctuation", "letter", "syllable")
         private val NOISE_DIALECT_VARIANTS = setOf("rin", "rins", "rinning", "rinned")
+        private val FALSE_DIALECT_VARIANTS_BY_HEADWORD = mapOf(
+            "spring" to setOf("strain", "sprain", "string", "bring", "sing", "ring", "swing")
+        )
+
+        private fun editDistance(a: String, b: String): Int {
+            val dp = IntArray(b.length + 1) { it }
+            for (i in 1..a.length) {
+                var prevDiag = dp[0]
+                dp[0] = i
+                for (j in 1..b.length) {
+                    val temp = dp[j]
+                    val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                    dp[j] = minOf(dp[j] + 1, dp[j - 1] + 1, prevDiag + cost)
+                    prevDiag = temp
+                }
+            }
+            return dp[b.length]
+        }
 
         internal fun filterCleanDialectVariants(
             variants: List<VariantChipItem>,
@@ -6830,18 +6853,27 @@ class LexiconRepository(
             forms: List<WordFormItem>
         ): List<VariantChipItem> {
             val headLow = headword.trim().lowercase(Locale.US)
+            val falseSet = FALSE_DIALECT_VARIANTS_BY_HEADWORD[headLow].orEmpty()
+            val normHead = headLow.replace("-", "").replace(" ", "")
             val formWords = forms.mapTo(HashSet()) { it.form.trim().lowercase(Locale.US) }
             val seen = HashSet<String>()
             return variants.filter { vr ->
                 val vwLow = vr.word.trim().lowercase(Locale.US)
-                if (vwLow.isEmpty() || vwLow == headLow || vwLow in NOISE_DIALECT_VARIANTS || vwLow in formWords) {
+                if (vwLow.isEmpty() || vwLow == headLow || vwLow in NOISE_DIALECT_VARIANTS || vwLow in falseSet || vwLow in formWords) {
                     return@filter false
                 }
-                if ("scots" in vr.label.lowercase(Locale.US)) {
+                val lblLow = vr.label.lowercase(Locale.US)
+                if ("scots" in lblLow) {
                     return@filter false
                 }
                 val detected = InflectionFormHelper.detectKnownInflection(vwLow)
                 if (detected != null && detected.baseWord.equals(headLow, ignoreCase = true)) {
+                    return@filter false
+                }
+                val normVw = vwLow.replace("-", "").replace(" ", "")
+                val hasExplicitRegionOrSpelling = listOf("british", "american", "uk", "us", "australian", "canadian", "spelling", "regional")
+                    .any { it in lblLow }
+                if (normHead != normVw && !hasExplicitRegionOrSpelling && editDistance(headLow, vwLow) > 1) {
                     return@filter false
                 }
                 seen.add(vwLow)

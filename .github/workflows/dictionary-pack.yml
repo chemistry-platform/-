@@ -26,15 +26,16 @@ jobs:
           path: |
             ~/.cache/lexicon_build_cache
             ~/.local/share/argos-translate
-          key: lexicon-pack-cache-v4-${{ runner.os }}-${{ github.run_id }}
+          key: lexicon-pack-cache-v5-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
+            lexicon-pack-cache-v5-${{ runner.os }}-
             lexicon-pack-cache-v4-${{ runner.os }}-
 
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install --extra-index-url https://download.pytorch.org/whl/cpu torch
-          pip install nltk wordfreq argostranslate
+          pip install nltk wordfreq transformers sentencepiece sacremoses argostranslate
 
       - name: Snapshot previous good dictionary-pack release (fallback check)
         env:
@@ -48,7 +49,11 @@ jobs:
             -D prev_pack || echo "No previous dictionary-pack release found (first run)."
 
       - name: Build dictionary-pack.json.gz (< 80 MB)
+        env:
+          HF_HOME: ~/.cache/lexicon_build_cache/hf
+          TOKENIZERS_PARALLELISM: "false"
         run: |
+          mkdir -p "$HF_HOME"
           python3 .github/scripts/build_dictionary_pack.py \
             --out dictionary-pack.json.gz \
             --cache-dir "$HOME/.cache/lexicon_build_cache" \

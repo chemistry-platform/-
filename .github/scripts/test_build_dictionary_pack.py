@@ -1215,6 +1215,88 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertNotIn("ran", run_variants)
         self.assertTrue(bdp.normalize_arabic_key(words_map["run"]["senses"][0]["ar"]).startswith("يجري"))
 
+    def test_spring_quality_overrides_variants_idioms_and_function_words(self):
+        from collections import defaultdict
+        words_map = {
+            "spring": {
+                "word": "spring",
+                "lang": "en",
+                "rank": 400,
+                "variants": [
+                    {"word": "strain", "labelEn": "Alt. form", "labelAr": "صيغة بديلة"},
+                    {"word": "sprain", "labelEn": "Dialectal", "labelAr": "لهجة"},
+                ],
+                "senses": [
+                    {"pos": "verb", "def": "Release from custody", "ar": "وَثَبَ؛ قَفَزَ؛ أَشْتَمَ؛ أَطْلَقَ سَرَاحَ"},
+                    {"pos": "verb", "def": "Sense A copied", "ar": "وَثَبَ؛ قَفَزَ؛ أَحَاطَ؛ أَطْلَقَ سَرَاحَ"},
+                    {"pos": "verb", "def": "Sense B copied", "ar": "وَثَبَ؛ قَفَزَ؛ أَحَاطَ؛ أَطْلَقَ سَرَاحَ"},
+                    {"pos": "verb", "def": "Sense C copied", "ar": "وَثَبَ؛ قَفَزَ؛ أَحَاطَ؛ أَطْلَقَ سَرَاحَ"},
+                ],
+            }
+        }
+        rev = defaultdict(dict)
+        idioms_map = {}
+        bdp.apply_curated_core_words(words_map, rev, idioms_map=idioms_map)
+        bdp.apply_curated_idioms(idioms_map)
+        bdp.finalize_word_senses(words_map)
+
+        sp = words_map["spring"]
+        # C1: false variants strain/sprain removed
+        self.assertFalse(sp.get("variants"))
+        # A1: wrong token أشتم stripped and duplicated multi-item gloss cleared
+        for s in sp["senses"]:
+            ar_norm = bdp.normalize_arabic_key(s.get("ar") or "")
+            self.assertNotIn("اشتم", ar_norm)
+        self.assertIn("shortAr", sp)
+        # A3: essential function words populated with Arabic
+        for fw in ("the", "to", "of", "and", "in"):
+            self.assertIn(fw, words_map)
+            self.assertTrue(bdp.has_arabic(words_map[fw]["senses"][0]["ar"]))
+        # C3: spring idioms/phrasal verbs present with Arabic, definition, and example
+        for sp_id in ("spring up", "spring on", "spring chicken", "spring cleaning", "spring a leak"):
+            self.assertIn(sp_id, idioms_map)
+            self.assertTrue(bdp.has_arabic(idioms_map[sp_id]["ar"]))
+            self.assertTrue(idioms_map[sp_id]["ex"])
+        # A2: manual override fixes known bad MT sentences
+        tr = bdp.LocalRoundTripTranslator(enable_mt=False)
+        self.assertIn("الإِطَارُ", tr.translate_definition_verified("The tire sprang a leak."))
+        self.assertFalse(tr.last_used_mt)
+        self.assertIn("يَرْتَدُّ", tr.translate_definition_verified("Spring back; spring away from an impact."))
+
+    def test_correlative_ellipsis_proverbs_grammar_labels_and_unverified_idiom_counting(self):
+        # A7: correlative ellipsis legitimate; leading/trailing/garbled truncated rejected
+        self.assertFalse(bdp.has_ellipsis_truncation("Used in either ... or constructions."))
+        self.assertFalse(bdp.has_ellipsis_truncation("neither ... nor"))
+        self.assertTrue(bdp.has_ellipsis_truncation("...من ر ..."))
+        self.assertTrue(bdp.has_ellipsis_truncation("Incomplete example..."))
+
+        # A6: real proverbs are classified as proverbs and not dropped as noise
+        proverb = "a journey of a thousand miles begins with a single step"
+        self.assertTrue(bdp.is_proverb_phrase(proverb))
+        self.assertFalse(bdp.is_noise_or_mnemonic_idiom(proverb, "Every great undertaking starts with a small action."))
+
+        # C2: bare grammar label is rejected as standalone Arabic gloss
+        self.assertTrue(bdp.is_bare_grammar_label_ar("لازم"))
+        self.assertFalse(bdp.is_clean_arabic_gloss("لازم"))
+        self.assertFalse(bdp.is_clean_arabic_gloss("متعدٍّ"))
+
+        # A5: Arabic alternative spelling / plural of redirect detected
+        is_fo, base, *_ = bdp.extract_arabic_form_of_info("alternative spelling of كِتَاب")
+        self.assertTrue(is_fo)
+        self.assertEqual(base, "كِتَاب")
+        is_fo2, base2, *_ = bdp.extract_arabic_form_of_info("(dated) plural of بَيْت")
+        self.assertTrue(is_fo2)
+        self.assertEqual(base2, "بَيْت")
+
+        # A4: empty ar='' idioms counted in idioms_missing_arabic, NOT idioms_with_unverified_arabic
+        idioms_map = {
+            "empty idiom": {"phrase": "empty idiom", "def": "missing ar", "ar": "", "arStatus": "missing_arabic", "arabicVerified": False, "cat": "IDIOM"},
+            "unv idiom": {"phrase": "unv idiom", "def": "unverified non-empty", "ar": "تَعْبِير", "arStatus": "arabic_unverified", "arabicVerified": False, "cat": "IDIOM"},
+        }
+        rep = bdp.evaluate_pack_quality_gates({}, idioms_map, [], compressed_bytes=1024, compounds_list=[])
+        self.assertEqual(rep["idioms_missing_arabic"], 1)
+        self.assertEqual(rep["idioms_with_unverified_arabic"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

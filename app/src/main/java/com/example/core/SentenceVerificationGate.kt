@@ -47,8 +47,36 @@ object SentenceVerificationGate {
     )
     private val LATIN_WORD_REGEX = Regex("[A-Za-z]{2,}")
 
+    private val CORRELATIVE_ELLIPSIS_PATTERNS = listOf(
+        Regex("\\beither\\b[^.]{1,40}(?:\\.\\.\\.|\\u2026)[^.]{1,40}\\bor\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bneither\\b[^.]{1,40}(?:\\.\\.\\.|\\u2026)[^.]{1,40}\\bnor\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bfrom\\b[^.]{1,40}(?:\\.\\.\\.|\\u2026)[^.]{1,40}\\bto\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bnot\\s+only\\b[^.]{1,40}(?:\\.\\.\\.|\\u2026)[^.]{1,40}\\bbut\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bboth\\b[^.]{1,40}(?:\\.\\.\\.|\\u2026)[^.]{1,40}\\band\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bwhether\\b[^.]{1,40}(?:\\.\\.\\.|\\u2026)[^.]{1,40}\\bor\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bbetween\\b[^.]{1,40}(?:\\.\\.\\.|\\u2026)[^.]{1,40}\\band\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bas\\b[^.]{1,30}(?:\\.\\.\\.|\\u2026)[^.]{1,30}\\bas\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bso\\b[^.]{1,30}(?:\\.\\.\\.|\\u2026)[^.]{1,30}\\bthat\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bsuch\\b[^.]{1,30}(?:\\.\\.\\.|\\u2026)[^.]{1,30}\\bthat\\b", RegexOption.IGNORE_CASE),
+        Regex("\\btoo\\b[^.]{1,30}(?:\\.\\.\\.|\\u2026)[^.]{1,30}\\bto\\b", RegexOption.IGNORE_CASE),
+        Regex("\\bif\\b[^.]{1,40}(?:\\.\\.\\.|\\u2026)[^.]{1,40}\\bthen\\b", RegexOption.IGNORE_CASE),
+        Regex("(?:إما|إمّا|إِمَّا)\\s*[^.]{0,35}(?:\\.\\.\\.|\\u2026)[^.]{0,35}(?:أو|أَوْ)"),
+        Regex("(?:لا|لَا)\\s*[^.]{0,35}(?:\\.\\.\\.|\\u2026)[^.]{0,35}(?:ولا|وَلَا)"),
+        Regex("(?:من|مِنْ)\\s*[^.]{0,35}(?:\\.\\.\\.|\\u2026)[^.]{0,35}(?:إلى|إِلَى)"),
+        Regex("(?:سواء|سَوَاءٌ)\\s*[^.]{0,35}(?:\\.\\.\\.|\\u2026)[^.]{0,35}(?:أم|أَمْ)")
+    )
+
     fun hasEllipsisTruncation(text: String): Boolean {
-        return text.contains("...") || text.contains('\u2026')
+        val raw = text.trim()
+        if (raw.isEmpty() || (!raw.contains("...") && !raw.contains('\u2026'))) return false
+        if (raw.startsWith("...") || raw.startsWith("\u2026") || raw.endsWith("...") || raw.endsWith("\u2026")) {
+            return true
+        }
+        var masked = raw
+        for (pat in CORRELATIVE_ELLIPSIS_PATTERNS) {
+            masked = pat.replace(masked) { m -> m.value.replace("...", " ").replace("\u2026", " ") }
+        }
+        return masked.contains("...") || masked.contains('\u2026')
     }
 
     fun hasEmbeddedLatinWordInArabic(text: String): Boolean {

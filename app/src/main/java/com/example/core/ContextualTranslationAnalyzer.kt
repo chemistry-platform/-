@@ -164,6 +164,118 @@ object ContextualTranslationAnalyzer {
             exampleArabic = "انطلق رجال الإطفاء إلى العمل فور رنين جرس الإنذار."
         ),
         IdiomKnowledge(
+            phrase = "spring up",
+            englishMeaning = "to appear, grow, or develop suddenly and often unexpectedly",
+            arabicMeaning = "يَظْهَرُ فَجْأَةً؛ يَنْشَأُ بِسُرْعَةٍ",
+            example = "New cafes have sprung up all across the neighborhood.",
+            explanationArabic = "يُستعمل لوصف ظهور أو نشوء مبانٍ أو مشاريع أو أفكار جديدة بشكل مفاجئ وسريع.",
+            exampleArabic = "ظهرت مقاهٍ جديدة في مختلف أنحاء الحي."
+        ),
+        IdiomKnowledge(
+            phrase = "spring on",
+            englishMeaning = "to surprise someone with news, a request, or a question unexpectedly",
+            arabicMeaning = "يُفَاجِئُ شَخْصاً بـِ",
+            example = "Please don't spring extra tasks on the team right before closing.",
+            explanationArabic = "يعني مباغتة شخص بطلب أو خبر أو سؤال لم يكن مستعداً له.",
+            exampleArabic = "يرجى عدم مفاجأة الفريق بمهام إضافية قبيل نهاية الدوام."
+        ),
+        IdiomKnowledge(
+            phrase = "spring back",
+            englishMeaning = "to recover quickly or return to an original position or shape",
+            arabicMeaning = "يَرْتَدُّ؛ يَتَعَافَى بِسُرْعَةٍ",
+            example = "The branch sprang back once he let go of it.",
+            explanationArabic = "يعبّر عن الارتداد الفوري إلى الوضع الأصلي أو التعافي السريع بعد صدمة أو ضغط.",
+            exampleArabic = "ارتدّ الغصن إلى مكانه بمجرد أن أفْلته."
+        ),
+        IdiomKnowledge(
+            phrase = "spring from",
+            englishMeaning = "to originate from or be caused by something",
+            arabicMeaning = "يَنْبُعُ مِنْ؛ يَنْشَأُ عَنْ",
+            example = "Many misunderstandings spring from poor communication.",
+            explanationArabic = "يدل على أن شيئاً ما له أصل أو سبب مباشر ينبع منه.",
+            exampleArabic = "تنشأ كثير من حالات سوء الفهم عن ضعف التواصل."
+        ),
+        IdiomKnowledge(
+            phrase = "spring for",
+            englishMeaning = "to generously pay for something, especially as a treat",
+            arabicMeaning = "يَتَكَرَّمُ بِدَفْعِ ثَمَنِ؛ يَعْزِمُ عَلَى",
+            example = "She decided to spring for dinner to celebrate the promotion.",
+            explanationArabic = "تعبير غير رسمي يعني التبرّع بسخاء لدفع تكلفة شيء كضيافة أو مكافأة.",
+            exampleArabic = "قرّرت أن تتكرم بدفع حساب العشاء احتفالاً بالترقية."
+        ),
+        IdiomKnowledge(
+            phrase = "spring a leak",
+            englishMeaning = "to develop a hole or crack through which liquid or air escapes",
+            arabicMeaning = "يَثْقُبُ وَيُسَرِّبُ؛ يَبْدَأُ بِالتَّسَرُّبِ",
+            example = "The wooden boat sprang a leak miles from shore.",
+            explanationArabic = "يصف حدوث ثقب أو شق مفاجئ في إناء أو قارب أو إطار يسمح بتسرّب السائل أو الهواء.",
+            exampleArabic = "بدأ القارب الخشبي يُسرّب الماء على بُعد أميال من الشاطئ."
+        ),
+        IdiomKnowledge(
+            phrase = "spring chicken",
+            englishMeaning = "a young or inexperienced person (usually used negatively)",
+            arabicMeaning = "شَابٌّ يَافِعٌ؛ صَغِيرُ السِّنِّ",
+            example = "My grandfather is no spring chicken, yet he jogs every morning.",
+            explanationArabic = "يُقال غالباً في صيغة النفي للإشارة بأسلوب لطيف إلى أن الشخص لم يعد صغيراً في السن.",
+            exampleArabic = "لم يعد جدي شاباً يافعاً، ومع ذلك يركض كل صباح."
+        ),
+        IdiomKnowledge(
+            phrase = "no spring chicken",
+            englishMeaning = "no longer young",
+            arabicMeaning = "لَمْ يَعُدْ صَغِيرَ السِّنِّ",
+            example = "He is no spring chicken, so he prefers resting after lunch.",
+            explanationArabic = "تعبير اصطلاحي يعني أن المرء تقدّم به العمر ولم يعد في سن الشباب.",
+            exampleArabic = "لم يعد صغير السن، لذا يفضّل الاستراحة بعد الغداء."
+        ),
+        IdiomKnowledge(
+            phrase = "spring cleaning",
+            englishMeaning = "a thorough cleaning of a house or room, traditionally in spring",
+            arabicMeaning = "التَّنْظِيفُ الرَّبِيعِيُّ؛ تَنْظِيفٌ شَامِلٌ",
+            example = "We spent Saturday doing a deep spring cleaning of the kitchen.",
+            explanationArabic = "يشير إلى تنظيف وترتيب شامل وعميق للمنزل أو المكتب يُجرى عادةً في مطلع فصل الربيع.",
+            exampleArabic = "أمضينا يوم السبت في تنظيف المطبخ تنظيفاً شاملاً."
+        ),
+        IdiomKnowledge(
+            phrase = "spring to mind",
+            englishMeaning = "to come suddenly into one's thoughts or memory",
+            arabicMeaning = "يَتَبَادَرُ إِلَى الذِّهْنِ؛ يَخْطُرُ بِالْبَالِ",
+            example = "Cairo is the first city that springs to mind.",
+            explanationArabic = "يُستخدم عندما تخطر فكرة أو اسم أو ذكرى في ذهن الشخص بشكل تلقائي وفوري.",
+            exampleArabic = "القاهرة هي أول مدينة تتبادر إلى الذهن."
+        ),
+        IdiomKnowledge(
+            phrase = "spring to life",
+            englishMeaning = "to suddenly become active, lively, or animated",
+            arabicMeaning = "يَدِبُّ فِيهِ النَّشَاطُ؛ يَنْبِضُ بِالْحَيَاةِ",
+            example = "The quiet market springs to life right after sunrise.",
+            explanationArabic = "يعني تحوّل مكان أو شخص أو آلة من الهدوء أو السكون إلى الحيوية والنشاط فجأة.",
+            exampleArabic = "يدبّ النشاط في السوق الهادئة فور شروق الشمس."
+        ),
+        IdiomKnowledge(
+            phrase = "hope springs eternal",
+            englishMeaning = "people always continue to hope even in difficult circumstances",
+            arabicMeaning = "الأَمَلُ يَبْقَى مُتَجَدِّداً دَائِماً",
+            example = "Although the team lost again, hope springs eternal among the fans.",
+            explanationArabic = "مثل يعني أن الإنسان يظل متمسكاً بالأمل رغم الصعوبات والإخفاقات المتكررة.",
+            exampleArabic = "رغم خسارة الفريق مجدداً، يظل الأمل متجدداً لدى المشجعين."
+        ),
+        IdiomKnowledge(
+            phrase = "spring a surprise",
+            englishMeaning = "to announce or do something completely unexpected",
+            arabicMeaning = "يُفَجِّرُ مُفَاجَأَةً؛ يَأْتِي بِمُفَاجَأَةٍ",
+            example = "The coach sprang a surprise by starting the rookie.",
+            explanationArabic = "يعني القيام بخطوة أو إعلان أمر غير متوقع يُدهش الآخرين.",
+            exampleArabic = "فجّر المدرب مفاجأة بإشراك اللاعب الناشئ في التشكيلة الأساسية."
+        ),
+        IdiomKnowledge(
+            phrase = "spring in one's step",
+            englishMeaning = "a cheerful, energetic, and confident way of walking",
+            arabicMeaning = "خِفَّةٌ وَحَيَوِيَّةٌ فِي الْخُطْوَةِ",
+            example = "After hearing the good news, she walked with a spring in her step.",
+            explanationArabic = "يصف المشي بنشاط ومرح وثقة واضحة نتيجة شعور بالسعادة أو التفاؤل.",
+            exampleArabic = "بعد سماع الأخبار السارة، مشت بخفة وحيوية في خطواتها."
+        ),
+        IdiomKnowledge(
             phrase = "take action",
             englishMeaning = "to do something official or decisive to deal with a situation",
             arabicMeaning = "يَتَّخِذُ إِجْرَاءً؛ يَتَحَرَّكُ لِمُعَالَجَةِ الأَمْرِ",

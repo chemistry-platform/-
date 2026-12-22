@@ -833,9 +833,13 @@ _AR_LATIN_PAREN_RE = re.compile(
 )
 _AR_IPA_SLASH_RE = re.compile(r"\s*/[^/\n]{2,64}/")
 _AR_FORM_OF_RE = re.compile(
-    r"(?i)^(?:(?:inflection|plural|feminine|masculine|dual|diminutive|elative|verbal noun|masdar|"
-    r"active participle|passive participle|alternative spelling|alternative form|shortening|form|"
-    r"singular|collective|singulative|paucal|broken plural|sound plural)\s+of|"
+    r"(?i)^(?:(?:inflection|plural|feminine|masculine|dual|diminutive|elative|comparative|superlative|"
+    r"verbal noun|masdar|active participle|passive participle|alternative spelling|alternate spelling|"
+    r"alternative form|alternate form|variant|misspelling|obsolete spelling|dated spelling|"
+    r"nonstandard spelling|uncommon spelling|rare spelling|superseded spelling|shortening|clipping|"
+    r"abbreviation|contraction|initialism|form|singular|collective|singulative|paucal|"
+    r"broken plural|sound plural|feminine plural|masculine plural|past tense|non-past|imperative|"
+    r"apocopate|construct state|definite form|emphatic form|definite state)\s+of|"
     r"(?:first|second|third)[- ]person\s+[^:]*?\s+of)\s+([^\s:()/,;]+)(.*)$"
 )
 _AR_GRAMMAR_INFLECTION_LEAK_RE = re.compile(
@@ -956,7 +960,7 @@ def extract_arabic_form_of_info(gloss: str, sense_obj: dict = None) -> tuple:
     if form_of_refs and isinstance(form_of_refs[0], dict):
         base_ref = (form_of_refs[0].get("word") or "").strip()
 
-    raw = (gloss or "").strip()
+    raw = _strip_leading_paren_markers((gloss or "").strip())
     m = _AR_FORM_OF_RE.match(raw)
     if m or "form-of" in tags:
         cand_base = base_ref or (m.group(1) if m else "")
@@ -1244,9 +1248,42 @@ def is_inflected_phrasal_noise(phrase: str, first_def: str = "", all_senses_form
     return is_infl
 
 
+_CORRELATIVE_ELLIPSIS_PATTERNS = (
+    re.compile(r"\beither\s*(?:\.\.\.|…)\s*or\b", re.IGNORECASE),
+    re.compile(r"\bneither\s*(?:\.\.\.|…)\s*nor\b", re.IGNORECASE),
+    re.compile(r"\bfrom\s*(?:\.\.\.|…)\s*to\b", re.IGNORECASE),
+    re.compile(r"\bnot\s+only\s*(?:\.\.\.|…)\s*but\b", re.IGNORECASE),
+    re.compile(r"\bboth\s*(?:\.\.\.|…)\s*and\b", re.IGNORECASE),
+    re.compile(r"\bwhether\s*(?:\.\.\.|…)\s*or\b", re.IGNORECASE),
+    re.compile(r"\bbetween\s*(?:\.\.\.|…)\s*and\b", re.IGNORECASE),
+    re.compile(r"\bas\s*(?:\.\.\.|…)\s*as\b", re.IGNORECASE),
+    re.compile(r"\bso\s*(?:\.\.\.|…)\s*that\b", re.IGNORECASE),
+    re.compile(r"\bsuch\s*(?:\.\.\.|…)\s*that\b", re.IGNORECASE),
+    re.compile(r"\btoo\s*(?:\.\.\.|…)\s*to\b", re.IGNORECASE),
+    re.compile(r"\bif\s*(?:\.\.\.|…)\s*then\b", re.IGNORECASE),
+    re.compile(r"إِمَّا\s*(?:\.\.\.|…)\s*أَوْ|اما\s*(?:\.\.\.|…)\s*او"),
+    re.compile(r"لَا\s*(?:\.\.\.|…)\s*وَلَا|لا\s*(?:\.\.\.|…)\s*ولا"),
+    re.compile(r"مِنْ\s*(?:\.\.\.|…)\s*إِلَى|من\s*(?:\.\.\.|…)\s*الى|من\s*(?:\.\.\.|…)\s*إلى"),
+    re.compile(r"سَوَاءٌ\s*(?:\.\.\.|…)\s*أَمْ|سواء\s*(?:\.\.\.|…)\s*أم"),
+)
+
+
 def has_ellipsis_truncation(text: str) -> bool:
-    s = text or ""
-    return ("..." in s) or ("\u2026" in s)
+    """
+    Returns True ONLY for genuinely truncated text (leading/trailing ellipsis, broken fragments
+    like '...من ر ...', or unmatched ellipses). Allows legitimate correlative placeholders such
+    as 'either ... or', 'neither ... nor', 'from ... to', and Arabic 'إِمَّا ... أَوْ'.
+    """
+    s = (text or "").strip()
+    if not s or ("..." not in s and "\u2026" not in s):
+        return False
+    # Leading or trailing ellipsis is almost always truncation
+    if s.startswith("...") or s.startswith("\u2026") or s.endswith("...") or s.endswith("\u2026"):
+        return True
+    cleaned = s
+    for pat in _CORRELATIVE_ELLIPSIS_PATTERNS:
+        cleaned = pat.sub(" ", cleaned)
+    return ("..." in cleaned) or ("\u2026" in cleaned)
 
 
 def clean_text(text: str, max_len: int = 0) -> str:
@@ -1393,13 +1430,28 @@ def has_embedded_latin_word_in_arabic(text: str) -> bool:
     return False
 
 
+_BARE_GRAMMAR_AR_LABELS = frozenset({
+    "لازم", "متعد", "متعدٍ", "متعدٍّ", "فعل لازم", "فعل متعد", "فعل متعدٍ", "فعل متعدٍّ",
+    "مبني للمجهول", "مبني للمعلوم", "مفرد", "جمع", "مثنى", "مذكر", "مؤنث",
+    "صفة", "ظرف", "اسم", "فعل", "ضمير", "حرف جر", "أداة", "قابل للعد", "غير قابل للعد", "غير معدود",
+})
+
+
+def is_bare_grammar_label_ar(ar_text: str) -> bool:
+    raw = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", (ar_text or "").strip())
+    raw = raw.strip("()[].,;:!?؛ ")
+    return raw in _BARE_GRAMMAR_AR_LABELS
+
+
 def is_clean_arabic_gloss(ar_text: str, max_words: int = 6) -> bool:
     """
     Part A1: Rejects MT definition-style garbage, repeated Arabic words, paren/heading leaks,
-    unbalanced brackets, ellipsis truncation, and stray Latin inside Arabic slots.
+    bare grammar labels ('لازم', 'متعدٍّ'), unbalanced brackets, ellipsis truncation, and stray Latin.
     """
     t = (ar_text or "").strip()
     if not t or not has_arabic(t) or has_ellipsis_truncation(t):
+        return False
+    if is_bare_grammar_label_ar(t):
         return False
     if t.startswith("(") or t.startswith("["):
         return False
@@ -1416,6 +1468,8 @@ def is_clean_arabic_gloss(ar_text: str, max_words: int = 6) -> bool:
     if not parts:
         return False
     for p in parts:
+        if is_bare_grammar_label_ar(p):
+            return False
         words = [w for w in p.split() if w.strip()]
         if len(words) == 0 or len(words) > max_words:
             return False
@@ -2274,16 +2328,54 @@ def is_useful_conversational_phrase(phrase: str, pos: str = "", eng_def: str = "
     return False
 
 
+_PROVERB_PREFIXES_OR_SUBSTRINGS = (
+    "a journey of a thousand miles", "a stitch in time", "actions speak louder",
+    "better late than never", "don't count your chickens", "every cloud has",
+    "where there's a will", "where there is a will", "you can't judge",
+    "when in rome", "the early bird", "too many cooks", "a bird in the hand",
+    "all that glitters", "absence makes the heart", "beauty is in the eye",
+    "barking dogs", "beggars can't be", "curiosity killed", "easy come",
+    "fortune favors", "fortune favours", "haste makes waste", "honesty is the best",
+    "laughter is the best", "look before you leap", "necessity is the mother",
+    "no pain no gain", "no pain, no gain", "practice makes perfect",
+    "rome wasn't built", "slow and steady", "strike while the iron",
+    "the grass is always", "the pen is mightier", "two heads are better",
+    "what goes around", "a rolling stone", "blood is thicker than water",
+    "do unto others", "good fences make", "hope springs eternal",
+    "if it ain't broke", "it takes two to tango", "knowledge is power",
+    "money doesn't grow", "never put off", "out of sight, out of mind",
+    "people who live in glass houses", "silence is golden", "time heals all wounds",
+    "time is money", "you reap what you sow", "a leopard cannot change",
+    "appetite comes with eating", "big fish eat little fish",
+)
+
+
+def is_proverb_phrase(phrase: str, eng_def: str = "", tags: set = None, pos: str = "") -> bool:
+    p = re.sub(r"\s+", " ", (phrase or "").strip().lower()).strip(" .!")
+    if not p:
+        return False
+    tset = {str(t).lower() for t in (tags or ())}
+    if pos == "proverb" or "proverb" in tset:
+        return True
+    d = (eng_def or "").lower()
+    if "proverb" in d or "saying that" in d or "adage" in d:
+        return True
+    return any(pat in p for pat in _PROVERB_PREFIXES_OR_SUBSTRINGS)
+
+
 def is_noise_or_mnemonic_idiom(phrase: str, eng_def: str = "", tags: set = None, pos: str = "") -> bool:
     """
     Filters out mnemonics ('all cows eat grass'), memes ('Leopards Eating People's Faces Party'),
     song/band/album/film titles, proper nouns, and sentence fragments that are not true idioms.
+    Preserves real proverbs so they are classified as PROVERB instead of rejected as noise.
     """
     p = re.sub(r"\s+", " ", (phrase or "").strip().lower())
     if not p or p in CURATED_ALL_IDIOM_KEYS:
         return False
     if p in NOISE_MNEMONIC_PHRASES:
         return True
+    if is_proverb_phrase(p, eng_def=eng_def, tags=tags, pos=pos):
+        return False
     d = (eng_def or "").lower()
     tset = {str(t).lower() for t in (tags or ())}
     if pos in PROPER_NOUN_POS or ("proper noun" in tset and p not in CURATED_ALL_IDIOM_KEYS):
@@ -2302,7 +2394,7 @@ def is_noise_or_mnemonic_idiom(phrase: str, eng_def: str = "", tags: set = None,
         return True
     if ("scots" in tset or "(scots)" in d or "dialectal" in d) and "idiom" not in tset and "idiomatic" not in tset:
         return True
-    if len(p.split()) > 9 and not (pos == "proverb" or ("proverb" in tset) or ("idiom" in tset) or ("idiomatic" in tset)):
+    if len(p.split()) > 12 and not (pos == "proverb" or ("proverb" in tset) or ("idiom" in tset) or ("idiomatic" in tset)):
         return True
     return False
 
@@ -2757,7 +2849,8 @@ CURATED_CORE_WORDS = {
             ("noun", "نَابِضٌ؛ زُنْبُرُكٌ", "An elastic metal coil that returns to shape after being compressed or stretched.", "لَوْلَبٌ مَعْدِنِيٌّ مَرِنٌ يَعُودُ إِلَى شَكْلِهِ بَعْدَ ضَغْطِهِ.", "A broken mattress spring needs quick replacement.", "يَحْتَاجُ النَّابِضُ الْمَكْسُورُ فِي الْمَرْتَبَةِ إِلَى اسْتِبْدَالٍ سَرِيعٍ."),
             ("noun", "نَبْعُ مَاءٍ؛ عَيْنٌ", "A natural source where groundwater flows out of the earth.", "مَصْدَرٌ طَبِيعِيٌّ يَتَدَفَّقُ مِنْهُ الْمَاءُ مِنَ الْأَرْضِ.", "We filled bottles from the cold mountain spring.", "مَلَأْنَا الزُّجَاجَاتِ مِنْ نَبْعِ الْمَاءِ الْجَبَلِيِّ الْبَارِدِ."),
             ("noun", "وَثْبَةٌ؛ قَفْزَةٌ", "A sudden jump or upward leap.", "قَفْزَةٌ أَوْ وَثْبَةٌ سَرِيعَةٌ إِلَى الْأَعْلَى.", "With one spring the deer cleared the low fence.", "تَجَاوَزَ الْغَزَالُ السِّيَاجَ الْمُنْخَفِضَ بِوَثْبَةٍ وَاحِدَةٍ."),
-            ("noun", "مُرُونَةٌ؛ حَيَوِيَّةٌ", "Elastic energy or buoyant lightness of step.", "مُرُونَةٌ وَخِفَّةٌ فِي الْحَرَكَةِ أَوِ الْخَطْوَةِ.", "She walked home with a light spring in her step.", "مَشَتْ إِلَى الْمَنْزِلِ بِخِفَّةٍ وَحَيَوِيَّةٍ فِي خُطُوَاتِهَا."),
+            ("noun", "مُرُونَةٌ؛ ارْتِدَادٌ", "Elasticity or the ability to return to original shape.", "الْمُرُونَةُ وَالْقُدْرَةُ عَلَى الْعَوْدَةِ إِلَى الشَّكْلِ الأَصْلِيِّ.", "Good shoes give the runner extra spring.", "تَمْنَحُ الأَحْذِيَةُ الْجَيِّدَةُ الْعَدَّاءَ مُرُونَةً إِضَافِيَّةً."),
+            ("noun", "خِفَّةٌ؛ حَيَوِيَّةٌ", "A light, bouncy movement or step.", "حَرَكَةٌ أَوْ خُطْوَةٌ خَفِيفَةٌ مَرِنَةٌ.", "She walked home with a light spring in her step.", "مَشَتْ إِلَى الْمَنْزِلِ بِخِفَّةٍ وَحَيَوِيَّةٍ فِي خُطُوَاتِهَا."),
             ("adjective", "رَبِيعِيٌّ", "Relating to, occurring in, or characteristic of the season of spring.", "مُتَعَلِّقٌ بِفَصْلِ الرَّبِيعِ أَوْ خَاصٌّ بِهِ.", "They scheduled the annual spring cleaning this weekend.", "حَدَّدُوا مَوْعِدَ التَّنْظِيفِ الرَّبِيعِيِّ السَّنَوِيِّ نِهَايَةَ هَذَا الْأُسْبُوعِ."),
         ]),
         "synonyms": ["leap", "jump", "bound", "coil", "fountain", "season"],
@@ -3481,12 +3574,103 @@ def _extract_concise_arabic_gloss(exp_ar: str) -> str:
     return ""
 
 
+MANUAL_OVERRIDES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "manual_ar_overrides.json")
+
+
+def load_manual_ar_overrides() -> dict:
+    try:
+        if os.path.exists(MANUAL_OVERRIDES_PATH):
+            with open(MANUAL_OVERRIDES_PATH, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data, dict):
+                return data
+    except Exception as exc:
+        print(f"[overrides] Warning: failed to load manual_ar_overrides.json ({exc})")
+    return {}
+
+
+MANUAL_AR_OVERRIDES = load_manual_ar_overrides()
+BAD_SENSE_AR_BY_HEADWORD = {
+    k.lower(): {re.sub(r"[\u064B-\u065F\u0670]", "", v) for v in vals}
+    for k, vals in (MANUAL_AR_OVERRIDES.get("bad_sense_ar_by_headword") or {}).items()
+}
+FALSE_DIALECT_VARIANTS_BY_HEADWORD = {
+    k.lower(): {v.lower() for v in vals}
+    for k, vals in (MANUAL_AR_OVERRIDES.get("false_dialect_variants_by_headword") or {}).items()
+}
+EXACT_EN_TO_AR_OVERRIDES = {
+    k.strip().lower().rstrip("."): v
+    for k, v in (MANUAL_AR_OVERRIDES.get("exact_en_to_ar") or {}).items()
+    if isinstance(k, str) and isinstance(v, str)
+}
+FUNCTION_WORDS_CORE = MANUAL_AR_OVERRIDES.get("function_words") or {}
+
+
+def _is_plausible_dialect_variant(headword: str, variant_word: str, label_en: str = "") -> bool:
+    hw = (headword or "").strip().lower()
+    vw = (variant_word or "").strip().lower()
+    if not hw or not vw or hw == vw:
+        return False
+    if vw in {"rin", "rins", "rinning", "rinned"} or "scots" in (label_en or "").lower():
+        return False
+    if vw in FALSE_DIALECT_VARIANTS_BY_HEADWORD.get(hw, set()):
+        return False
+    if IRREGULAR_INFLECTED_TO_BASE.get(vw) == hw:
+        return False
+    # Allow hyphenation / spacing variants ("hand-made" vs "handmade")
+    if re.sub(r"[-\s']", "", hw) == re.sub(r"[-\s']", "", vw):
+        return True
+    # Allow standard UK/US spelling pairs (-ise/-ize, -our/-or, -re/-er, -yse/-yze, double l)
+    norm_hw = re.sub(r"our$", "or", re.sub(r"ise$", "ize", re.sub(r"yse$", "yze", re.sub(r"re$", "er", hw))))
+    norm_vw = re.sub(r"our$", "or", re.sub(r"ise$", "ize", re.sub(r"yse$", "yze", re.sub(r"re$", "er", vw))))
+    if norm_hw == norm_vw:
+        return True
+    # Require explicit regional/spelling label if different base spelling, and small edit distance
+    lbl_low = (label_en or "").lower()
+    has_explicit_dialect = any(t in lbl_low for t in ("british", "american", "uk", "us", "australian", "canadian", "spelling", "regional"))
+    if not has_explicit_dialect and lbl_low in ("", "alt. form", "alternative form", "dialectal", "nonstandard form"):
+        # Reject unrelated distinct words sharing only a few letters (e.g. strain/sprain for spring)
+        if abs(len(hw) - len(vw)) > 1:
+            return False
+        # Compute simple Levenshtein distance
+        prev = list(range(len(vw) + 1))
+        for i, ch1 in enumerate(hw, start=1):
+            cur = [i]
+            for j, ch2 in enumerate(vw, start=1):
+                cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (0 if ch1 == ch2 else 1)))
+            prev = cur
+        if prev[-1] > 1:
+            return False
+    return True
+
+
+def _strip_bad_sense_ar_tokens(headword: str, ar_text: str) -> str:
+    bad_set = BAD_SENSE_AR_BY_HEADWORD.get((headword or "").strip().lower())
+    if not bad_set or not ar_text:
+        return ar_text
+    kept = []
+    for part in re.split(r"[؛;]", ar_text):
+        p = part.strip()
+        if not p:
+            continue
+        p_norm = re.sub(r"[\u064B-\u065F\u0670]", "", p)
+        if p_norm in bad_set:
+            continue
+        kept.append(p)
+    return "؛ ".join(kept)
+
+
 class LocalRoundTripTranslator:
     """
-    Translates English sense definitions / idiom explanations / examples into Arabic using
-    offline OPUS-MT (`argostranslate`, MIT) ONLY and verifies every translation via an AR->EN
-    round-trip semantic + script check. Never translates bare headwords.
+    Translates English sense definitions / idiom explanations / examples into Arabic using:
+      1) Verified manual overrides (manual_ar_overrides.json, CC0-1.0)
+      2) Optional free open Hugging Face model `Helsinki-NLP/opus-mt-tc-big-en-ar` (CC-BY-4.0)
+         when `transformers` + `sentencepiece` are installed in CI
+      3) Fallback offline OPUS-MT (`argostranslate`, MIT)
+    Verifies every MT output via AR->EN round-trip semantic + script check and labels MT outputs.
     """
+
+    HF_EN_AR_MODEL = "Helsinki-NLP/opus-mt-tc-big-en-ar"  # License: CC-BY-4.0
 
     def __init__(
         self,
@@ -3495,8 +3679,11 @@ class LocalRoundTripTranslator:
         wall_budget_seconds: float = DEFAULT_MT_WALL_SECONDS,
     ):
         self.available = False
+        self.backend_name = "none"
         self.en_to_ar = None
         self.ar_to_en = None
+        self.hf_tok = None
+        self.hf_model = None
         self.cache = {}
         self.cache_path = cache_path or ""
         self.wall_budget_seconds = float(wall_budget_seconds or 0.0)
@@ -3505,9 +3692,28 @@ class LocalRoundTripTranslator:
         self._dirty_writes = 0
         self.translated_ok = 0
         self.rejected_round_trip = 0
+        self.last_used_mt = False
         self._load_cache()
         if enable_mt:
+            self._init_hf_opus_big()
             self._init_argos()
+
+    def _init_hf_opus_big(self):
+        try:
+            if os.environ.get("ALMAKHZANJI_DISABLE_HF_MT", "") == "1":
+                return
+            from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+            print(f"[mt] Loading {self.HF_EN_AR_MODEL} (CC-BY-4.0) for higher-accuracy EN->AR...")
+            self.hf_tok = AutoTokenizer.from_pretrained(self.HF_EN_AR_MODEL)
+            self.hf_model = AutoModelForSeq2SeqLM.from_pretrained(self.HF_EN_AR_MODEL)
+            self.hf_model.eval()
+            self.available = True
+            self.backend_name = "opus-mt-tc-big-en-ar"
+            print(f"[mt] Loaded {self.HF_EN_AR_MODEL} successfully.")
+        except Exception as exc:
+            self.hf_tok = None
+            self.hf_model = None
+            print(f"[mt] HF {self.HF_EN_AR_MODEL} unavailable ({exc}); will use Argos OPUS-MT if installed.")
 
     def _load_cache(self):
         if not self.cache_path or not os.path.exists(self.cache_path):
@@ -3560,6 +3766,8 @@ class LocalRoundTripTranslator:
                 self.ar_to_en = ar_lang.get_translation(en_lang)
                 if self.en_to_ar and self.ar_to_en:
                     self.available = True
+                    if self.backend_name == "none":
+                        self.backend_name = "argos-opus-mt"
                     print("[mt] Offline Argos EN<->AR round-trip translator ready.")
         except Exception as exc:
             print(f"[mt] Offline Argos translator unavailable ({exc}); relying on curated/Wiktionary/OMWN sources.")
@@ -3629,22 +3837,52 @@ class LocalRoundTripTranslator:
             return False
         return True
 
-    def translate_definition_verified(self, definition_en: str, domain_hint: str = "") -> str:
+    def _run_en_to_ar(self, src: str) -> str:
+        if self.hf_model is not None and self.hf_tok is not None:
+            import torch
+            with torch.no_grad():
+                enc = self.hf_tok([src], return_tensors="pt", truncation=True, max_length=128)
+                gen = self.hf_model.generate(**enc, max_new_tokens=96, num_beams=2)
+                return clean_text(self.hf_tok.batch_decode(gen, skip_special_tokens=True)[0], 180)
+        if self.en_to_ar is not None:
+            return clean_text(self.en_to_ar.translate(src), 180)
+        return ""
+
+    def translate_definition_verified(
+        self,
+        definition_en: str,
+        domain_hint: str = "",
+        headword: str = "",
+        pos_hint: str = "",
+    ) -> str:
         """
-        Translates an English sense definition or example sentence into Arabic, verifies it
-        with AR->EN round-trip check, honors domain glossary terms when applicable, and
-        applies selective Arabic diacritization + Bidi isolation.
-        Returns "" if unavailable or round-trip fails.
+        Translates an English sense definition or example sentence into Arabic:
+        1) Checks manual_ar_overrides.json first (no MT flag).
+        2) Checks domain glossary.
+        3) Uses HF opus-mt-tc-big-en-ar (CC-BY-4.0) or Argos OPUS-MT (MIT) with AR->EN verification.
         """
+        self.last_used_mt = False
         src = clean_text(definition_en, 180)
         if not src:
             return ""
-        cache_key = f"{domain_hint}|{src}"
+        low_src = src.strip().lower().rstrip(".")
+        if low_src in EXACT_EN_TO_AR_OVERRIDES:
+            return isolate_bidi_latin(EXACT_EN_TO_AR_OVERRIDES[low_src])
+        cache_key = f"{domain_hint}|{pos_hint}|{src}"
         if cache_key in self.cache:
             cached = self.cache[cache_key]
-            return cached.get("exp", "") if isinstance(cached, dict) else str(cached or "")
+            val = cached.get("exp", "") if isinstance(cached, dict) else str(cached or "")
+            if val:
+                self.last_used_mt = True
+            return val
+        legacy_key = f"{domain_hint}|{src}"
+        if legacy_key in self.cache:
+            cached = self.cache[legacy_key]
+            val = cached.get("exp", "") if isinstance(cached, dict) else str(cached or "")
+            if val:
+                self.last_used_mt = True
+            return val
         if domain_hint and domain_hint in DOMAIN_GLOSSARY:
-            low_src = src.strip().lower().rstrip(".")
             if low_src in DOMAIN_GLOSSARY[domain_hint]:
                 val = isolate_bidi_latin(DOMAIN_GLOSSARY[domain_hint][low_src])
                 self.cache[cache_key] = val
@@ -3652,37 +3890,63 @@ class LocalRoundTripTranslator:
         if not self.available or not self._within_budget():
             return ""
         try:
-            cand_ar = clean_text(self.en_to_ar.translate(src), 180)
+            # Provide headword/POS context for ultra-short definitions where MT lacks context.
+            src_words = src.split()
+            use_ctx_prefix = bool(headword and pos_hint and len(src_words) <= 3 and not src.endswith("."))
+            mt_input = f"{headword} ({pos_hint}): {src}" if use_ctx_prefix else src
+            cand_ar = self._run_en_to_ar(mt_input)
+            if use_ctx_prefix and cand_ar and ":" in cand_ar:
+                after_colon = cand_ar.split(":", 1)[1].strip()
+                if after_colon and has_arabic(after_colon):
+                    cand_ar = after_colon
             if not cand_ar or not has_arabic(cand_ar):
                 self.cache[cache_key] = ""
                 self._dirty_writes += 1
                 self.rejected_round_trip += 1
                 return ""
-            back_en = clean_text(self.ar_to_en.translate(cand_ar), 180)
-            if self.verify_round_trip(src, cand_ar, back_en):
-                diac = isolate_bidi_latin(selective_diacritize_arabic(cand_ar))
-                self.cache[cache_key] = diac
+            if self.ar_to_en is not None:
+                back_en = clean_text(self.ar_to_en.translate(cand_ar), 180)
+                if not self.verify_round_trip(src, cand_ar, back_en):
+                    self.cache[cache_key] = ""
+                    self._dirty_writes += 1
+                    self.rejected_round_trip += 1
+                    return ""
+            elif not is_clean_arabic_explanation(cand_ar, max_words=32):
+                self.cache[cache_key] = ""
                 self._dirty_writes += 1
-                self.translated_ok += 1
-                if self._dirty_writes >= 250:
-                    self.save_cache()
-                return diac
-            self.cache[cache_key] = ""
+                self.rejected_round_trip += 1
+                return ""
+            diac = isolate_bidi_latin(selective_diacritize_arabic(cand_ar))
+            self.cache[cache_key] = diac
             self._dirty_writes += 1
-            self.rejected_round_trip += 1
-            return ""
+            self.translated_ok += 1
+            self.last_used_mt = True
+            if self._dirty_writes >= 250:
+                self.save_cache()
+            return diac
         except Exception:
             self.cache[cache_key] = ""
             self._dirty_writes += 1
             self.rejected_round_trip += 1
             return ""
 
-    def translate_definition_and_gloss_verified(self, definition_en: str, domain_hint: str = "") -> tuple:
+    def translate_definition_and_gloss_verified(
+        self,
+        definition_en: str,
+        domain_hint: str = "",
+        headword: str = "",
+        pos_hint: str = "",
+    ) -> tuple:
         """
-        Returns `(verified_exp_ar, concise_verified_ar_gloss)` using cached/live round-trip MT.
+        Returns `(verified_exp_ar, concise_verified_ar_gloss)` using manual overrides or cached/live MT.
         Never forces unverified or dirty text into `concise_verified_ar_gloss`.
         """
-        exp_ar = self.translate_definition_verified(definition_en, domain_hint=domain_hint)
+        exp_ar = self.translate_definition_verified(
+            definition_en,
+            domain_hint=domain_hint,
+            headword=headword,
+            pos_hint=pos_hint,
+        )
         gloss_ar = _extract_concise_arabic_gloss(exp_ar) if exp_ar else ""
         if not gloss_ar and self.available:
             # Retry shorter primary clause (e.g. before ';') when full sentence fails or exceeds max words
@@ -4093,7 +4357,7 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
                         }
                     continue
                 eng_gloss = sanitize_arabic_entry_english_gloss(raw_g0)
-                if not eng_gloss:
+                if not eng_gloss or has_ellipsis_truncation(eng_gloss):
                     continue
                 all_sense_glosses.append(eng_gloss)
                 ar_senses.append({"pos": pos, "def": eng_gloss, "ar": voc_word})
@@ -4238,7 +4502,21 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
             continue
         resolved_base = base_entry.get("word") or base_str
         base_short = list(base_entry.get("shortEn") or [])
-        base_senses = [dict(bs) for bs in (base_entry.get("senses") or [])[:3]]
+        base_senses = []
+        for bs in (base_entry.get("senses") or []):
+            bd = (bs.get("def") or "").strip()
+            if (
+                not bd
+                or _RAW_INFLECTION_LEAK_RE.search(bd)
+                or has_ellipsis_truncation(bd)
+                or extract_arabic_form_of_info(bd)[0]
+            ):
+                continue
+            base_senses.append(dict(bs))
+            if len(base_senses) >= 3:
+                break
+        if not base_senses and not base_short:
+            continue
         words_map[f_key] = {
             "word": voc_form,
             "lang": "ar",
@@ -4602,18 +4880,24 @@ def process_kaikki_english(
                             if clean_aw and clean_aw not in matched_ar:
                                 matched_ar.append(clean_aw)
                 if not matched_ar and tr_by_sense:
-                    def_toks = LocalRoundTripTranslator._content_tokens(eng_def)
+                    hw_toks = {lower}
+                    def_toks = LocalRoundTripTranslator._content_tokens(eng_def) - hw_toks
                     if def_toks:
                         scored_keys = []
                         for skey, slist in tr_by_sense.items():
                             if not skey:
                                 continue
-                            stok = LocalRoundTripTranslator._content_tokens(skey)
+                            stok = LocalRoundTripTranslator._content_tokens(skey) - hw_toks
+                            if not stok:
+                                continue
                             ov = len(def_toks & stok)
-                            if ov >= 1:
-                                scored_keys.append((ov, slist))
-                        scored_keys.sort(key=lambda x: -x[0])
-                        for _ov, slist in scored_keys[:1]:
+                            score = ov / max(1, min(len(def_toks), len(stok)))
+                            # Strict sense matching: avoid copying a broad translation list onto unrelated senses
+                            strict_match = (ov >= 2 and score >= 0.45) or (len(stok) <= 2 and ov == len(stok) and score >= 0.5)
+                            if strict_match:
+                                scored_keys.append((score, ov, slist))
+                        scored_keys.sort(key=lambda x: (-x[0], -x[1]))
+                        for _sc, _ov, slist in scored_keys[:1]:
                             for aw in slist:
                                 clean_aw = filter_clean_arabic_gloss_parts(aw, max_items=1)
                                 if clean_aw and clean_aw not in matched_ar:
@@ -4636,7 +4920,7 @@ def process_kaikki_english(
                     if clean_aw:
                         matched_ar.append(clean_aw)
 
-                ar_str = filter_clean_arabic_gloss_parts("؛ ".join(matched_ar[:4]), max_items=4)
+                ar_str = _strip_bad_sense_ar_tokens(lower, filter_clean_arabic_gloss_parts("؛ ".join(matched_ar[:4]), max_items=4))
                 if ar_str and not first_ar_meaning:
                     first_ar_meaning = ar_str
 
@@ -4969,7 +5253,7 @@ def process_kaikki_english(
     for target_base, var_word, lbl_en, lbl_ar in deferred_variant_chips:
         t_low = target_base.lower()
         v_low = var_word.strip().lower()
-        if not v_low or v_low in {"rin", "rins", "rinning", "rinned"} or "scots" in (lbl_en or "").lower():
+        if not v_low or not _is_plausible_dialect_variant(t_low, v_low, lbl_en):
             continue
         if IRREGULAR_INFLECTED_TO_BASE.get(v_low) == t_low:
             continue
@@ -5201,18 +5485,22 @@ def enrich_with_wordnet_and_omwn(
             if (s.get("ar") or "").strip():
                 continue
             pos_full = normalize_pos_tag(s.get("pos") or "word")
-            s_toks = LocalRoundTripTranslator._content_tokens(s.get("def") or "")
+            hw_toks = {lower}
+            s_toks = LocalRoundTripTranslator._content_tokens(s.get("def") or "") - hw_toks
             best_syn_ar = ""
             best_score = 0.0
             for hint_toks, hint_ar in omwn_synset_hints.get((lower, pos_full), []):
-                if not s_toks or not hint_toks:
+                h_toks = set(hint_toks) - hw_toks
+                if not s_toks or not h_toks:
                     continue
-                ov = len(s_toks & hint_toks)
-                if ov >= 1:
-                    sc = ov / min(len(s_toks), len(hint_toks)) + ov / len(s_toks | hint_toks)
-                    if sc > best_score:
-                        best_score = sc
-                        best_syn_ar = hint_ar
+                ov = len(s_toks & h_toks)
+                sc = ov / min(len(s_toks), len(h_toks)) + ov / len(s_toks | h_toks)
+                strict_match = (ov >= 2 and sc >= 0.75) or (len(h_toks) <= 2 and ov == len(h_toks) and sc >= 0.9)
+                if strict_match and sc > best_score:
+                    best_score = sc
+                    best_syn_ar = hint_ar
+            if best_syn_ar:
+                best_syn_ar = _strip_bad_sense_ar_tokens(lower, best_syn_ar)
             if best_syn_ar:
                 s["ar"] = best_syn_ar
                 s["verified"] = True
@@ -5344,8 +5632,7 @@ def apply_curated_core_words(words_map: dict, reverse_ar: dict, idioms_map: dict
                     or vw_l in seen_vw
                     or vw_l in e_forms_low
                     or IRREGULAR_INFLECTED_TO_BASE.get(vw_l) == w_key
-                    or vw_l in {"rin", "rins", "rinning", "rinned"}
-                    or "scots" in lbl_l
+                    or not _is_plausible_dialect_variant(w_key, vw, lbl_l)
                 ):
                     continue
                 seen_vw.add(vw_l)
@@ -5403,6 +5690,41 @@ def apply_curated_core_words(words_map: dict, reverse_ar: dict, idioms_map: dict
                 old_s["_src_idx"] = max(int(old_s.get("_src_idx", 100)), len(meta["senses"]))
                 new_senses.append(old_s)
         entry["senses"] = new_senses[:MAX_SENSES_PER_WORD]
+
+    # Ensure core English function words (the, to, of, and, in, ...) always have verified Arabic senses
+    for fw_idx, (fw_key, fw_senses) in enumerate(FUNCTION_WORDS_CORE.items(), start=1):
+        fw_entry = words_map.setdefault(fw_key, {"word": fw_key, "lang": "en", "rank": min(100, fw_idx), "senses": []})
+        existing_senses = fw_entry.get("senses") or []
+        has_verified_ar = any((s.get("ar") or "").strip() and has_arabic(s.get("ar") or "") for s in existing_senses[:3])
+        if not existing_senses or not has_verified_ar:
+            curated_fw = []
+            seen_fw_def = set()
+            for idx_fs, fs in enumerate(fw_senses):
+                f_copy = {
+                    "pos": fs.get("pos") or "word",
+                    "ar": isolate_bidi_latin(fs.get("ar") or ""),
+                    "def": fs.get("def") or "",
+                    "verified": True,
+                    "_src_idx": idx_fs,
+                }
+                if fs.get("ex"):
+                    f_copy["examples"] = [fs["ex"]]
+                    if fs.get("exAr"):
+                        f_copy["exAr"] = [isolate_bidi_latin(fs["exAr"])]
+                curated_fw.append(f_copy)
+                seen_fw_def.add((f_copy["def"]).strip().lower())
+            for old_s in existing_senses:
+                od = (old_s.get("def") or "").strip().lower()
+                if od and od not in seen_fw_def and (old_s.get("ar") or "").strip():
+                    seen_fw_def.add(od)
+                    curated_fw.append(old_s)
+            fw_entry["senses"] = curated_fw[:MAX_SENSES_PER_WORD]
+        else:
+            for s in existing_senses[:3]:
+                if not (s.get("ar") or "").strip() and fw_senses:
+                    s["ar"] = isolate_bidi_latin(fw_senses[0].get("ar") or "")
+                    s["verified"] = True
+
 
 
 def enrich_and_prune_coverage(
@@ -5493,7 +5815,7 @@ def enrich_and_prune_coverage(
 
         entry["senses"] = trimmed_senses
 
-    def _fill_sense_via_mt(s: dict, domain_hint: str = "") -> bool:
+    def _fill_sense_via_mt(s: dict, domain_hint: str = "", headword: str = "") -> bool:
         def_text = (s.get("def") or "").strip()
         if not def_text:
             return False
@@ -5501,17 +5823,31 @@ def enrich_and_prune_coverage(
         need_exp = not (s.get("expAr") or "").strip()
         if not need_ar and not need_exp:
             return False
-        verified_exp, concise_ar = translator.translate_definition_and_gloss_verified(def_text, domain_hint=domain_hint)
+        pos_hint = normalize_pos_tag(s.get("pos") or "")
+        verified_exp, concise_ar = translator.translate_definition_and_gloss_verified(
+            def_text,
+            domain_hint=domain_hint,
+            headword=headword,
+            pos_hint=pos_hint,
+        )
+        used_mt = bool(translator.last_used_mt)
         changed = False
         if need_exp and verified_exp:
             clean_mt_exp, _ = repair_arabic_explanation(verified_exp)
             if clean_mt_exp:
                 s["expAr"] = clean_mt_exp
+                if used_mt:
+                    s["expArSource"] = "mt"
                 changed = True
         if need_ar and concise_ar and is_clean_arabic_gloss(concise_ar, max_words=6):
-            s["ar"] = concise_ar
-            s["verified"] = True
-            changed = True
+            cleaned_concise = _strip_bad_sense_ar_tokens(headword, concise_ar)
+            if cleaned_concise:
+                s["ar"] = cleaned_concise
+                s["verified"] = True
+                if used_mt:
+                    s["arSource"] = "mt"
+                    s["arIsMachine"] = True
+                changed = True
         return changed
 
     # Two-pass prioritized round-trip MT across kept senses (using cache even if Argos isn't installed)
@@ -5526,7 +5862,7 @@ def enrich_and_prune_coverage(
                 if translator.available and not translator._within_budget() and not translator.cache:
                     break
                 domain = translator.infer_domain(s.get("_tags") or s.get("tags") or s.get("def") or "")
-                if _fill_sense_via_mt(s, domain_hint=domain):
+                if _fill_sense_via_mt(s, domain_hint=domain, headword=key):
                     counters["mt_filled_senses"] += 1
                     mt_senses_used += 1
 
@@ -5552,7 +5888,7 @@ def enrich_and_prune_coverage(
                     if translator.wall_budget_seconds > 0 and (time.monotonic() - translator.start_time) > (translator.wall_budget_seconds * 0.65):
                         break
                     domain = translator.infer_domain(s.get("_tags") or s.get("tags") or s.get("def") or "")
-                    if _fill_sense_via_mt(s, domain_hint=domain):
+                    if _fill_sense_via_mt(s, domain_hint=domain, headword=key):
                         counters["mt_filled_senses"] += 1
                         mt_senses_used += 1
         translator.save_cache()
@@ -5617,6 +5953,9 @@ def enrich_and_prune_coverage(
             idioms_map.pop(phrase, None)
             counters["removed_noise_idioms"] += 1
             continue
+        if is_proverb_phrase(phrase, eng_def=eng_def, pos=meta.get("pos") or ""):
+            meta["cat"] = "PROVERB"
+            meta["pos"] = "proverb"
         ar, ar_rep = repair_arabic_gloss((meta.get("ar") or "").strip(), max_items=6)
         if ar_rep and ar:
             counters["repaired_glosses"] += 1
@@ -5676,18 +6015,23 @@ def enrich_and_prune_coverage(
                     ex_ar, _ = repair_arabic_explanation(t_ex_ar, max_words=32)
 
         # Attempt round-trip verified translations of English definition within reserved MT budget
+        idiom_used_mt = False
         if (translator.available or translator.cache) and not translator.budget_exhausted and (mt_idioms_used < MAX_MT_IDIOMS or phrase in CURATED_ALL_IDIOM_KEYS):
             domain = translator.infer_domain(eng_def)
             ar_missing = (not ar or not is_clean_arabic_gloss(ar, max_words=10) or _has_repeated_arabic_words(ar))
             if ar_missing and eng_def:
-                _exp_i, _gloss_i = translator.translate_definition_and_gloss_verified(eng_def, domain_hint=domain)
+                _exp_i, _gloss_i = translator.translate_definition_and_gloss_verified(eng_def, domain_hint=domain, headword=phrase, pos_hint=meta.get("pos") or "phrase")
+                if translator.last_used_mt:
+                    idiom_used_mt = True
                 cand_ar = _gloss_i or _exp_i
                 ar, _ = repair_arabic_gloss(cand_ar, max_items=4)
                 if _exp_i and (not def_ar or not has_arabic(def_ar) or _has_repeated_arabic_words(def_ar)):
                     def_ar, _ = repair_arabic_explanation(_exp_i, max_words=32)
                 mt_idioms_used += 1
             elif ar and is_clean_arabic_gloss(ar, max_words=10) and eng_def and (not def_ar or not has_arabic(def_ar) or _has_repeated_arabic_words(def_ar)):
-                raw_da = translator.translate_definition_verified(eng_def, domain_hint=domain) or ar
+                raw_da = translator.translate_definition_verified(eng_def, domain_hint=domain, headword=phrase, pos_hint=meta.get("pos") or "phrase") or ar
+                if translator.last_used_mt:
+                    idiom_used_mt = True
                 def_ar, _ = repair_arabic_explanation(raw_da, max_words=32)
                 mt_idioms_used += 1
             if ar and is_clean_arabic_gloss(ar, max_words=10) and ex and (not ex_ar or not has_arabic(ex_ar) or _has_repeated_arabic_words(ex_ar)):
@@ -5703,14 +6047,16 @@ def enrich_and_prune_coverage(
             meta["ar"] = isolate_bidi_latin(ar)
             meta["defAr"] = isolate_bidi_latin(def_ar) if def_ar_is_clean else ""
             meta["exAr"] = isolate_bidi_latin(ex_ar) if ex_ar_is_clean else ""
-            meta["arStatus"] = "verified"
+            meta["arStatus"] = "machine_translated" if idiom_used_mt else "verified"
+            meta["arSource"] = "mt" if idiom_used_mt else (meta.get("arSource") or "curated")
+            meta["arIsMachine"] = idiom_used_mt
             meta["arabicVerified"] = True
         else:
             # Never store corrupt/repeated Arabic AND never delete a real idiom just because Arabic failed to verify
             meta["ar"] = ""
             meta["defAr"] = ""
             meta["exAr"] = ""
-            meta["arStatus"] = "arabic_unverified"
+            meta["arStatus"] = "missing_arabic"
             meta["arabicVerified"] = False
             counters["unverified_ar_idioms"] = counters.get("unverified_ar_idioms", 0) + 1
 
@@ -6530,8 +6876,7 @@ def finalize_word_senses(words_map: dict):
                         or vw_low in seen_vk
                         or vw_low in entry_forms_low
                         or IRREGULAR_INFLECTED_TO_BASE.get(vw_low) == w_low_var
-                        or vw_low in {"rin", "rins", "rinning", "rinned"}
-                        or "scots" in lbl_en_val.lower()
+                        or not _is_plausible_dialect_variant(w_low_var, vw, lbl_en_val)
                     ):
                         continue
                     seen_vk.add(vw_low)
@@ -6580,7 +6925,7 @@ def finalize_word_senses(words_map: dict):
 
                 if s.get("ar"):
                     if lang_str == "en":
-                        cleaned_ar = filter_clean_arabic_gloss_parts(s["ar"], max_items=6)
+                        cleaned_ar = _strip_bad_sense_ar_tokens(word_str, filter_clean_arabic_gloss_parts(s["ar"], max_items=6))
                         if cleaned_ar:
                             s["ar"] = isolate_bidi_latin(cleaned_ar)
                             s["verified"] = True
@@ -6664,6 +7009,54 @@ def finalize_word_senses(words_map: dict):
                         dedup_by_key[dedup_k] = s
 
             cleaned_senses = list(dedup_by_key.values())
+            if lang_str == "ar" and cleaned_senses:
+                non_fo_senses = []
+                first_fo_meta = None
+                for cs_ar in cleaned_senses:
+                    cd_ar = (cs_ar.get("def") or "").strip()
+                    is_fo_ar, fo_base_ar, fo_voc_ar, fo_lbl_en_ar, fo_lbl_ar_ar = extract_arabic_form_of_info(cd_ar)
+                    if is_fo_ar and fo_base_ar:
+                        if first_fo_meta is None:
+                            first_fo_meta = (fo_base_ar, fo_voc_ar or word_str, fo_lbl_en_ar, fo_lbl_ar_ar, cs_ar.get("pos") or "word")
+                        continue
+                    if _RAW_INFLECTION_LEAK_RE.search(cd_ar):
+                        continue
+                    non_fo_senses.append(cs_ar)
+                if non_fo_senses:
+                    cleaned_senses = non_fo_senses
+                elif first_fo_meta is not None and not entry.get("inflectionOf"):
+                    fo_b, fo_v, fo_le, fo_la, fo_p = first_fo_meta
+                    entry["inflectionOf"] = {"base": fo_b, "label": fo_le, "labelAr": fo_la, "pos": fo_p, "voc": fo_v}
+                    cleaned_senses = []
+
+            if lang_str == "en" and cleaned_senses:
+                # De-duplicate headword-level translation lists copied across unrelated senses of the same POS
+                ar_pos_counts = defaultdict(lambda: defaultdict(int))
+                for s_dup in cleaned_senses:
+                    ar_val = (s_dup.get("ar") or "").strip()
+                    if ar_val:
+                        ar_pos_counts[s_dup["pos"]][ar_val] += 1
+                dup_ar_to_clear = {}
+                for pk_d, cmap_d in ar_pos_counts.items():
+                    for ar_d, cnt_d in cmap_d.items():
+                        if cnt_d >= 3 and ("؛" in ar_d or cnt_d >= 4):
+                            dup_ar_to_clear[(pk_d, ar_d)] = True
+                if dup_ar_to_clear:
+                    existing_short = entry.get("shortAr") or []
+                    if isinstance(existing_short, str):
+                        existing_short = [x.strip() for x in re.split(r"[؛;]", existing_short) if x.strip()]
+                    for (_pk_d, ar_d) in dup_ar_to_clear:
+                        for part_d in [x.strip() for x in re.split(r"[؛;]", ar_d) if x.strip()]:
+                            if part_d not in existing_short and len(existing_short) < 8:
+                                existing_short.append(part_d)
+                    if existing_short:
+                        entry["shortAr"] = existing_short
+                    for s_dup in cleaned_senses:
+                        ar_val = (s_dup.get("ar") or "").strip()
+                        if (s_dup["pos"], ar_val) in dup_ar_to_clear:
+                            s_dup.pop("ar", None)
+                            s_dup["verified"] = False
+
             by_pos = defaultdict(list)
             for s in cleaned_senses:
                 by_pos[s["pos"]].append(s)
@@ -7715,6 +8108,8 @@ def evaluate_pack_quality_gates(
     terms_listed_as_idioms = []
     idioms_with_unverified_arabic = []
     idioms_with_unverified_arabic_samples = []
+    idioms_missing_arabic = []
+    idioms_missing_arabic_samples = []
     corrupt_idiom_arabic = []
     phrasals_by_base_verb = defaultdict(int)
     idioms_kept_count = len(idioms_map)
@@ -7753,7 +8148,14 @@ def evaluate_pack_quality_gates(
                 first_tok = p.strip().lower().split()[0] if p.strip() else ""
                 if first_tok:
                     phrasals_by_base_verb[first_tok] += 1
+        elif not ar_s:
+            idioms_missing_arabic.append(p)
+            if len(idioms_missing_arabic_samples) < 50:
+                idioms_missing_arabic_samples.append(
+                    f"{p} | status={meta.get('arStatus', 'missing_arabic')} | def={(meta.get('def') or '')[:50]!r}"
+                )
         else:
+            # Count ONLY non-empty unverified/corrupt Arabic entries here.
             idioms_with_unverified_arabic.append(p)
             if len(idioms_with_unverified_arabic_samples) < 50:
                 idioms_with_unverified_arabic_samples.append(
@@ -7968,9 +8370,10 @@ def evaluate_pack_quality_gates(
         {"name": "top100_verbs_8_phrasals", "gate_class": "quality", "value": f"{top100_phrasal_ok}/{top100_phrasal_total}", "threshold": f"{top100_phrasal_total}/{top100_phrasal_total} (quality)" if is_fixture_or_full else "quality (unit)", "passed": (top100_phrasal_total > 0 and top100_phrasal_ok == top100_phrasal_total) if is_fixture_or_full else True, "hard": False, "samples": top100_phrasal_failures[:30]},
         {"name": "example_sense_mismatches", "gate_class": "quality", "value": str(len(example_sense_mismatches)), "threshold": "== 0 (quality)", "passed": len(example_sense_mismatches) == 0, "hard": False, "samples": example_sense_mismatches[:30]},
         {"name": "template_examples", "gate_class": "quality", "value": str(len(template_examples)), "threshold": "== 0 (quality)", "passed": len(template_examples) == 0, "hard": False, "samples": template_examples[:30]},
-        {"name": "idioms_with_arabic_pct", "gate_class": "quality", "value": f"{idioms_with_arabic_pct}% ({idioms_with_arabic}/{len(idioms_map)})", "threshold": ">= 50.0% (quality)", "passed": len(idioms_map) > 0 and idioms_with_arabic_pct >= 50.0, "hard": False, "samples": idioms_with_unverified_arabic_samples[:30]},
-        {"name": "idioms_complete_pct", "gate_class": "quality", "value": f"{idioms_complete_pct}% ({idioms_complete}/{len(idioms_map)})", "threshold": ">= 50.0% (quality)", "passed": len(idioms_map) > 0 and idioms_complete_pct >= 50.0, "hard": False, "samples": idioms_with_unverified_arabic_samples[:30]},
+        {"name": "idioms_with_arabic_pct", "gate_class": "quality", "value": f"{idioms_with_arabic_pct}% ({idioms_with_arabic}/{len(idioms_map)})", "threshold": ">= 50.0% (quality)", "passed": len(idioms_map) > 0 and idioms_with_arabic_pct >= 50.0, "hard": False, "samples": idioms_missing_arabic_samples[:30]},
+        {"name": "idioms_complete_pct", "gate_class": "quality", "value": f"{idioms_complete_pct}% ({idioms_complete}/{len(idioms_map)})", "threshold": ">= 50.0% (quality)", "passed": len(idioms_map) > 0 and idioms_complete_pct >= 50.0, "hard": False, "samples": idioms_missing_arabic_samples[:30]},
         {"name": "idioms_with_unverified_arabic", "gate_class": "quality", "value": str(len(idioms_with_unverified_arabic)), "threshold": "== 0 (quality)", "passed": len(idioms_with_unverified_arabic) == 0, "hard": False, "samples": idioms_with_unverified_arabic_samples[:30]},
+        {"name": "idioms_missing_arabic", "gate_class": "quality", "value": str(len(idioms_missing_arabic)), "threshold": "== 0 (quality)", "passed": len(idioms_missing_arabic) == 0, "hard": False, "samples": idioms_missing_arabic_samples[:30]},
         {"name": "senses_with_arabic_pct", "gate_class": "quality", "value": f"{senses_with_arabic_pct}%", "threshold": ">= 90.0% (quality)", "passed": senses_with_arabic_pct >= 90.0, "hard": False, "samples": missing_arabic_senses_samples[:30]},
         {"name": "top10k_first3_arabic_pct", "gate_class": "quality", "value": f"{top10k_first3_arabic_pct}% ({top10k_first3_senses_with_ar}/{top10k_first3_senses_total})", "threshold": "100.0% (quality)", "passed": top10k_first3_arabic_pct == 100.0 and top10k_first3_senses_total > 0, "hard": False, "samples": top10k_first3_missing_ar_samples[:30]},
         {"name": "top10k_short_ar_verified_pct", "gate_class": "quality", "value": f"{top10k_short_ar_verified_pct}% ({top10k_short_ar_verified}/{top10k_senses_checked})", "threshold": ">= 85.0% (quality)", "passed": top10k_senses_checked > 0 and top10k_short_ar_verified_pct >= 85.0, "hard": False, "samples": top10k_short_ar_unverified_samples[:30]},
@@ -8036,6 +8439,8 @@ def evaluate_pack_quality_gates(
         "top100_phrasal_failures": top100_phrasal_failures[:30],
         "idioms_with_unverified_arabic": len(idioms_with_unverified_arabic),
         "idioms_with_unverified_arabic_samples": idioms_with_unverified_arabic_samples[:50],
+        "idioms_missing_arabic": len(idioms_missing_arabic),
+        "idioms_missing_arabic_samples": idioms_missing_arabic_samples[:50],
         "golden_related_terms_ok": golden_related_terms_ok,
         "golden_related_terms_details": golden_related_terms_details,
         "repeated_word_ar_glosses": len(repeated_word_ar_glosses),
@@ -8186,6 +8591,15 @@ def print_gate_diagnostics(report: dict):
             flush=True,
         )
         for idx, item in enumerate(unv_idioms[:50], start=1):
+            print(f"    {idx:2d}. {item}", flush=True)
+
+    miss_idioms = report.get("idioms_missing_arabic_samples") or []
+    if miss_idioms or report.get("idioms_missing_arabic", 0) > 0:
+        print(
+            f"\n=== IDIOMS MISSING ARABIC DIAGNOSTIC (count={report.get('idioms_missing_arabic', 0)}, first 50) ===",
+            flush=True,
+        )
+        for idx, item in enumerate(miss_idioms[:50], start=1):
             print(f"    {idx:2d}. {item}", flush=True)
 
     if report.get("rejected_external_examples", 0) > 0:
@@ -8442,7 +8856,7 @@ def run_fixture_verification(out_report_path: str = None, out_pack_path: str = N
             "word": v,
             "pos": "noun",
             "senses": [{"glosses": [f"A noun sense of {v}."], "tags": ["rare"]}],
-            "translations": [{"code": "ar", "word": "اِسْم", "sense": f"noun sense of {v}"}],
+            "translations": [{"code": "ar", "word": "مَدْلُولٌ اِسْمِيٌّ", "sense": f"noun sense of {v}"}],
         })
         sample_entries.append({
             "word": v,

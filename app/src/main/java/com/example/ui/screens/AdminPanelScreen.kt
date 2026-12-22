@@ -208,7 +208,7 @@ fun AdminPanelScreenContent(
             LazyColumn(
                 state = listState,
                 modifier = contentModifier.testTag("admin_panel_list"),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Short "Copied" banner

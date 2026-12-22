@@ -93,6 +93,8 @@ jobs:
     name: Build, Gate & Publish Pro Pack (dictionary-pack.json.gz)
     needs: verify-grammar-and-colloquial
     runs-on: ubuntu-latest
+    outputs:
+      integrity_passed: ${{ steps.verify_pack.outputs.integrity_passed }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -108,15 +110,16 @@ jobs:
           path: |
             ~/.cache/lexicon_build_cache
             ~/.local/share/argos-translate
-          key: lexicon-pack-cache-v4-${{ runner.os }}-${{ github.run_id }}
+          key: lexicon-pack-cache-v5-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
+            lexicon-pack-cache-v5-${{ runner.os }}-
             lexicon-pack-cache-v4-${{ runner.os }}-
 
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install --extra-index-url https://download.pytorch.org/whl/cpu torch
-          pip install nltk wordfreq argostranslate
+          pip install nltk wordfreq transformers sentencepiece sacremoses argostranslate
 
       - name: Snapshot previous good dictionary-pack release (fallback check)
         env:
@@ -132,7 +135,11 @@ jobs:
           ls -lh prev_pack || true
 
       - name: Build dictionary-pack.json.gz (< 80 MB)
+        env:
+          HF_HOME: ~/.cache/lexicon_build_cache/hf
+          TOKENIZERS_PARALLELISM: "false"
         run: |
+          mkdir -p "$HF_HOME"
           python3 .github/scripts/build_dictionary_pack.py \
             --out dictionary-pack.json.gz \
             --cache-dir "$HOME/.cache/lexicon_build_cache" \
@@ -221,8 +228,8 @@ jobs:
 
   optional-voice-pack:
     name: Dispatch Voice Pack Build
-    needs: [verify-grammar-and-colloquial]
-    if: ${{ success() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.rebuild_voice_pack == true)) }}
+    needs: [build-and-verify-dictionary-pack]
+    if: ${{ success() && needs.build-and-verify-dictionary-pack.outputs.integrity_passed == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.rebuild_voice_pack == true)) }}
     runs-on: ubuntu-latest
     steps:
       - name: Trigger voice-clips.yml workflow

@@ -22,6 +22,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Download HermitDave EN 50k wordlist
         env:
           MAX_WORDS: ${{ github.event.inputs.max_words || '30000' }}
@@ -55,8 +60,85 @@ jobs:
           name: voice-wordlist
           path: work/words_30k.txt
 
-  synthesize-shard:
+  smoke-test:
+    name: Smoke Test Kokoro US/UK ("run")
     needs: prepare-wordlist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Kokoro / sherpa-onnx / eSpeak NG / opus-tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng ffmpeg opus-tools curl tar bzip2
+          python -m pip install --upgrade pip "sherpa-onnx==1.10.46" soundfile numpy
+          mkdir -p models/kokoro
+          curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2" -o kokoro.tar.bz2
+          tar -xjf kokoro.tar.bz2 -C models/kokoro --strip-components=1
+          test -f models/kokoro/model.onnx
+          test -f models/kokoro/voices.bin
+          test -f models/kokoro/tokens.txt
+          test -d models/kokoro/espeak-ng-data
+          ls -la models/kokoro
+
+      - name: Verify US (af, sid=0) and UK (bf_emma, sid=7) synthesis for "run"
+        run: |
+          python - << 'PYEOF'
+          import os, subprocess, tempfile
+          import numpy as np
+          import soundfile as sf
+          import sherpa_onnx
+
+          print("sherpa_onnx version:", getattr(sherpa_onnx, "__version__", "unknown"))
+          cfg = sherpa_onnx.OfflineTtsConfig(
+              model=sherpa_onnx.OfflineTtsModelConfig(
+                  kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(
+                      model="models/kokoro/model.onnx",
+                      voices="models/kokoro/voices.bin",
+                      tokens="models/kokoro/tokens.txt",
+                      data_dir="models/kokoro/espeak-ng-data",
+                  ),
+                  num_threads=2,
+                  provider="cpu",
+              )
+          )
+          tts = sherpa_onnx.OfflineTts(cfg)
+          # kokoro-en-v0_19 speakers: 0=af (US), 7=bf_emma (UK)
+          for accent, sid in [("us", 0), ("uk", 7)]:
+              audio = tts.generate("run", sid=sid, speed=1.0)
+              samples = np.asarray(audio.samples, dtype=np.float32)
+              sr = int(getattr(audio, "sample_rate", 0) or 0)
+              assert sr > 0, f"{accent}: invalid sample_rate={sr}"
+              assert samples.size > 0, f"{accent}: empty samples returned for 'run'"
+              peak = float(np.max(np.abs(samples)))
+              assert peak > 0.01, f"{accent}: near-silent audio peak={peak}"
+              with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+                  wav_path = tmp.name
+              out_opus = f"smoke_{accent}_run.opus"
+              try:
+                  sf.write(wav_path, samples, sr)
+                  subprocess.run(
+                      ["opusenc", "--quiet", "--bitrate", "24", "--downmix-mono", wav_path, out_opus],
+                      check=True,
+                  )
+                  opus_size = os.path.getsize(out_opus)
+                  assert opus_size > 200, f"{accent}: opus file too small ({opus_size} bytes)"
+                  print(f"SMOKE OK [{accent} sid={sid}]: sr={sr}, samples={samples.size}, peak={peak:.3f}, opus={opus_size}B")
+              finally:
+                  if os.path.exists(wav_path):
+                      os.remove(wav_path)
+                  if os.path.exists(out_opus):
+                      os.remove(out_opus)
+          PYEOF
+
+  synthesize-shard:
+    needs: [prepare-wordlist, smoke-test]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -65,6 +147,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
       - name: Download word list
         uses: actions/download-artifact@v4
@@ -76,16 +163,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y espeak-ng ffmpeg opus-tools curl tar bzip2
-          python3 -m pip install --upgrade pip sherpa-onnx soundfile numpy
+          python -m pip install --upgrade pip "sherpa-onnx==1.10.46" soundfile numpy
           mkdir -p models/kokoro
           curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2" -o kokoro.tar.bz2
           tar -xjf kokoro.tar.bz2 -C models/kokoro --strip-components=1
+          test -f models/kokoro/model.onnx
+          test -f models/kokoro/voices.bin
+          test -f models/kokoro/tokens.txt
+          test -d models/kokoro/espeak-ng-data
 
       - name: Synthesize shard ${{ matrix.shard }} (US + UK mono 24kbps .opus)
         env:
           SHARD_INDEX: ${{ matrix.shard }}
         run: |
-          python3 - << 'PYEOF'
+          python - << 'PYEOF'
           import os, subprocess, tempfile
           import numpy as np
           import soundfile as sf
@@ -115,33 +206,49 @@ jobs:
           os.makedirs("out_clips/us", exist_ok=True)
           os.makedirs("out_clips/uk", exist_ok=True)
 
-          # Speaker IDs: 0 = American English (af/af_bella), 2 = British English (bf_emma)
-          accents = [("us", 0), ("uk", 2)]
+          # Speaker IDs for kokoro-en-v0_19:
+          #   0=af (US), 1=af_bella (US), 2=af_nicole (US), 5=am_adam (US), 6=am_michael (US)
+          #   7=bf_emma (UK), 8=bf_isabella (UK), 9=bm_george (UK), 10=bm_lewis (UK)
+          accents = [("us", 0), ("uk", 7)]
+          failures = 0
+          written = 0
           for word in shard_words:
               for accent, sid in accents:
                   out_opus = f"out_clips/{accent}/{word}.opus"
                   if os.path.exists(out_opus):
                       continue
                   audio = tts.generate(word, sid=sid, speed=1.0)
-                  samples = np.array(audio.samples, dtype=np.float32)
+                  samples = np.asarray(audio.samples, dtype=np.float32)
+                  sr = int(getattr(audio, "sample_rate", 0) or 0)
+                  if sr <= 0 or samples.size == 0:
+                      print(f"WARN [{accent}] empty audio for {word!r} (sr={sr}, len={samples.size})")
+                      failures += 1
+                      continue
                   # Trim leading/trailing silence
                   nz = np.where(np.abs(samples) > 0.004)[0]
                   if len(nz) > 0:
-                      pad = int(0.03 * audio.sample_rate)
-                      s_idx = max(0, nz[0] - pad)
-                      e_idx = min(len(samples), nz[-1] + pad)
+                      pad = int(0.03 * sr)
+                      s_idx = max(0, int(nz[0]) - pad)
+                      e_idx = min(samples.size, int(nz[-1]) + pad)
                       samples = samples[s_idx:e_idx]
+                  if samples.size == 0:
+                      failures += 1
+                      continue
                   with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
                       wav_path = tmp.name
                   try:
-                      sf.write(wav_path, samples, audio.sample_rate)
+                      sf.write(wav_path, samples, sr)
                       subprocess.run(
                           ["opusenc", "--quiet", "--bitrate", "24", "--downmix-mono", wav_path, out_opus],
                           check=True,
                       )
+                      written += 1
                   finally:
                       if os.path.exists(wav_path):
                           os.remove(wav_path)
+          print(f"Shard {shard} complete: written={written}, failures={failures}")
+          if written == 0:
+              raise SystemExit(f"Shard {shard} produced zero clips")
           PYEOF
 
       - name: Upload shard ${{ matrix.shard }}
@@ -156,6 +263,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
       - name: Prepare output directories for voice shards
         run: mkdir -p site/clips/us site/clips/uk shards_tmp

@@ -64,11 +64,11 @@ val DarkTextMuted = Color(0xFFB8BBC4)
 val DarkRedAccent = ERROR_RED
 val DarkBlueLink = ARABIC_BLUE
 
-// Flat Light Palette
-val LightCanvas = Color(0xFFF7F7F8)
+// Soft Warm Off-White Light Palette (cards clearly distinct from canvas)
+val LightCanvas = Color(0xFFEEEAE2)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceElevated = Color(0xFFF0F1F4)
-val LightOutline = Color(0xFF8E95A2)
+val LightSurfaceElevated = Color(0xFFE5DFD5)
+val LightOutline = Color(0xFF837C71)
 val LightTextPrimary = Color(0xFF131722)
 val LightTextMuted = Color(0xFF2C3342)
 

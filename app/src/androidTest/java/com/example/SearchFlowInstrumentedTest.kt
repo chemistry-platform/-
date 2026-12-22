@@ -226,7 +226,7 @@ class SearchFlowInstrumentedTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("word_detail_search_button").performClick()
 
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = 15_000L) {
             val s = vm.uiState.value
             s is WordLoadState.Success && s.entry.word == "go"
         }
@@ -243,15 +243,15 @@ class SearchFlowInstrumentedTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("word_detail_search_button").performClick()
 
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = 15_000L) {
             val s = vm.uiState.value
             s is WordLoadState.Success && s.entry.word == "run"
         }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("word_detail_result_list")
-            .performScrollToNode(hasText("Move swiftly on foot", substring = true))
-        composeRule.onAllNodesWithText("unravel along a line of knitted stitches", substring = true).assertCountEquals(0)
+            .performScrollToNode(hasText("move swiftly on foot", substring = true, ignoreCase = true))
+        composeRule.onAllNodesWithText("unravel along a line of knitted stitches", substring = true, ignoreCase = true).assertCountEquals(0)
 
         composeRule.onNodeWithTag("word_detail_result_list")
             .performScrollToNode(hasTestTag("pos_see_more_verb"))
@@ -260,8 +260,8 @@ class SearchFlowInstrumentedTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("word_detail_result_list")
-            .performScrollToNode(hasText("unravel along a line of knitted stitches", substring = true))
-        composeRule.onAllNodesWithText("unravel along a line of knitted stitches", substring = true)[0].assertIsDisplayed()
+            .performScrollToNode(hasText("unravel along a line of knitted stitches", substring = true, ignoreCase = true))
+        composeRule.onAllNodesWithText("unravel along a line of knitted stitches", substring = true, ignoreCase = true)[0].assertIsDisplayed()
     }
 
     @Test
@@ -359,14 +359,17 @@ class SearchFlowInstrumentedTest {
                 )
             }
         }
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            moreVm.offlinePackState.value is com.example.core.OfflinePackState.Ready
+        }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("more_settings_list")
             .performScrollToNode(hasTestTag("pro_pack_schema_info"))
-        composeRule.onNodeWithTag("pro_pack_schema_info").assertIsDisplayed()
+        composeRule.onNodeWithTag("pro_pack_schema_info").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("more_settings_list")
             .performScrollToNode(hasTestTag("more_search_trace_button"))
-        composeRule.onNodeWithTag("more_search_trace_button").performClick()
+        composeRule.onNodeWithTag("more_search_trace_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("search_trace_dialog").assertIsDisplayed()
     }

@@ -187,7 +187,7 @@ fun GrammarLessonScreen(
             LazyColumn(
                 state = listState,
                 modifier = contentModifier.testTag("grammar_lesson_content"),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Title Header + Metadata Badges

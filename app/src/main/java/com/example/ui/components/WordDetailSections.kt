@@ -1062,7 +1062,16 @@ private fun SenseCardContent(
         ArabicTextUtils.stripDefinitionMarkers(sense.definition).first.ifBlank { sense.definition }
     }
     val defIsArabic = ArabicTextUtils.containsArabicLetters(cleanDef)
-    val translatedMeaning = sense.definitionArabic?.takeIf { it.isNotBlank() }
+    val rawTranslatedMeaning = sense.definitionArabic?.takeIf { it.isNotBlank() }
+    val bareGrammarLabel = rawTranslatedMeaning?.takeIf { ArabicTextUtils.isBareGrammarLabelAr(it) }
+    val translatedMeaning = if (bareGrammarLabel != null) null else rawTranslatedMeaning
+    val displayUsageLabels = remember(sense.usageLabels, bareGrammarLabel) {
+        if (bareGrammarLabel != null && sense.usageLabels.none { it.trim() == bareGrammarLabel.trim() }) {
+            sense.usageLabels + bareGrammarLabel.trim()
+        } else {
+            sense.usageLabels
+        }
+    }
     val explanationColor = semantic.definitionTranslation
     val appLanguage = LocalAppLanguage.current
     val defPrefix = "def_${sense.partOfSpeech}_${sense.index}"
@@ -1071,12 +1080,12 @@ private fun SenseCardContent(
         modifier = Modifier.staggeredFadeSlideIn(index, animationsEnabled),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (sense.usageLabels.isNotEmpty() || sense.spellingVariantLabel != null) {
+        if (displayUsageLabels.isNotEmpty() || sense.spellingVariantLabel != null) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                sense.usageLabels.forEach { label ->
+                displayUsageLabels.forEach { label ->
                     UsageLabelChip(
                         text = LocalizedLabels.usageLabel(label, appLanguage),
                         accentColor = sectionStyle.accent,

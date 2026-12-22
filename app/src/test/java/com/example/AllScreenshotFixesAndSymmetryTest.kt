@@ -115,8 +115,10 @@ class AllScreenshotFixesAndSymmetryTest {
         assertTrue(ContrastMath.contrastRatio(LightExampleAr, LightSurfaceElevated) >= 7.0)
         assertTrue(ContrastMath.contrastRatio(LightSectionLime, LightSurface) >= 4.5)
         assertTrue(ContrastMath.contrastRatio(LightSectionTeal, LightSurface) >= 4.5)
-        // Neutral light canvas without cool blue tint (blue channel close to red/green)
-        assertTrue(kotlin.math.abs(LightCanvas.blue - LightCanvas.red) < 0.02f)
+        // Soft warm off-white light canvas clearly distinct from white cards without cool blue tint
+        assertTrue(LightCanvas != LightSurface)
+        assertTrue(LightCanvas.red >= LightCanvas.blue)
+        assertTrue(kotlin.math.abs(LightCanvas.blue - LightCanvas.red) < 0.06f)
     }
 
     @Test
