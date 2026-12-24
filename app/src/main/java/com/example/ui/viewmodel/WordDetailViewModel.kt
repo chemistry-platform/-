@@ -66,7 +66,7 @@ enum class UsageFilterOption(val labelAr: String, val labelEn: String) {
 class WordDetailViewModel(
     private val repository: LexiconRepository,
     private val translationManager: TranslationManager,
-    settingsPreferences: UserSettingsPreferences,
+    private val settingsPreferences: UserSettingsPreferences,
     initialQuery: String,
     private val fallbackBaseWord: String? = null,
     private val initialHighlightChip: String? = null,
@@ -121,10 +121,10 @@ class WordDetailViewModel(
     private var cachedFullInlineSuggestions: List<SearchSuggestion> = emptyList()
 
     private val _direction = MutableStateFlow(
-        if (ArabicTextUtils.containsArabicLetters(initialQuery)) {
+        if (initialQuery.isNotBlank() && ArabicTextUtils.containsArabicLetters(initialQuery)) {
             LanguageDirection.AR_TO_EN
         } else {
-            LanguageDirection.EN_TO_AR
+            settingsPreferences.searchDirection.value
         }
     )
     val direction: StateFlow<LanguageDirection> = _direction.asStateFlow()
@@ -807,16 +807,11 @@ class WordDetailViewModel(
             LanguageDirection.EN_TO_AR -> LanguageDirection.AR_TO_EN
             LanguageDirection.AR_TO_EN -> LanguageDirection.EN_TO_AR
         }
-        val trimmed = _inlineQuery.value.trim()
-        val isArabicText = ArabicTextUtils.containsArabicLetters(trimmed)
-        val oppositeScript = trimmed.isNotBlank() && (
-            (nextDirection == LanguageDirection.AR_TO_EN && !isArabicText) ||
-                (nextDirection == LanguageDirection.EN_TO_AR && isArabicText)
-            )
-        if (oppositeScript) {
-            clearInlineSearch()
-        }
+        clearInlineSearch()
+        cachedFullInlineQuery = ""
+        cachedFullInlineSuggestions = emptyList()
         _direction.value = nextDirection
+        settingsPreferences.setSearchDirection(nextDirection)
     }
 
     fun clearHighlightedChip() {

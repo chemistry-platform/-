@@ -299,7 +299,14 @@ fun QuickTranslateScreen(
                                 unfocusedBorderColor = semantic.divider,
                                 cursorColor = colors.secondary
                             ),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardOptions = KeyboardOptions(
+                                imeAction = ImeAction.Search,
+                                hintLocales = androidx.compose.ui.text.intl.LocaleList(
+                                    androidx.compose.ui.text.intl.Locale(
+                                        if (direction == com.example.domain.model.LanguageDirection.AR_TO_EN) "ar" else "en"
+                                    )
+                                )
+                            ),
                             keyboardActions = KeyboardActions(
                                 onSearch = {
                                     if (viewModel.query.value.isNotBlank()) {

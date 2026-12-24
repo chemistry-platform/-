@@ -72,6 +72,14 @@ class UserSettingsPreferences(context: Context) {
     )
     val showVulgarMeanings: StateFlow<Boolean> = _showVulgarMeanings.asStateFlow()
 
+    private val _searchDirection = MutableStateFlow(
+        when (prefs.getString(KEY_SEARCH_DIRECTION, com.example.domain.model.LanguageDirection.EN_TO_AR.name)) {
+            com.example.domain.model.LanguageDirection.AR_TO_EN.name -> com.example.domain.model.LanguageDirection.AR_TO_EN
+            else -> com.example.domain.model.LanguageDirection.EN_TO_AR
+        }
+    )
+    val searchDirection: StateFlow<com.example.domain.model.LanguageDirection> = _searchDirection.asStateFlow()
+
     fun setAudioSpeed(speed: Float) {
         val valid = AudioSpeedOptions.sanitize(speed)
         prefs.edit().putFloat(KEY_AUDIO_SPEED, valid).apply()
@@ -113,6 +121,11 @@ class UserSettingsPreferences(context: Context) {
         _showVulgarMeanings.value = enabled
     }
 
+    fun setSearchDirection(direction: com.example.domain.model.LanguageDirection) {
+        prefs.edit().putString(KEY_SEARCH_DIRECTION, direction.name).apply()
+        _searchDirection.value = direction
+    }
+
     private companion object {
         const val KEY_AUDIO_SPEED = "audio_speed"
         const val KEY_SENTENCE_ACCENT = "sentence_accent"
@@ -122,5 +135,6 @@ class UserSettingsPreferences(context: Context) {
         const val KEY_HIGH_CONTRAST = "high_contrast_mode"
         const val KEY_AUTO_DOWNLOAD_PACKS_WIFI = "auto_download_packs_wifi"
         const val KEY_SHOW_VULGAR_MEANINGS = "show_vulgar_meanings"
+        const val KEY_SEARCH_DIRECTION = "search_language_direction"
     }
 }

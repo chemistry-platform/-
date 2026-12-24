@@ -20,11 +20,15 @@ import kotlinx.coroutines.launch
 
 class HomeViewModel(
     private val repository: LexiconRepository,
-    private val offlinePackManager: OfflinePackManager? = null
+    private val offlinePackManager: OfflinePackManager? = null,
+    private val settingsPreferences: com.example.core.UserSettingsPreferences? = null
 ) : ViewModel() {
 
-    private val _languageDirection = MutableStateFlow(LanguageDirection.EN_TO_AR)
-    val languageDirection: StateFlow<LanguageDirection> = _languageDirection.asStateFlow()
+    private val _languageDirection = MutableStateFlow(
+        settingsPreferences?.searchDirection?.value ?: LanguageDirection.EN_TO_AR
+    )
+    val languageDirection: StateFlow<LanguageDirection> = settingsPreferences?.searchDirection
+        ?: _languageDirection.asStateFlow()
 
     val offlinePackState: StateFlow<OfflinePackState>? = offlinePackManager?.state
 
@@ -41,10 +45,13 @@ class HomeViewModel(
     private var openWordJob: Job? = null
 
     fun swapLanguages() {
-        _languageDirection.value = when (_languageDirection.value) {
+        val current = languageDirection.value
+        val next = when (current) {
             LanguageDirection.EN_TO_AR -> LanguageDirection.AR_TO_EN
             LanguageDirection.AR_TO_EN -> LanguageDirection.EN_TO_AR
         }
+        _languageDirection.value = next
+        settingsPreferences?.setSearchDirection(next)
     }
 
     fun requestOfflinePackDownload() {
@@ -63,11 +70,12 @@ class HomeViewModel(
 
     class Factory(
         private val repository: LexiconRepository,
-        private val offlinePackManager: OfflinePackManager? = null
+        private val offlinePackManager: OfflinePackManager? = null,
+        private val settingsPreferences: com.example.core.UserSettingsPreferences? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return HomeViewModel(repository, offlinePackManager) as T
+            return HomeViewModel(repository, offlinePackManager, settingsPreferences) as T
         }
     }
 }

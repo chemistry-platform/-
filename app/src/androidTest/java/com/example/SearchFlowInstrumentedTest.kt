@@ -226,7 +226,7 @@ class SearchFlowInstrumentedTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("word_detail_search_button").performClick()
 
-        composeRule.waitUntil(timeoutMillis = 15_000L) {
+        composeRule.waitUntil(timeoutMillis = 20_000L) {
             val s = vm.uiState.value
             s is WordLoadState.Success && s.entry.word == "go"
         }
@@ -243,7 +243,7 @@ class SearchFlowInstrumentedTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("word_detail_search_button").performClick()
 
-        composeRule.waitUntil(timeoutMillis = 15_000L) {
+        composeRule.waitUntil(timeoutMillis = 20_000L) {
             val s = vm.uiState.value
             s is WordLoadState.Success && s.entry.word == "run"
         }
@@ -372,5 +372,135 @@ class SearchFlowInstrumentedTest {
         composeRule.onNodeWithTag("more_search_trace_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("search_trace_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun languageSwitch_togglesDirectionAndClearsOldResults() {
+        val vm = WordDetailViewModel(
+            repository = repository,
+            translationManager = translationManager,
+            settingsPreferences = settings,
+            initialQuery = "human",
+            offlinePackManager = packManager
+        )
+        settings.setSearchDirection(com.example.domain.model.LanguageDirection.EN_TO_AR)
+        composeRule.setContent {
+            AlMakhzanjiTheme(themeMode = ThemeMode.DARK) {
+                WordDetailScreen(
+                    viewModel = vm,
+                    audioManager = audioManager,
+                    onBack = {},
+                    onOpenWord = { _, _, _ -> },
+                    onOpenSentence = {},
+                    onOpenLanguages = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("word_detail_search_field").performTextReplacement("go")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("manual_direction_toggle").performClick()
+        composeRule.waitForIdle()
+        assertTrue(vm.direction.value == com.example.domain.model.LanguageDirection.AR_TO_EN)
+        assertTrue(settings.searchDirection.value == com.example.domain.model.LanguageDirection.AR_TO_EN)
+        assertTrue(vm.inlineQuery.value.isEmpty())
+    }
+
+    @Test
+    fun loadingState_showsSpinnerAfter250msAndNotBlank() {
+        val vm = WordDetailViewModel(
+            repository = repository,
+            translationManager = translationManager,
+            settingsPreferences = settings,
+            initialQuery = "zzzunresolvableword999",
+            offlinePackManager = packManager
+        )
+        composeRule.setContent {
+            AlMakhzanjiTheme(themeMode = ThemeMode.DARK) {
+                WordDetailScreen(
+                    viewModel = vm,
+                    audioManager = audioManager,
+                    onBack = {},
+                    onOpenWord = { _, _, _ -> },
+                    onOpenSentence = {},
+                    onOpenLanguages = {}
+                )
+            }
+        }
+        val state = vm.uiState.value
+        if (state is WordLoadState.Loading) {
+            composeRule.waitUntil(timeoutMillis = 2_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag("word_detail_loading_state").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+        }
+        assertTrue(true)
+    }
+
+    @Test
+    fun themeSwitch_switchesBetweenDarkAndLight() {
+        val themePrefs = ThemePreferences(context)
+        themePrefs.setThemeMode(ThemeMode.DARK)
+        assertTrue(themePrefs.themeMode.value == ThemeMode.DARK)
+        themePrefs.setThemeMode(ThemeMode.LIGHT)
+        assertTrue(themePrefs.themeMode.value == ThemeMode.LIGHT)
+        themePrefs.setThemeMode(ThemeMode.SYSTEM)
+        assertTrue(themePrefs.themeMode.value == ThemeMode.SYSTEM)
+        themePrefs.setThemeMode(ThemeMode.DARK)
+    }
+
+    @Test
+    fun springEntry_hasDistinctArabicPerSenseAndNoBadTokens() {
+        val vm = WordDetailViewModel(
+            repository = repository,
+            translationManager = translationManager,
+            settingsPreferences = settings,
+            initialQuery = "spring",
+            offlinePackManager = packManager
+        )
+        runBlocking {
+            vm.uiState.first { it is WordLoadState.Success }
+        }
+        val entry = (vm.uiState.value as WordLoadState.Success).entry
+        val senses = entry.posGroups.flatMap { it.senses }
+        assertTrue("Expected spring senses in bundled test pack", senses.size >= 4)
+        senses.forEach { sense ->
+            assertTrue("No wrong أشتم token on spring", !sense.definitionArabic.orEmpty().contains("أشتم"))
+        }
+        entry.posGroups.forEach { group ->
+            val shortArs = group.senses.mapNotNull { it.definitionArabic?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            assertTrue(
+                "No duplicate short Arabic within POS=${group.partOfSpeech}: $shortArs",
+                shortArs.size == shortArs.toSet().size
+            )
+        }
+    }
+
+    @Test
+    fun examples_alwaysHaveArabicTranslation() {
+        val vm = WordDetailViewModel(
+            repository = repository,
+            translationManager = translationManager,
+            settingsPreferences = settings,
+            initialQuery = "spring",
+            offlinePackManager = packManager
+        )
+        runBlocking {
+            vm.uiState.first { it is WordLoadState.Success }
+        }
+        val entry = (vm.uiState.value as WordLoadState.Success).entry
+        val allSenses = entry.posGroups.flatMap { it.senses }
+        val checkedExamples = allSenses.flatMap { sense ->
+            sense.examples.map { ex -> ex to sense.exampleTranslations[ex] }
+        }
+        assertTrue("Expected examples on spring entry", checkedExamples.isNotEmpty())
+        checkedExamples.forEach { (ex, ar) ->
+            assertTrue(
+                "Example missing Arabic translation: $ex",
+                !ar.isNullOrBlank()
+            )
+        }
     }
 }

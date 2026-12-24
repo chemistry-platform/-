@@ -467,7 +467,8 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                 val homeViewModel: HomeViewModel = viewModel(
                     factory = HomeViewModel.Factory(
                         repository = appContainer.repository,
-                        offlinePackManager = appContainer.offlinePackManager
+                        offlinePackManager = appContainer.offlinePackManager,
+                        settingsPreferences = appContainer.userSettingsPreferences
                     )
                 )
                 HomeScreen(
@@ -629,7 +630,8 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
                         repository = appContainer.repository,
                         initialQuery = args.initialQuery,
                         initialDirection = direction,
-                        offlinePackManager = appContainer.offlinePackManager
+                        offlinePackManager = appContainer.offlinePackManager,
+                        settingsPreferences = appContainer.userSettingsPreferences
                     )
                 )
                 QuickTranslateScreen(

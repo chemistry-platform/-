@@ -373,7 +373,14 @@ fun WordDetailScreen(
                             unfocusedBorderColor = semantic.divider,
                             cursorColor = colors.secondary
                         ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Search,
+                            hintLocales = androidx.compose.ui.text.intl.LocaleList(
+                                androidx.compose.ui.text.intl.Locale(
+                                    if (direction == LanguageDirection.AR_TO_EN) "ar" else "en"
+                                )
+                            )
+                        ),
                         keyboardActions = KeyboardActions(
                             onSearch = {
                                 if (viewModel.inlineQuery.value.isNotBlank()) {
@@ -523,57 +530,59 @@ fun WordDetailScreen(
             } else {
                 when (val state = uiState) {
                     is WordLoadState.Loading -> {
-                        Column(
+                        var showSpinner by remember(currentQuery) { mutableStateOf(false) }
+                        var showSlowRetry by remember(currentQuery) { mutableStateOf(false) }
+                        LaunchedEffect(currentQuery) {
+                            showSpinner = false
+                            showSlowRetry = false
+                            kotlinx.coroutines.delay(250L)
+                            showSpinner = true
+                            kotlinx.coroutines.delay(5_750L)
+                            showSlowRetry = true
+                        }
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(colors.background)
-                                .padding(horizontal = 16.dp, vertical = 20.dp)
-                                .testTag("word_detail_loading_state"),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                .padding(horizontal = 24.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = colors.surface,
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, semantic.divider)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(18.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            if (showSpinner) {
+                                Column(
+                                    modifier = Modifier.testTag("word_detail_loading_state"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     CircularProgressIndicator(
-                                        color = colors.primary,
-                                        strokeWidth = 3.dp,
+                                        color = colors.secondary,
+                                        strokeWidth = 2.5.dp,
                                         modifier = Modifier.size(28.dp)
                                     )
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = tr(appLanguage, "Loading entry...", "جارٍ تحميل الكلمة..."),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = colors.onSurface
-                                        )
-                                        if (currentQuery.isNotBlank()) {
-                                            Text(
-                                                text = currentQuery,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = colors.secondary
+                                    Text(
+                                        text = if (showSlowRetry) {
+                                            tr(appLanguage, "Taking longer than usual", "يستغرق التحميل وقتًا أطول من المعتاد")
+                                        } else {
+                                            "Loading… / جاري التحميل…"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                    if (showSlowRetry) {
+                                        Button(
+                                            onClick = { viewModel.loadWord(currentQuery, forceRefresh = true) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                                            modifier = Modifier.testTag("word_detail_retry_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = tr(appLanguage, "Retry", "إعادة المحاولة"),
+                                                modifier = Modifier.size(18.dp)
                                             )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(tr(appLanguage, "Retry", "إعادة المحاولة"))
                                         }
                                     }
                                 }
-                            }
-                            repeat(3) {
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(88.dp),
-                                    color = colors.surfaceVariant,
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, semantic.divider)
-                                ) {}
                             }
                         }
                     }

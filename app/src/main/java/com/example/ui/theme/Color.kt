@@ -12,7 +12,7 @@ import kotlin.math.pow
 
 // Preserved signature Arabic Blue & Semantic Highlights
 val ARABIC_BLUE = Color(0xFF6CB4FF)
-val LightArabicBlue = Color(0xFF093C82)
+val LightArabicBlue = Color(0xFF1F5FBF)
 val HcDarkArabicBlue = Color(0xFF8ECAFF)
 val HcLightArabicBlue = Color(0xFF062A60)
 
@@ -64,24 +64,26 @@ val DarkTextMuted = Color(0xFFB8BBC4)
 val DarkRedAccent = ERROR_RED
 val DarkBlueLink = ARABIC_BLUE
 
-// Soft Warm Off-White Light Palette (cards clearly distinct from canvas)
-val LightCanvas = Color(0xFFEEEAE2)
+// Crisp Flat Neutral Light Palette (Item 11: #F6F7F9 page, #FFFFFF cards/boxes, #D5D9E2 card border, #C3C8D4 button border)
+val LightCanvas = Color(0xFFF6F7F9)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceElevated = Color(0xFFE5DFD5)
-val LightOutline = Color(0xFF837C71)
-val LightTextPrimary = Color(0xFF131722)
-val LightTextMuted = Color(0xFF2C3342)
+val LightSurfaceElevated = Color(0xFFFFFFFF)
+val LightOutline = Color(0xFFD5D9E2)
+val LightButtonBorder = Color(0xFFC3C8D4)
+val LightTextPrimary = Color(0xFF111318)
+val LightTextMuted = Color(0xFF565C6B)
 
 val LightRedAccent = LightWrongRed
 val LightBlueLink = LightArabicBlue
 
-val LightSectionOrange = Color(0xFF9E4400)
-val LightSectionLime = Color(0xFF7A4B00)
-val LightSectionTeal = Color(0xFF0B5366)
-val LightSectionIndigo = Color(0xFF1F3FA8)
-val LightSectionViolet = Color(0xFF5D1A94)
-val LightSectionMagenta = Color(0xFF870B99)
-val LightSectionPink = Color(0xFF991158)
+// Darker variants of the 7 section hues (all >= 4.5:1 on white, non-green for verb forms/lime slot)
+val LightSectionOrange = Color(0xFFA34F0A)  // H=27°,  L=34%
+val LightSectionLime = Color(0xFF7A4B00)    // Warm amber-olive alternative (non-green, CR > 6.5:1)
+val LightSectionTeal = Color(0xFF0B5366)    // Deep blue-teal (non-green, CR > 8:1)
+val LightSectionIndigo = Color(0xFF1B40A7)  // H=224°, L=38%
+val LightSectionViolet = Color(0xFF6E1DA5)  // H=276°, L=38%
+val LightSectionMagenta = Color(0xFF900EA4) // H=292°, L=35%
+val LightSectionPink = Color(0xFFAB125E)    // H=330°, L=37%
 
 val LightSectionAccentColors: List<Color> = listOf(
     LightSectionOrange,

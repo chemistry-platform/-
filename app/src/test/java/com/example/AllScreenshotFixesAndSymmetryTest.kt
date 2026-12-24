@@ -115,10 +115,16 @@ class AllScreenshotFixesAndSymmetryTest {
         assertTrue(ContrastMath.contrastRatio(LightExampleAr, LightSurfaceElevated) >= 7.0)
         assertTrue(ContrastMath.contrastRatio(LightSectionLime, LightSurface) >= 4.5)
         assertTrue(ContrastMath.contrastRatio(LightSectionTeal, LightSurface) >= 4.5)
-        // Soft warm off-white light canvas clearly distinct from white cards without cool blue tint
+        // Item 11 light palette tokens: #F6F7F9 canvas distinct from #FFFFFF white cards
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF6F7F9), LightCanvas)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), LightSurface)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), LightSurfaceElevated)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFD5D9E2), com.example.ui.theme.LightOutline)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFC3C8D4), com.example.ui.theme.LightButtonBorder)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF111318), com.example.ui.theme.LightTextPrimary)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF565C6B), com.example.ui.theme.LightTextMuted)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF1F5FBF), com.example.ui.theme.LightArabicBlue)
         assertTrue(LightCanvas != LightSurface)
-        assertTrue(LightCanvas.red >= LightCanvas.blue)
-        assertTrue(kotlin.math.abs(LightCanvas.blue - LightCanvas.red) < 0.06f)
     }
 
     @Test

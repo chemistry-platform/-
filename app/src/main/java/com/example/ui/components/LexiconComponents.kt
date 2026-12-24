@@ -269,14 +269,18 @@ fun PronunciationPillButton(
     val displayIpa = ipa.ifBlank { "" }.let {
         if (it.isNotEmpty() && !it.startsWith("/")) "/$it/" else it
     }
+    val semantic = LocalSemanticColors.current
+    val isLight = colors.background.red > 0.5f && !semantic.isHighContrast
+    val pillBg = if (isLight) colors.surface else colors.surfaceVariant
+    val pillBorder = if (isLight) com.example.ui.theme.LightButtonBorder else colors.outline
     Surface(
         modifier = modifier
-            .height(44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
-        color = colors.surfaceVariant,
+        color = pillBg,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, colors.outline)
+        border = BorderStroke(1.dp, pillBorder)
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
@@ -484,7 +488,7 @@ fun DirectionToggleChip(
     }
     Surface(
         modifier = modifier
-            .height(44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onToggle)
             .testTag("manual_direction_toggle"),

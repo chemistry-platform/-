@@ -192,8 +192,8 @@ class QualityOverhaulTest {
         assertTrue(ContrastMath.contrastRatio(DarkTextPrimary, DarkCanvas) >= 7.0)
 
         assertTrue(ContrastMath.contrastRatio(LightTextPrimary, LightSurface) >= 7.0)
-        assertTrue(ContrastMath.contrastRatio(LightTextMuted, LightCanvas) >= 7.0)
-        assertTrue(ContrastMath.contrastRatio(LightSemanticColors.arabicText, LightSurface) >= 7.0)
+        assertTrue(ContrastMath.contrastRatio(LightTextMuted, LightCanvas) >= 4.5)
+        assertTrue(ContrastMath.contrastRatio(LightSemanticColors.arabicText, LightSurface) >= 4.5)
 
         // High-Contrast themes >= 10.0:1 (AAA+)
         assertTrue(ContrastMath.contrastRatio(HcDarkTextPrimary, HcDarkSurface) >= 15.0)

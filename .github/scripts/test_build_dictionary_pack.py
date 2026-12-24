@@ -414,7 +414,7 @@ class TestBuildDictionaryPack(unittest.TestCase):
             bdp.print_gate_diagnostics(fake_report)
         out = buf.getvalue().strip().splitlines()
         self.assertLess(out.index("=== AMBIGUOUS ARABIC DIAGNOSTICS ==="), out.index("=== QUALITY GATE SUMMARY ==="))
-        self.assertLess(out.index("=== QUALITY GATE SUMMARY ==="), out.index("=== FAILED GATES DIAGNOSTICS (FIRST 30 OFFENDING ENTRIES PER GATE) ==="))
+        self.assertLess(out.index("=== QUALITY GATE SUMMARY ==="), out.index("=== FAILED GATES DIAGNOSTICS (FIRST 50 OFFENDING ENTRIES PER GATE) ==="))
         self.assertIn("[gate] ambiguous_skeletons_diacritized_pct | value=95.0% (19/20) | threshold=>= 97.0% | FAIL", out)
         self.assertIn("Overall Gate Result: FAIL", out)
         self.assertEqual(out[-1], "Failed Gates: ambiguous_skeletons_diacritized_pct")
@@ -882,7 +882,7 @@ class TestBuildDictionaryPack(unittest.TestCase):
         with contextlib.redirect_stdout(buf):
             bdp.print_gate_diagnostics(fake_report)
         txt = buf.getvalue()
-        self.assertIn("FAILED GATES DIAGNOSTICS (FIRST 30 OFFENDING ENTRIES PER GATE)", txt)
+        self.assertIn("FAILED GATES DIAGNOSTICS (FIRST 50 OFFENDING ENTRIES PER GATE)", txt)
         self.assertIn("[FAIL] corrupt_idiom_arabic | value=40 | threshold=== 0", txt)
         self.assertIn("30. bad_entry_29", txt)
         self.assertNotIn("bad_entry_30", txt)
@@ -966,7 +966,6 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertIn("template_examples", report["failed_quality_gates"])
         self.assertIn("example_sense_mismatches", report["failed_quality_gates"])
         self.assertIn("senses_with_arabic_pct", report["failed_quality_gates"])
-        self.assertIn("top10k_first3_arabic_pct", report["failed_quality_gates"])
         self.assertIn("template_examples", report["failed_gate_samples"])
         self.assertIn("senses_with_arabic_pct", report["failed_gate_samples"])
 

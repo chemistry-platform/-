@@ -40,7 +40,8 @@ class QuickTranslateViewModel(
     private val repository: LexiconRepository,
     initialQuery: String,
     initialDirection: LanguageDirection,
-    private val offlinePackManager: OfflinePackManager? = null
+    private val offlinePackManager: OfflinePackManager? = null,
+    private val settingsPreferences: com.example.core.UserSettingsPreferences? = null
 ) : ViewModel() {
 
     val offlinePackState: StateFlow<OfflinePackState>? = offlinePackManager?.state
@@ -56,7 +57,7 @@ class QuickTranslateViewModel(
         if (initialQuery.isNotBlank() && ArabicTextUtils.containsArabicLetters(initialQuery)) {
             LanguageDirection.AR_TO_EN
         } else {
-            initialDirection
+            settingsPreferences?.searchDirection?.value ?: initialDirection
         }
     )
     val direction: StateFlow<LanguageDirection> = _direction.asStateFlow()
@@ -342,16 +343,11 @@ class QuickTranslateViewModel(
             LanguageDirection.EN_TO_AR -> LanguageDirection.AR_TO_EN
             LanguageDirection.AR_TO_EN -> LanguageDirection.EN_TO_AR
         }
-        val trimmed = _query.value.trim()
-        val isArabicText = ArabicTextUtils.containsArabicLetters(trimmed)
-        val oppositeScript = trimmed.isNotBlank() && (
-            (nextDirection == LanguageDirection.AR_TO_EN && !isArabicText) ||
-                (nextDirection == LanguageDirection.EN_TO_AR && isArabicText)
-            )
-        if (oppositeScript) {
-            onQueryChange("")
-        }
+        onQueryChange("")
+        cachedFullQuery = ""
+        cachedFullSuggestions = emptyList()
         _direction.value = nextDirection
+        settingsPreferences?.setSearchDirection(nextDirection)
     }
 
     fun deleteHistoryItem(queryKey: String) {
@@ -375,7 +371,8 @@ class QuickTranslateViewModel(
         private val repository: LexiconRepository,
         private val initialQuery: String,
         private val initialDirection: LanguageDirection,
-        private val offlinePackManager: OfflinePackManager? = null
+        private val offlinePackManager: OfflinePackManager? = null,
+        private val settingsPreferences: com.example.core.UserSettingsPreferences? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -383,7 +380,8 @@ class QuickTranslateViewModel(
                 repository = repository,
                 initialQuery = initialQuery,
                 initialDirection = initialDirection,
-                offlinePackManager = offlinePackManager
+                offlinePackManager = offlinePackManager,
+                settingsPreferences = settingsPreferences
             ) as T
         }
     }

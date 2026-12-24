@@ -7906,7 +7906,7 @@ def evaluate_pack_quality_gates(
                 top10k_first3_senses_total += 1
                 if (s.get("ar") or "").strip() and has_arabic(s["ar"]):
                     top10k_first3_senses_with_ar += 1
-                elif len(top10k_first3_missing_ar_samples) < 30:
+                elif len(top10k_first3_missing_ar_samples) < 50:
                     top10k_first3_missing_ar_samples.append(f"{word_disp}: {(s.get('def') or '')[:60]}")
 
         extra_forms = {
@@ -7953,7 +7953,7 @@ def evaluate_pack_quality_gates(
                         latin_word_in_arabic_leaks.append(f"{word_disp}:exAr:{ex_ar[:50]}")
             if ar_val and has_arabic(ar_val):
                 senses_with_arabic += 1
-            elif len(missing_arabic_senses_samples) < 30:
+            elif len(missing_arabic_senses_samples) < 50:
                 missing_arabic_senses_samples.append(f"{word_disp}: {(d or '')[:60]}")
             if lang == "en":
                 if ar_val:
@@ -8216,9 +8216,36 @@ def evaluate_pack_quality_gates(
         if is_noise_or_mnemonic_idiom(p, meta.get("def", ""))
         or is_useful_conversational_phrase(p, eng_def=meta.get("def", ""))
     ]
+    banned_template_ar = (
+        "تعبير اصطلاحي يشير",
+        "تعبير اصطلاحي:",
+        "يُفهم معناه من السياق",
+    )
+    template_explanations = []
     for p, meta in idioms_map.items():
         if meta.get("ex") and is_template_example(meta["ex"]):
             template_examples.append(f"idiom:{p}")
+        da = (meta.get("defAr") or "").strip()
+        if da and any(bt in da for bt in banned_template_ar):
+            template_explanations.append(f"idiom:{p}: {da[:60]}")
+
+    shown_idioms = [
+        meta for meta in idioms_map.values()
+        if (meta.get("ar") or "").strip() and has_arabic(meta["ar"])
+        and bool(meta.get("arabicVerified", True))
+        and meta.get("arStatus") != "arabic_unverified"
+    ]
+    shown_idioms_with_arabic = sum(1 for meta in shown_idioms if (meta.get("ar") or "").strip() and has_arabic(meta["ar"]))
+    shown_idioms_complete = sum(
+        1 for meta in shown_idioms
+        if (meta.get("ar") or "").strip() and has_arabic(meta["ar"])
+        and (meta.get("defAr") or "").strip() and has_arabic(meta["defAr"])
+        and (meta.get("ex") or "").strip()
+        and (meta.get("exAr") or "").strip() and has_arabic(meta["exAr"])
+    )
+    shown_idioms_with_arabic_pct = round((shown_idioms_with_arabic * 100.0 / max(1, len(shown_idioms))), 2) if shown_idioms else 0.0
+    shown_idioms_complete_pct = round((shown_idioms_complete * 100.0 / max(1, len(shown_idioms))), 2) if shown_idioms else 0.0
+    hidden_unverified_idioms_count = max(0, len(idioms_map) - len(shown_idioms))
 
     idioms_with_arabic = sum(1 for meta in idioms_map.values() if (meta.get("ar") or "").strip() and has_arabic(meta["ar"]))
     idioms_complete = sum(
@@ -8362,24 +8389,27 @@ def evaluate_pack_quality_gates(
         {"name": "latin_word_in_arabic_leaks", "gate_class": "integrity", "value": str(len(latin_word_in_arabic_leaks)), "threshold": "== 0", "passed": len(latin_word_in_arabic_leaks) == 0, "hard": True, "samples": latin_word_in_arabic_leaks[:30]},
         {"name": "def_stray_space_leaks", "gate_class": "integrity", "value": str(len(def_stray_space_leaks)), "threshold": "== 0", "passed": len(def_stray_space_leaks) == 0, "hard": True, "samples": def_stray_space_leaks[:30]},
         {"name": "duplicated_sense_gloss_leaks", "gate_class": "integrity", "value": str(len(duplicated_sense_gloss_leaks)), "threshold": "== 0", "passed": len(duplicated_sense_gloss_leaks) == 0, "hard": True, "samples": duplicated_sense_gloss_leaks[:30]},
-        {"name": "bare_inflected_sense_leaks", "gate_class": "integrity", "value": str(len(bare_inflected_sense_leaks)), "threshold": "== 0", "passed": len(bare_inflected_sense_leaks) == 0, "hard": True, "samples": bare_inflected_sense_leaks[:30]},
+        {"name": "bare_inflected_sense_leaks", "gate_class": "integrity", "value": str(len(bare_inflected_sense_leaks)), "threshold": "== 0", "passed": len(bare_inflected_sense_leaks) == 0, "hard": True, "samples": bare_inflected_sense_leaks[:50]},
+        {"name": "template_explanations", "gate_class": "integrity", "value": str(len(template_explanations)), "threshold": "== 0", "passed": len(template_explanations) == 0, "hard": True, "samples": template_explanations[:50]},
         {"name": "compressed_size_mb", "gate_class": "integrity", "value": f"{compressed_mb} MB", "threshold": "< 80.0 MB", "passed": size_ok, "hard": True, "samples": [f"compressed_mb={compressed_mb} >= 80.0"] if not size_ok else []},
-        # QUALITY gates (reported in summary with top-30 samples, do NOT block publishing)
+        # QUALITY gates (reported in summary with top-50 samples, do NOT block publishing)
         {"name": "idioms_kept", "gate_class": "quality", "value": f"{idioms_kept_count:,}", "threshold": f">= {idioms_min_req} (quality)", "passed": idioms_kept_count >= idioms_min_req, "hard": False, "samples": [f"idioms_kept={idioms_kept_count} < {idioms_min_req}"] if idioms_kept_count < idioms_min_req else []},
         {"name": "phrasal_verbs_kept", "gate_class": "quality", "value": f"{phrasal_verbs_kept_count:,}", "threshold": f">= {phrasals_min_req} (quality)" if is_fixture_or_full else ">= 0 (unit)", "passed": phrasal_verbs_kept_count >= phrasals_min_req, "hard": False, "samples": [f"phrasal_verbs_kept={phrasal_verbs_kept_count} < {phrasals_min_req}"] if phrasal_verbs_kept_count < phrasals_min_req else []},
-        {"name": "top100_verbs_8_phrasals", "gate_class": "quality", "value": f"{top100_phrasal_ok}/{top100_phrasal_total}", "threshold": f"{top100_phrasal_total}/{top100_phrasal_total} (quality)" if is_fixture_or_full else "quality (unit)", "passed": (top100_phrasal_total > 0 and top100_phrasal_ok == top100_phrasal_total) if is_fixture_or_full else True, "hard": False, "samples": top100_phrasal_failures[:30]},
-        {"name": "example_sense_mismatches", "gate_class": "quality", "value": str(len(example_sense_mismatches)), "threshold": "== 0 (quality)", "passed": len(example_sense_mismatches) == 0, "hard": False, "samples": example_sense_mismatches[:30]},
-        {"name": "template_examples", "gate_class": "quality", "value": str(len(template_examples)), "threshold": "== 0 (quality)", "passed": len(template_examples) == 0, "hard": False, "samples": template_examples[:30]},
-        {"name": "idioms_with_arabic_pct", "gate_class": "quality", "value": f"{idioms_with_arabic_pct}% ({idioms_with_arabic}/{len(idioms_map)})", "threshold": ">= 50.0% (quality)", "passed": len(idioms_map) > 0 and idioms_with_arabic_pct >= 50.0, "hard": False, "samples": idioms_missing_arabic_samples[:30]},
-        {"name": "idioms_complete_pct", "gate_class": "quality", "value": f"{idioms_complete_pct}% ({idioms_complete}/{len(idioms_map)})", "threshold": ">= 50.0% (quality)", "passed": len(idioms_map) > 0 and idioms_complete_pct >= 50.0, "hard": False, "samples": idioms_missing_arabic_samples[:30]},
-        {"name": "idioms_with_unverified_arabic", "gate_class": "quality", "value": str(len(idioms_with_unverified_arabic)), "threshold": "== 0 (quality)", "passed": len(idioms_with_unverified_arabic) == 0, "hard": False, "samples": idioms_with_unverified_arabic_samples[:30]},
-        {"name": "idioms_missing_arabic", "gate_class": "quality", "value": str(len(idioms_missing_arabic)), "threshold": "== 0 (quality)", "passed": len(idioms_missing_arabic) == 0, "hard": False, "samples": idioms_missing_arabic_samples[:30]},
-        {"name": "senses_with_arabic_pct", "gate_class": "quality", "value": f"{senses_with_arabic_pct}%", "threshold": ">= 90.0% (quality)", "passed": senses_with_arabic_pct >= 90.0, "hard": False, "samples": missing_arabic_senses_samples[:30]},
-        {"name": "top10k_first3_arabic_pct", "gate_class": "quality", "value": f"{top10k_first3_arabic_pct}% ({top10k_first3_senses_with_ar}/{top10k_first3_senses_total})", "threshold": "100.0% (quality)", "passed": top10k_first3_arabic_pct == 100.0 and top10k_first3_senses_total > 0, "hard": False, "samples": top10k_first3_missing_ar_samples[:30]},
-        {"name": "top10k_short_ar_verified_pct", "gate_class": "quality", "value": f"{top10k_short_ar_verified_pct}% ({top10k_short_ar_verified}/{top10k_senses_checked})", "threshold": ">= 85.0% (quality)", "passed": top10k_senses_checked > 0 and top10k_short_ar_verified_pct >= 85.0, "hard": False, "samples": top10k_short_ar_unverified_samples[:30]},
-        {"name": "avg_senses_per_verb_top2000", "gate_class": "quality", "value": f"{avg_senses_verb_top2k}", "threshold": ">= 10.0 (quality)", "passed": avg_senses_verb_top2k >= 10.0, "hard": False, "samples": low_verb_sense_samples[:30]},
-        {"name": "avg_senses_per_noun_top5000", "gate_class": "quality", "value": f"{avg_senses_noun_top5k}", "threshold": ">= 5.0 (quality)", "passed": avg_senses_noun_top5k >= 5.0, "hard": False, "samples": low_noun_sense_samples[:30]},
-        {"name": "top_100_verbs_and_nouns_with_10_senses_pct", "gate_class": "quality", "value": f"{top_100_rich_pct}% ({top100_rich_ok}/{top100_rich_checked})", "threshold": ">= 80.0% (quality)", "passed": top_100_rich_pct >= 80.0, "hard": False, "samples": top100_sparse_samples[:30]},
+        {"name": "top100_verbs_8_phrasals", "gate_class": "quality", "value": f"{top100_phrasal_ok}/{top100_phrasal_total}", "threshold": f"{top100_phrasal_total}/{top100_phrasal_total} (quality)" if is_fixture_or_full else "quality (unit)", "passed": (top100_phrasal_total > 0 and top100_phrasal_ok == top100_phrasal_total) if is_fixture_or_full else True, "hard": False, "samples": top100_phrasal_failures[:50]},
+        {"name": "example_sense_mismatches", "gate_class": "quality", "value": str(len(example_sense_mismatches)), "threshold": "== 0 (quality)", "passed": len(example_sense_mismatches) == 0, "hard": False, "samples": example_sense_mismatches[:50]},
+        {"name": "template_examples", "gate_class": "quality", "value": str(len(template_examples)), "threshold": "== 0 (quality)", "passed": len(template_examples) == 0, "hard": False, "samples": template_examples[:50]},
+        {"name": "shown_idioms_with_arabic_pct", "gate_class": "quality", "value": f"{shown_idioms_with_arabic_pct}% ({shown_idioms_with_arabic}/{len(shown_idioms)})", "threshold": "100.0% (quality)", "passed": len(shown_idioms) > 0 and shown_idioms_with_arabic_pct == 100.0, "hard": False, "samples": []},
+        {"name": "shown_idioms_complete_pct", "gate_class": "quality", "value": f"{shown_idioms_complete_pct}% ({shown_idioms_complete}/{len(shown_idioms)})", "threshold": ">= 95.0% (quality)", "passed": len(shown_idioms) > 0 and shown_idioms_complete_pct >= 95.0, "hard": False, "samples": []},
+        {"name": "idioms_with_arabic_pct", "gate_class": "quality", "value": f"{idioms_with_arabic_pct}% ({idioms_with_arabic}/{len(idioms_map)})", "threshold": ">= 50.0% (quality)", "passed": len(idioms_map) > 0 and idioms_with_arabic_pct >= 50.0, "hard": False, "samples": idioms_missing_arabic_samples[:50]},
+        {"name": "idioms_complete_pct", "gate_class": "quality", "value": f"{idioms_complete_pct}% ({idioms_complete}/{len(idioms_map)})", "threshold": ">= 50.0% (quality)", "passed": len(idioms_map) > 0 and idioms_complete_pct >= 50.0, "hard": False, "samples": idioms_missing_arabic_samples[:50]},
+        {"name": "idioms_with_unverified_arabic", "gate_class": "quality", "value": str(len(idioms_with_unverified_arabic)), "threshold": "== 0 (quality)", "passed": len(idioms_with_unverified_arabic) == 0, "hard": False, "samples": idioms_with_unverified_arabic_samples[:50]},
+        {"name": "idioms_missing_arabic", "gate_class": "quality", "value": str(len(idioms_missing_arabic)), "threshold": "== 0 (quality)", "passed": len(idioms_missing_arabic) == 0, "hard": False, "samples": idioms_missing_arabic_samples[:50]},
+        {"name": "senses_with_arabic_pct", "gate_class": "quality", "value": f"{senses_with_arabic_pct}%", "threshold": ">= 90.0% (quality)", "passed": senses_with_arabic_pct >= 90.0, "hard": False, "samples": missing_arabic_senses_samples[:50]},
+        {"name": "top10k_first3_arabic_pct", "gate_class": "quality", "value": f"{top10k_first3_arabic_pct}% ({top10k_first3_senses_with_ar}/{top10k_first3_senses_total})", "threshold": ">= 98.0% (quality)", "passed": top10k_first3_arabic_pct >= 98.0 and top10k_first3_senses_total > 0, "hard": False, "samples": top10k_first3_missing_ar_samples[:50]},
+        {"name": "top10k_short_ar_verified_pct", "gate_class": "quality", "value": f"{top10k_short_ar_verified_pct}% ({top10k_short_ar_verified}/{top10k_senses_checked})", "threshold": ">= 85.0% (quality)", "passed": top10k_senses_checked > 0 and top10k_short_ar_verified_pct >= 85.0, "hard": False, "samples": top10k_short_ar_unverified_samples[:50]},
+        {"name": "avg_senses_per_verb_top2000", "gate_class": "quality", "value": f"{avg_senses_verb_top2k}", "threshold": ">= 10.0 (quality)", "passed": avg_senses_verb_top2k >= 10.0, "hard": False, "samples": low_verb_sense_samples[:50]},
+        {"name": "avg_senses_per_noun_top5000", "gate_class": "quality", "value": f"{avg_senses_noun_top5k}", "threshold": ">= 5.0 (quality)", "passed": avg_senses_noun_top5k >= 5.0, "hard": False, "samples": low_noun_sense_samples[:50]},
+        {"name": "top_100_verbs_and_nouns_with_10_senses_pct", "gate_class": "quality", "value": f"{top_100_rich_pct}% ({top100_rich_ok}/{top100_rich_checked})", "threshold": ">= 80.0% (quality)", "passed": top_100_rich_pct >= 80.0, "hard": False, "samples": top100_sparse_samples[:50]},
     ]
 
     failed_integrity_gates = [
@@ -8394,7 +8424,7 @@ def evaluate_pack_quality_gates(
     quality_passed = len(failed_quality_gates) == 0
     passed = integrity_passed
     failed_gate_samples = {
-        g["name"]: (g.get("samples") or [])[:30]
+        g["name"]: (g.get("samples") or [])[:50]
         for g in gates
         if not g["passed"]
     }
@@ -8455,12 +8485,17 @@ def evaluate_pack_quality_gates(
         "raw_inflection_text_in_entries": len(raw_inflection_leaks),
         "raw_inflection_leak_samples": raw_inflection_leaks[:50],
         "template_examples": len(template_examples),
+        "template_explanations": len(template_explanations),
         "label_chip_mismatches": len(label_chip_mismatches),
         "duplicate_or_self_synonyms": len(duplicate_or_self_synonyms),
         "pronunciation_bracket_or_aspiration_leaks": len(pronunciation_bracket_leaks),
         "invented_verb_forms": len(invented_verb_forms),
         "duplicate_pos_blocks": len(duplicate_pos_blocks),
         "total_idioms": len(idioms_map),
+        "shown_idioms": len(shown_idioms),
+        "hidden_unverified_idioms": hidden_unverified_idioms_count,
+        "shown_idioms_with_arabic_pct": shown_idioms_with_arabic_pct,
+        "shown_idioms_complete_pct": shown_idioms_complete_pct,
         "idioms_with_arabic": idioms_with_arabic,
         "idioms_with_arabic_pct": idioms_with_arabic_pct,
         "idioms_complete": idioms_complete,
@@ -8534,7 +8569,7 @@ def print_failed_gates_summary(report: dict):
     if not all_failed:
         print("Failed Gates: none", flush=True)
         return
-    print("\n=== FAILED GATES DIAGNOSTICS (FIRST 30 OFFENDING ENTRIES PER GATE) ===", flush=True)
+    print("\n=== FAILED GATES DIAGNOSTICS (FIRST 50 OFFENDING ENTRIES PER GATE) ===", flush=True)
     fg_samples_map = report.get("failed_gate_samples") or {}
     for g in all_failed:
         gname = g["name"]
@@ -8544,7 +8579,7 @@ def print_failed_gates_summary(report: dict):
             flush=True,
         )
         g_samples = g.get("samples") or fg_samples_map.get(gname) or []
-        for idx, smp in enumerate(g_samples[:30], start=1):
+        for idx, smp in enumerate(g_samples[:50], start=1):
             print(f"    {idx:2d}. {smp}", flush=True)
     print(f"Failed Gates: {', '.join(g['name'] for g in all_failed)}", flush=True)
 
