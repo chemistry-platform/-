@@ -87,6 +87,7 @@ import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.adaptiveInputTextStyle
+import androidx.compose.ui.text.font.FontWeight
 import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.theme.containsArabicScript
 import com.example.ui.viewmodel.TranslationViewModel
@@ -122,8 +123,30 @@ fun TranslationScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             val fileName = resolveFileName(context, uri)
-            viewModel.translateImportedFile(uri, fileName)
+            viewModel.importDocumentForContextual(uri, fileName, com.example.core.InputDocumentType.TXT)
         }
+    }
+
+    val openDocxLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val fileName = resolveFileName(context, uri)
+            viewModel.importDocumentForContextual(uri, fileName, com.example.core.InputDocumentType.DOCX)
+        }
+    }
+
+    val openPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val fileName = resolveFileName(context, uri)
+            viewModel.importDocumentForContextual(uri, fileName, com.example.core.InputDocumentType.PDF)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshGeminiKeyStatus()
     }
 
     val exportTxtLauncher = rememberLauncherForActivityResult(
@@ -148,7 +171,7 @@ fun TranslationScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 600.dp)
+                .widthIn(max = 840.dp)
         ) {
             // Top Bar
             Row(
@@ -402,11 +425,63 @@ fun TranslationScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                tr("Import .txt", "ملف .txt"),
-                                style = if (isAr) ArabicButtonStyle else MaterialTheme.typography.labelLarge,
+                                tr("TXT", "TXT"),
+                                style = MaterialTheme.typography.labelLarge,
                                 color = colors.onSurface
                             )
                         }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                openDocxLauncher.launch(
+                                    arrayOf(
+                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                        "application/octet-stream"
+                                    )
+                                )
+                            },
+                            enabled = !state.isTranslating,
+                            border = BorderStroke(1.dp, colors.outline),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("import_docx_contextual_button")
+                        ) {
+                            Text(tr("Import DOCX", "DOCX"), style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+                        }
+                        OutlinedButton(
+                            onClick = { openPdfLauncher.launch(arrayOf("application/pdf")) },
+                            enabled = !state.isTranslating,
+                            border = BorderStroke(1.dp, colors.outline),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("import_pdf_contextual_button")
+                        ) {
+                            Text(tr("Import PDF", "PDF"), style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = "${state.wordCount} / 8,000",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (state.wordCount > 8000) colors.error else colors.onSurfaceVariant,
+                            modifier = Modifier.testTag("contextual_word_count")
+                        )
+                    }
+                    if (!state.hasGeminiKey) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = tr(
+                                "Tip: Add your own Gemini API key in Settings for contextual idiom translation (otherwise offline literal ML Kit is used).",
+                                "ملاحظة: أضف مفتاح Gemini الخاص بك في الإعدادات للترجمة السياقية والأمثال (وإلا تُستخدم الترجمة الحرفية عبر ML Kit)."
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
                     }
                 }
 
@@ -478,6 +553,37 @@ fun TranslationScreen(
                     }
                 }
 
+                // Literal translation fallback warning banner
+                if (state.usedLiteralFallback && (state.shortOutput.isNotBlank() || state.slices.isNotEmpty())) {
+                    item(key = "literal_fallback_warning") {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("literal_fallback_warning_banner"),
+                            color = colors.errorContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.error)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = tr("Literal Translation (ML Kit Fallback)", "تحذير: ترجمة حرفية (ML Kit)"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onErrorContainer
+                                )
+                                Text(
+                                    text = state.literalFallbackReason ?: tr(
+                                        "Without internet or a Gemini API key in Settings, idioms and proverbs are translated literally.",
+                                        "بدون إنترنت أو مفتاح Gemini في الإعدادات، تُترجم الأمثال والتعبيرات حرفياً."
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onErrorContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Short output card
                 if (state.shortOutput.isNotBlank()) {
                     item {
@@ -508,11 +614,22 @@ fun TranslationScreen(
                                         )
                                         IconButton(
                                             onClick = { clipboard.setText(AnnotatedString(state.shortOutput)) },
-                                            modifier = Modifier.size(44.dp)
+                                            modifier = Modifier.size(48.dp).testTag("copy_translation_button")
                                         ) {
                                             Icon(
                                                 imageVector = AppIcons.ContentCopy,
                                                 contentDescription = tr("Copy", "نسخ"),
+                                                tint = colors.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { exportTxtLauncher.launch("contextual_translation.txt") },
+                                            modifier = Modifier.size(48.dp).testTag("save_translation_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = AppIcons.SaveAlt,
+                                                contentDescription = tr("Save .txt", "حفظ .txt"),
                                                 tint = colors.onSurfaceVariant,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -554,6 +671,98 @@ fun TranslationScreen(
                                     onSelectAccent = { audioManager.switchReaderAccent(it) },
                                     isEnglishContent = !isOutputArabic
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // Idioms & Proverbs Explained (contextual Gemini translation)
+                if (state.idiomNotes.isNotEmpty()) {
+                    item(key = "contextual_idiom_notes") {
+                        var idiomsExpanded by remember(state.idiomNotes) { mutableStateOf(true) }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("contextual_idiom_notes_card"),
+                            color = colors.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.outline)
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable { idiomsExpanded = !idiomsExpanded }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = tr(
+                                            "Idioms & Proverbs Explained (${state.idiomNotes.size})",
+                                            "شرح التعبيرات والأمثال (${state.idiomNotes.size})"
+                                        ),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.primary
+                                    )
+                                    Text(
+                                        text = if (idiomsExpanded) tr("Hide", "إخفاء") else tr("Show", "عرض"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.secondary
+                                    )
+                                }
+                                if (idiomsExpanded) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        state.idiomNotes.forEach { note ->
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = colors.surfaceVariant
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = note.phrase,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = colors.onSurface
+                                                    )
+                                                    if (note.equivalent.isNotBlank()) {
+                                                        Text(
+                                                            text = "→ ${note.equivalent}",
+                                                            style = adaptiveTextStyle(
+                                                                note.equivalent,
+                                                                MaterialTheme.typography.bodySmall,
+                                                                ArabicBodyStyle
+                                                            ),
+                                                            color = semantic.arabicText
+                                                        )
+                                                    }
+                                                    if (note.explanation.isNotBlank()) {
+                                                        Text(
+                                                            text = note.explanation,
+                                                            style = adaptiveTextStyle(
+                                                                note.explanation,
+                                                                MaterialTheme.typography.bodySmall,
+                                                                ArabicSublineStyle
+                                                            ),
+                                                            color = colors.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

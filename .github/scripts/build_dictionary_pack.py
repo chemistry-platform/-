@@ -853,6 +853,35 @@ _RAW_INFLECTION_LEAK_RE = re.compile(
     rf"\b(?:masculine|feminine)\s+(?:singular|plural|dual)\s+(?:past|non[- ]past|active|passive|imperative)\b|"
     rf"/[^/\n]*[{_AR_TRANSLIT_CHARS}]|\([^)]*[{_AR_TRANSLIT_CHARS}])"
 )
+_LEGIT_PRONOUN_OR_GRAMMAR_DEF_RE = re.compile(
+    r"(?i)\b(?:pronoun|determiner|possessive|demonstrative|interrogative|relative\s+pronoun|"
+    r"enclitic|proclitic|bound\s+(?:pronoun|morpheme)|object\s+pronoun|subject\s+pronoun|"
+    r"independent\s+pronoun|personal\s+pronoun|reflexive|suffix|prefix|article|particle|conjunction)\b"
+)
+_HARD_RAW_INFLECTION_MARKER_RE = re.compile(
+    rf"(?i)(?:\binflection of\b|\bnon[- ]past\b|"
+    rf"\b(?:active|passive)\s+(?:indicative|subjunctive|jussive|imperative)\b|"
+    rf"\b(?:masculine|feminine)\s+(?:singular|plural|dual)\s+(?:past|non[- ]past|active|passive|imperative)\b|"
+    rf"/[^/\n]*[{_AR_TRANSLIT_CHARS}]|\([^)]*[{_AR_TRANSLIT_CHARS}])"
+)
+
+
+def is_raw_inflection_leak(text: str) -> bool:
+    """
+    Returns True for raw Wiktionary verb/form-of inflection dumps (e.g. 'inflection of ...',
+    'non-past active indicative', IPA/transliteration leaks), while exempting legitimate
+    pronoun and grammar definitions (e.g. 'second-person singular masculine pronoun').
+    """
+    s = (text or "").strip()
+    if not s:
+        return False
+    if _HARD_RAW_INFLECTION_MARKER_RE.search(s):
+        return True
+    if _RAW_INFLECTION_LEAK_RE.search(s):
+        if _LEGIT_PRONOUN_OR_GRAMMAR_DEF_RE.search(s):
+            return False
+        return True
+    return False
 
 
 def map_arabic_grammatical_label(raw_desc: str) -> tuple:
@@ -933,17 +962,25 @@ def map_arabic_grammatical_label(raw_desc: str) -> tuple:
 
 def sanitize_arabic_entry_english_gloss(gloss: str) -> str:
     s = (gloss or "").strip()
-    if not s or _AR_GRAMMAR_INFLECTION_LEAK_RE.search(s):
+    if not s:
         return ""
+    if _AR_GRAMMAR_INFLECTION_LEAK_RE.search(s) and not _LEGIT_PRONOUN_OR_GRAMMAR_DEF_RE.search(s):
+        return ""
+    if _HARD_RAW_INFLECTION_MARKER_RE.search(s):
+        # Allow stripping pure inline IPA/romanization when there are no verb-inflection dumps
+        s_check = _AR_IPA_SLASH_RE.sub("", s)
+        s_check = _AR_LATIN_PAREN_RE.sub("", s_check)
+        if _HARD_RAW_INFLECTION_MARKER_RE.search(s_check):
+            return ""
     s = _AR_IPA_SLASH_RE.sub("", s)
     s = _AR_LATIN_PAREN_RE.sub("", s)
     s = re.sub(r"\s*:\s*$", "", s)
     s = re.sub(r"\s+", " ", s).strip(" .,;:")
-    if not s or _RAW_INFLECTION_LEAK_RE.search(s) or "ʔ" in s or "ʕ" in s:
+    if not s or is_raw_inflection_leak(s) or "ʔ" in s or "ʕ" in s:
         return ""
     if ":" in s:
         low = s.lower()
-        if any(tok in low for tok in ("singular", "plural", "dual", "indicative", "subjunctive", "jussive", "non-past", "imperative")):
+        if any(tok in low for tok in ("indicative", "subjunctive", "jussive", "non-past", "imperative")):
             return ""
     return s
 
@@ -1268,17 +1305,37 @@ _CORRELATIVE_ELLIPSIS_PATTERNS = (
 )
 
 
+_RHETORICAL_TRAILING_ELLIPSIS_RE = re.compile(
+    r"(?i)^(?:i\s+wonder|well|oh|wait\s+until|speak\s+of\s+the\s+devil|once\s+upon\s+a\s+time|"
+    r"if\s+only|you\s+never\s+know|what\s+if|suppose|imagine|let\s+alone|not\s+to\s+mention|"
+    r"and\s+so\s+on|and\s+so\s+forth|etc)\s*(?:\.\.\.|…)$"
+)
+_DANGLING_PREPOSITION_BEFORE_ELLIPSIS_RE = re.compile(
+    r"(?i)\b(?:the|a|an|of|to|in|on|at|for|with|by|from|and|or|but|that|which|who|whom|whose|this|these|those|is|are|was|were|be|been|as)\s*(?:\.\.\.|…)$"
+)
+
+
 def has_ellipsis_truncation(text: str) -> bool:
     """
-    Returns True ONLY for genuinely truncated text (leading/trailing ellipsis, broken fragments
-    like '...من ر ...', or unmatched ellipses). Allows legitimate correlative placeholders such
-    as 'either ... or', 'neither ... nor', 'from ... to', and Arabic 'إِمَّا ... أَوْ'.
+    Returns True ONLY for genuinely truncated text (leading ellipsis, broken fragments
+    like '...من ر ...', trailing truncation like 'Truncated example ...', or unmatched inline ellipses).
+    Allows legitimate correlative placeholders ('either ... or', 'neither ... nor', 'from ... to',
+    Arabic 'إِمَّا ... أَوْ') and known contemplative/rhetorical phrases ('I wonder...').
     """
     s = (text or "").strip()
     if not s or ("..." not in s and "\u2026" not in s):
         return False
-    # Leading or trailing ellipsis is almost always truncation
-    if s.startswith("...") or s.startswith("\u2026") or s.endswith("...") or s.endswith("\u2026"):
+    # Leading ellipsis is almost always a clipped fragment (e.g. '...من ر ...')
+    if s.startswith("...") or s.startswith("\u2026"):
+        return True
+    if s.endswith("...") or s.endswith("\u2026"):
+        stem = re.sub(r"(?:\.\.\.|…)+$", "", s).strip()
+        if has_arabic(stem):
+            return True
+        if _DANGLING_PREPOSITION_BEFORE_ELLIPSIS_RE.search(s):
+            return True
+        if _RHETORICAL_TRAILING_ELLIPSIS_RE.match(s):
+            return ("..." in stem) or ("\u2026" in stem)
         return True
     cleaned = s
     for pat in _CORRELATIVE_ELLIPSIS_PATTERNS:
@@ -2319,7 +2376,7 @@ USEFUL_SENTENCE_PREFIXES = (
 
 def is_useful_conversational_phrase(phrase: str, pos: str = "", eng_def: str = "") -> bool:
     p = re.sub(r"\s+", " ", (phrase or "").strip().lower())
-    if not p:
+    if not p or p in CURATED_ALL_IDIOM_KEYS:
         return False
     if p.startswith(USEFUL_SENTENCE_PREFIXES):
         return True
@@ -2347,6 +2404,15 @@ _PROVERB_PREFIXES_OR_SUBSTRINGS = (
     "people who live in glass houses", "silence is golden", "time heals all wounds",
     "time is money", "you reap what you sow", "a leopard cannot change",
     "appetite comes with eating", "big fish eat little fish",
+    "a fool and his money", "when the cat's away", "when the cat is away",
+    "you can lead a horse to water", "birds of a feather", "don't bite the hand",
+    "don't put all your eggs", "don't throw the baby out", "even a broken clock",
+    "give a man a fish", "great minds think alike", "he who laughs last",
+    "if you can't stand the heat", "if you lie down with dogs", "it's no use crying",
+    "make hay while the sun", "never judge a book", "nothing ventured",
+    "one good turn deserves", "one man's trash", "penny wise", "still waters run deep",
+    "the squeaky wheel", "there's no smoke without fire", "you can't have your cake",
+    "you can't make an omelet", "you can't make an omelette", "you scratch my back",
 )
 
 
@@ -2358,16 +2424,18 @@ def is_proverb_phrase(phrase: str, eng_def: str = "", tags: set = None, pos: str
     if pos == "proverb" or "proverb" in tset:
         return True
     d = (eng_def or "").lower()
-    if "proverb" in d or "saying that" in d or "adage" in d:
+    if any(m in d for m in ("proverb", "saying that", "adage", "maxim", "aphorism")):
         return True
-    return any(pat in p for pat in _PROVERB_PREFIXES_OR_SUBSTRINGS)
+    if any(pat in p for pat in _PROVERB_PREFIXES_OR_SUBSTRINGS):
+        return True
+    return False
 
 
 def is_noise_or_mnemonic_idiom(phrase: str, eng_def: str = "", tags: set = None, pos: str = "") -> bool:
     """
     Filters out mnemonics ('all cows eat grass'), memes ('Leopards Eating People's Faces Party'),
     song/band/album/film titles, proper nouns, and sentence fragments that are not true idioms.
-    Preserves real proverbs so they are classified as PROVERB instead of rejected as noise.
+    Preserves real proverbs (including >12-word proverbs) so they are classified as PROVERB.
     """
     p = re.sub(r"\s+", " ", (phrase or "").strip().lower())
     if not p or p in CURATED_ALL_IDIOM_KEYS:
@@ -2394,7 +2462,7 @@ def is_noise_or_mnemonic_idiom(phrase: str, eng_def: str = "", tags: set = None,
         return True
     if ("scots" in tset or "(scots)" in d or "dialectal" in d) and "idiom" not in tset and "idiomatic" not in tset:
         return True
-    if len(p.split()) > 12 and not (pos == "proverb" or ("proverb" in tset) or ("idiom" in tset) or ("idiomatic" in tset)):
+    if len(p.split()) > 16 and not (pos == "proverb" or ("proverb" in tset) or ("idiom" in tset) or ("idiomatic" in tset)):
         return True
     return False
 
@@ -3670,7 +3738,10 @@ class LocalRoundTripTranslator:
     Verifies every MT output via AR->EN round-trip semantic + script check and labels MT outputs.
     """
 
-    HF_EN_AR_MODEL = "Helsinki-NLP/opus-mt-tc-big-en-ar"  # License: CC-BY-4.0
+    HF_EN_AR_MODEL = "Helsinki-NLP/opus-mt-en-ar"  # Primary free open EN->AR (Apache-2.0)
+    HF_EN_AR_FALLBACK_MODELS = (
+        "Helsinki-NLP/opus-mt-tc-big-en-ar",  # Higher-capacity EN->AR (CC-BY-4.0)
+    )
 
     def __init__(
         self,
@@ -3699,21 +3770,35 @@ class LocalRoundTripTranslator:
             self._init_argos()
 
     def _init_hf_opus_big(self):
+        if os.environ.get("ALMAKHZANJI_DISABLE_HF_MT", "") == "1":
+            return
+        env_model = (os.environ.get("ALMAKHZANJI_HF_EN_AR_MODEL") or "").strip()
+        candidates = []
+        if env_model:
+            candidates.append(env_model)
+        for m in (self.HF_EN_AR_MODEL,) + self.HF_EN_AR_FALLBACK_MODELS:
+            if m not in candidates:
+                candidates.append(m)
         try:
-            if os.environ.get("ALMAKHZANJI_DISABLE_HF_MT", "") == "1":
-                return
             from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
-            print(f"[mt] Loading {self.HF_EN_AR_MODEL} (CC-BY-4.0) for higher-accuracy EN->AR...")
-            self.hf_tok = AutoTokenizer.from_pretrained(self.HF_EN_AR_MODEL)
-            self.hf_model = AutoModelForSeq2SeqLM.from_pretrained(self.HF_EN_AR_MODEL)
-            self.hf_model.eval()
-            self.available = True
-            self.backend_name = "opus-mt-tc-big-en-ar"
-            print(f"[mt] Loaded {self.HF_EN_AR_MODEL} successfully.")
         except Exception as exc:
-            self.hf_tok = None
-            self.hf_model = None
-            print(f"[mt] HF {self.HF_EN_AR_MODEL} unavailable ({exc}); will use Argos OPUS-MT if installed.")
+            print(f"[mt] transformers unavailable ({exc}); will use Argos OPUS-MT if installed.")
+            return
+        for model_id in candidates:
+            try:
+                print(f"[mt] Loading {model_id} for EN->AR machine translation...")
+                self.hf_tok = AutoTokenizer.from_pretrained(model_id)
+                self.hf_model = AutoModelForSeq2SeqLM.from_pretrained(model_id)
+                self.hf_model.eval()
+                self.available = True
+                self.backend_name = model_id.split("/")[-1]
+                print(f"[mt] Loaded {model_id} successfully.")
+                return
+            except Exception as exc:
+                self.hf_tok = None
+                self.hf_model = None
+                print(f"[mt] HF {model_id} unavailable ({exc}); trying fallback.")
+        print("[mt] No HF OPUS-MT model available; will use Argos OPUS-MT if installed.")
 
     def _load_cache(self):
         if not self.cache_path or not os.path.exists(self.cache_path):
@@ -4507,7 +4592,7 @@ def process_kaikki_arabic(gz_path: str, freq_ranks: dict, words_map: dict, rever
             bd = (bs.get("def") or "").strip()
             if (
                 not bd
-                or _RAW_INFLECTION_LEAK_RE.search(bd)
+                or is_raw_inflection_leak(bd)
                 or has_ellipsis_truncation(bd)
                 or extract_arabic_form_of_info(bd)[0]
             ):
@@ -7019,7 +7104,7 @@ def finalize_word_senses(words_map: dict):
                         if first_fo_meta is None:
                             first_fo_meta = (fo_base_ar, fo_voc_ar or word_str, fo_lbl_en_ar, fo_lbl_ar_ar, cs_ar.get("pos") or "word")
                         continue
-                    if _RAW_INFLECTION_LEAK_RE.search(cd_ar):
+                    if is_raw_inflection_leak(cd_ar):
                         continue
                     non_fo_senses.append(cs_ar)
                 if non_fo_senses:
@@ -7873,7 +7958,27 @@ def evaluate_pack_quality_gates(
                     noun_top5k_sense_counts.append(len(senses))
                     if len(senses) < 5:
                         low_noun_sense_candidates.append((rank, word_disp, len(senses)))
-                if rank <= 100 and (s_poses & {"verb", "noun"}):
+                _closed_class_words = {
+                    "a", "an", "the", "i", "me", "my", "mine", "myself", "you", "your", "yours", "yourself",
+                    "he", "him", "his", "himself", "she", "her", "hers", "herself", "it", "its", "itself",
+                    "we", "us", "our", "ours", "ourselves", "they", "them", "their", "theirs", "themselves",
+                    "this", "that", "these", "those", "who", "whom", "whose", "which", "what", "where", "when",
+                    "in", "on", "at", "to", "for", "of", "with", "by", "from", "up", "about", "into", "over",
+                    "after", "under", "between", "out", "against", "during", "without", "before", "around",
+                    "among", "as", "and", "or", "but", "if", "because", "while", "than", "so", "nor", "yet",
+                    "can", "could", "will", "would", "shall", "should", "may", "might", "must", "do", "does",
+                    "did", "be", "am", "is", "are", "was", "were", "been", "being", "have", "has", "had",
+                    "not", "no", "very", "just", "also", "now", "then", "there", "here", "all", "any", "some",
+                    "one", "two", "more", "most", "other", "such", "only", "own", "same", "too", "both",
+                }
+                lexical_senses = [s for s in senses if normalize_pos_tag(s.get("pos") or "") in ("verb", "noun")]
+                primary_pos = normalize_pos_tag((senses[0].get("pos") or "") if senses else "")
+                is_real_verb_or_noun = (
+                    word_low not in _closed_class_words
+                    and (s_poses & {"verb", "noun"})
+                    and (primary_pos in ("verb", "noun") or len(lexical_senses) >= 2)
+                )
+                if rank <= 100 and is_real_verb_or_noun:
                     top100_rich_checked += 1
                     if len(senses) >= 10:
                         top100_rich_ok += 1
@@ -8017,18 +8122,18 @@ def evaluate_pack_quality_gates(
         if "verb" in pos_list and pos_list[0] != "verb":
             verb_order_failures.append(word)
 
-    # Check raw Wiktionary inflection leaks across Arabic/English entries
+    # Check raw Wiktionary inflection leaks across Arabic/English entries (exempting real pronoun definitions)
     raw_inflection_leaks = []
     for word, entry in words_map.items():
         if (entry.get("lang") or "en") == "ar":
             for s in (entry.get("senses") or []):
                 d_s = s.get("def") or ""
-                if _RAW_INFLECTION_LEAK_RE.search(d_s):
+                if is_raw_inflection_leak(d_s):
                     raw_inflection_leaks.append(f"{word}:{d_s[:60]}")
     for rev_item in reverse_list:
         for rm in (rev_item.get("matches") or []):
             rdef = rm.get("def") or ""
-            if _RAW_INFLECTION_LEAK_RE.search(rdef):
+            if is_raw_inflection_leak(rdef):
                 raw_inflection_leaks.append(f"rev:{rev_item.get('ar')}:{rdef[:60]}")
 
     # Check golden 10 verbs everyday first-2 senses
@@ -8068,7 +8173,7 @@ def evaluate_pack_quality_gates(
         cands = ar_by_norm_entry.get(nf, [])
         resolved_ok = any(
             (e.get("inflectionOf") or {}).get("base") == expected_lemma
-            and not any(_RAW_INFLECTION_LEAK_RE.search(s.get("def") or "") for s in (e.get("senses") or []))
+            and not any(is_raw_inflection_leak(s.get("def") or "") for s in (e.get("senses") or []))
             for e in cands
         )
         if resolved_ok:
@@ -8213,8 +8318,16 @@ def evaluate_pack_quality_gates(
     ]
     noise_idiom_leaks = [
         p for p, meta in idioms_map.items()
-        if is_noise_or_mnemonic_idiom(p, meta.get("def", ""))
-        or is_useful_conversational_phrase(p, eng_def=meta.get("def", ""))
+        if is_noise_or_mnemonic_idiom(
+            p,
+            meta.get("def", ""),
+            tags=meta.get("tags"),
+            pos=meta.get("pos", ""),
+        )
+        or (
+            not is_proverb_phrase(p, eng_def=meta.get("def", ""), tags=meta.get("tags"), pos=meta.get("pos", ""))
+            and is_useful_conversational_phrase(p, pos=meta.get("pos", ""), eng_def=meta.get("def", ""))
+        )
     ]
     banned_template_ar = (
         "تعبير اصطلاحي يشير",

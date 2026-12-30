@@ -649,8 +649,14 @@ private fun AlMakhzanjiApp(appContainer: AppContainer) {
             }
 
             composable<TranslationRoute> {
+                val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
                 val translationViewModel: TranslationViewModel = viewModel(
-                    factory = TranslationViewModel.Factory(appContainer.translationManager)
+                    factory = TranslationViewModel.Factory(
+                        translationManager = appContainer.translationManager,
+                        apiKeyStore = com.example.core.SecureApiKeyStore(appCtx),
+                        fileTranslationManager = appContainer.fileTranslationManager,
+                        appContext = appCtx
+                    )
                 )
                 TranslationScreen(
                     viewModel = translationViewModel,

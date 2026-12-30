@@ -15,6 +15,7 @@ import com.example.core.InflectionFormHelper
 import com.example.core.InflectionKind
 import com.example.core.LinguisticRanker
 import com.example.core.NetworkMonitor
+import com.example.core.PhoneticSimilarityEngine
 import com.example.core.SentenceVerificationGate
 import com.example.core.StaticLabels
 import com.example.core.TranslationManager
@@ -460,7 +461,7 @@ class LexiconRepository(
                             containingPackIdioms = containingIdioms,
                             compoundInfo = compInfo,
                             baseCompoundItems = baseCompounds
-                        )?.let { applyRoomTranslationCache(it) }
+                        )?.let { applyRoomTranslationCache(it) }?.let { enrichConfusablesOffline(it) }
                         if (built != null && built.posGroups.isNotEmpty()) {
                             synchronized(readyEntryCache) { readyEntryCache.put(memKey, built) }
                         }
@@ -666,8 +667,12 @@ class LexiconRepository(
         val suffixLimit = (fetchWindow / 2).coerceIn(25, 120)
         val middleLimit = (fetchWindow / 2).coerceIn(25, 120)
 
-        // 1. Offline Pack Indexed Words (Prefix B-tree range + dedicated endsWith + dedicated contains-middle)
-        val packPrefixRows = dao.searchOfflinePackPrefixRange(normalized, prefixEnd, limit = fetchWindow, offset = 0)
+        // 1. Offline Pack Indexed Words (Alphabetical Prefix B-tree range + dedicated endsWith + dedicated contains-middle)
+        val packPrefixRows = if (!isArabic) {
+            dao.searchOfflinePackPrefixAlphabetical(normalized, prefixEnd, limit = fetchWindow, offset = 0)
+        } else {
+            dao.searchOfflinePackPrefixRange(normalized, prefixEnd, limit = fetchWindow, offset = 0)
+        }
         val packSuffixRows = dao.searchOfflinePackSuffix(normalized, normalized, prefixEnd, limit = suffixLimit, offset = 0)
         val packMiddleRows = dao.searchOfflinePackMiddleContains(normalized, normalized, prefixEnd, limit = middleLimit, offset = 0)
         (packPrefixRows + packSuffixRows + packMiddleRows).distinctBy { it.word }.forEach { row ->
@@ -5289,6 +5294,24 @@ class LexiconRepository(
         return ""
     }
 
+    private suspend fun enrichConfusablesOffline(entry: WordEntry): WordEntry {
+        if (entry.isArabicWord) return entry
+        val lower = entry.word.trim().lowercase(Locale.US)
+        if (lower.length < 2 || lower.contains(' ') || lower.any { it !in 'a'..'z' }) return entry
+        val prefix1 = lower.take(1)
+        val prefix1End = ArabicTextUtils.computePrefixUpperBound(prefix1)
+        val localVocab = runCatching {
+            dao.getEnglishHeadwordsByPrefix(prefix1, prefix1End, limit = 250)
+        }.getOrDefault(emptyList())
+        if (localVocab.isEmpty()) return entry
+        val enriched = PhoneticSimilarityEngine.mergeWithOfflineSimilarity(
+            headword = lower,
+            existing = entry.confusableCandidates,
+            localVocabulary = localVocab
+        )
+        return entry.copy(confusableCandidates = enriched)
+    }
+
     private fun buildConfusableCandidates(
         searchedWord: String,
         homophones: List<String>,
@@ -6067,10 +6090,20 @@ class LexiconRepository(
             .distinctBy { it.lowercase(Locale.US) }
             .take(60)
 
-        val confusableCandidates = if (datamuse != null && datamuse.confusableCandidates.isNotEmpty()) {
+        val baseConfusables = if (datamuse != null && datamuse.confusableCandidates.isNotEmpty()) {
             datamuse.confusableCandidates
         } else {
             offlinePack?.confusableCandidates.orEmpty()
+        }
+        val confusableCandidates = if (word.length >= 2 && word.all { it.isLetter() && it.code < 128 }) {
+            val lowerWord = word.lowercase(Locale.US)
+            PhoneticSimilarityEngine.mergeWithOfflineSimilarity(
+                headword = lowerWord,
+                existing = baseConfusables,
+                localVocabulary = baseConfusables.map { it.word }
+            )
+        } else {
+            baseConfusables
         }
 
         val combinedForms = WordFormTagMapper.normalizeForms(

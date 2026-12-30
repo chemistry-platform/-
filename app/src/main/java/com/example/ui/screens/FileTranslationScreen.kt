@@ -154,6 +154,15 @@ fun FileTranslationScreen(
         }
     }
 
+    val docxPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val name = queryFileName(context, uri) ?: "document.docx"
+            viewModel.onInputSelected(uri, InputDocumentType.DOCX, name)
+        }
+    }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -392,6 +401,22 @@ fun FileTranslationScreen(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("pick_image_button")
+                    )
+                    FileInputTypeButton(
+                        title = tr("DOCX", "DOCX"),
+                        icon = AppIcons.Description,
+                        enabled = !uiState.isProcessing,
+                        onClick = {
+                            docxPickerLauncher.launch(
+                                arrayOf(
+                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                    "application/octet-stream"
+                                )
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("pick_docx_button")
                     )
                     FileInputTypeButton(
                         title = tr("Text File", "ملف نصي"),

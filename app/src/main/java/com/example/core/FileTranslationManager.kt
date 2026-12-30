@@ -30,25 +30,117 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.BufferedWriter
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.util.zip.ZipInputStream
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 private const val TAG = "FileTranslationManager"
 private const val OCR_MAX_DIMENSION_PX = 1600
 private const val TXT_PAGE_CHAR_LIMIT = 2400
+private const val DOCX_MAX_UNCOMPRESSED_BYTES = 5 * 1024 * 1024
 private const val PROGRESS_MIN_INTERVAL_MS = 350L
 
 enum class InputDocumentType(val labelAr: String, val labelEn: String) {
     PDF("PDF", "PDF"),
+    DOCX("DOCX (Word)", "DOCX"),
     IMAGE("صورة", "Image"),
     TXT("ملف نصي", "Text File");
 
     fun labelFor(language: AppLanguage): String =
         if (language == AppLanguage.ARABIC) labelAr else labelEn
+}
+
+object DocxTextExtractor {
+    /**
+     * Safely reads ONLY `word/document.xml` from a `.docx` ZIP stream with a strict 5 MB
+     * uncompressed-byte cap to guard against zip bombs and ignores all other entries.
+     */
+    fun extractText(inputStream: InputStream, maxBytes: Int = DOCX_MAX_UNCOMPRESSED_BYTES): String {
+        val docBytes = ByteArrayOutputStream()
+        var foundDocumentXml = false
+        ZipInputStream(inputStream).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val entryName = entry.name.replace('\\', '/')
+                if (!entry.isDirectory && entryName == "word/document.xml") {
+                    foundDocumentXml = true
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = zip.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > maxBytes) {
+                            throw IllegalArgumentException("DOCX content exceeds safety limit (${maxBytes / (1024 * 1024)} MB).")
+                        }
+                        docBytes.write(buf, 0, read)
+                    }
+                    zip.closeEntry()
+                    break
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        if (!foundDocumentXml) {
+            throw IllegalArgumentException("Invalid DOCX file: missing word/document.xml")
+        }
+        return parseWordDocumentXml(docBytes.toByteArray())
+    }
+
+    internal fun parseWordDocumentXml(xmlBytes: ByteArray): String {
+        val dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            isExpandEntityReferences = false
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+        }
+        val doc = dbf.newDocumentBuilder().parse(ByteArrayInputStream(xmlBytes))
+        val out = StringBuilder()
+
+        fun walk(node: org.w3c.dom.Node) {
+            val local = node.localName ?: node.nodeName
+            when (node.nodeType) {
+                org.w3c.dom.Node.ELEMENT_NODE -> {
+                    when (local) {
+                        "tab" -> out.append('\t')
+                        "br", "cr" -> out.append('\n')
+                        "t" -> out.append(node.textContent.orEmpty())
+                        else -> {
+                            val children = node.childNodes
+                            for (i in 0 until children.length) {
+                                walk(children.item(i))
+                            }
+                            if (local == "p" && out.isNotEmpty() && !out.endsWith("\n")) {
+                                out.append("\n\n")
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    val children = node.childNodes
+                    for (i in 0 until children.length) {
+                        walk(children.item(i))
+                    }
+                }
+            }
+        }
+        walk(doc.documentElement)
+        return out.toString()
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+    }
 }
 
 @Immutable
@@ -125,6 +217,14 @@ class FileTranslationManager(
         try {
             val result = when (inputType) {
                 InputDocumentType.PDF -> processPdfIncremental(
+                    inputUri = inputUri,
+                    sourceCode = sourceCode,
+                    targetCode = targetCode,
+                    outWriter = outWriter,
+                    onProgress = onProgress,
+                    onPageCompleted = onPageCompleted
+                )
+                InputDocumentType.DOCX -> processDocxIncremental(
                     inputUri = inputUri,
                     sourceCode = sourceCode,
                     targetCode = targetCode,
@@ -515,6 +615,100 @@ class FileTranslationManager(
         } catch (e: Exception) {
             Log.e(TAG, "TXT file translation failed", e)
             Result.failure(IllegalStateException("تعذر قراءة الملف النصي."))
+        }
+    }
+
+    private suspend fun processDocxIncremental(
+        inputUri: Uri,
+        sourceCode: String,
+        targetCode: String,
+        outWriter: BufferedWriter?,
+        onProgress: (FileTranslationProgress) -> Unit,
+        onPageCompleted: (TranslatedPageResult) -> Unit
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val fullText = appContext.contentResolver.openInputStream(inputUri)?.use { stream ->
+                DocxTextExtractor.extractText(stream)
+            } ?: return@withContext Result.failure(IllegalStateException("تعذر فتح ملف DOCX"))
+            if (fullText.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("ملف DOCX لا يحتوي على نص قابل للاستخراج."))
+            }
+            val sections = fullText.chunked(TXT_PAGE_CHAR_LIMIT)
+            sections.forEachIndexed { idx, section ->
+                coroutineContext.ensureActive()
+                val pageNum = idx + 1
+                val total = sections.size
+                val pct = ((pageNum * 100) / total.coerceAtLeast(1)).coerceIn(0, 100)
+                onProgress(FileTranslationProgress(pageNum, total, pct, "DOCX part $pageNum/$total"))
+                val res = translationManager.translatePageTextStreaming(
+                    pageText = section,
+                    sourceCode = sourceCode,
+                    targetCode = targetCode
+                )
+                val translated = res.getOrElse { err ->
+                    if (err is MissingLanguagePackException) return@withContext Result.failure(err)
+                    ""
+                }
+                val warn = if (res.isFailure) "تعذر ترجمة هذا الجزء" else null
+                writePageToOutput(outWriter, pageNum, total, translated, warn)
+                onPageCompleted(
+                    TranslatedPageResult(
+                        pageNumber = pageNum,
+                        totalPages = total,
+                        originalText = section,
+                        translatedText = translated,
+                        usedOcr = false,
+                        warningMessage = warn
+                    )
+                )
+            }
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.e(TAG, "DOCX file translation failed", e)
+            Result.failure(IllegalStateException(e.message ?: "تعذر قراءة ملف DOCX."))
+        }
+    }
+
+    /**
+     * Extracts plain text from TXT, DOCX, or text-based PDF for contextual Gemini translation
+     * (enforcing word count limits upstream).
+     */
+    suspend fun extractDocumentPlainText(
+        inputUri: Uri,
+        inputType: InputDocumentType
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val text = when (inputType) {
+                InputDocumentType.TXT -> appContext.contentResolver.openInputStream(inputUri)?.use { stream ->
+                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
+                }.orEmpty()
+                InputDocumentType.DOCX -> appContext.contentResolver.openInputStream(inputUri)?.use { stream ->
+                    DocxTextExtractor.extractText(stream)
+                }.orEmpty()
+                InputDocumentType.PDF -> {
+                    ensurePdfBoxInitialized()
+                    appContext.contentResolver.openInputStream(inputUri)?.use { stream ->
+                        PDDocument.load(stream, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
+                            PDFTextStripper().getText(doc)
+                        }
+                    }.orEmpty()
+                }
+                InputDocumentType.IMAGE -> return@withContext Result.failure(
+                    IllegalArgumentException("Use Image OCR mode for images.")
+                )
+            }
+            val cleaned = text.trim()
+            if (cleaned.isEmpty()) {
+                Result.failure(IllegalStateException("No extractable text found in the selected file."))
+            } else {
+                Result.success(cleaned)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

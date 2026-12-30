@@ -93,7 +93,9 @@ import com.example.core.CompoundWordEngine
 import com.example.core.LinguisticRanker
 import com.example.core.LocalAppLanguage
 import com.example.core.OfflinePackState
+import com.example.core.PhoneticSimilarityEngine
 import com.example.core.StaticLabels
+import com.example.core.VerbPatternCatalog
 import com.example.core.tr
 import com.example.data.repository.WordLoadState
 import com.example.domain.model.CompoundSummaryItem
@@ -643,6 +645,7 @@ fun WordDetailScreen(
 
                         // Section card expand/collapse
                         var verbFormsExpanded by remember(entry.word) { mutableStateOf(true) }
+                        var verbPatternsExpanded by remember(entry.word) { mutableStateOf(true) }
                         var colloquialExpanded by remember(entry.word) { mutableStateOf(true) }
                         var slangExpanded by remember(entry.word) { mutableStateOf(true) }
                         var synonymsExpanded by remember(entry.word) { mutableStateOf(true) }
@@ -651,6 +654,7 @@ fun WordDetailScreen(
                         var phrasalVerbsExpanded by remember(entry.word) { mutableStateOf(true) }
                         var idiomsExpanded by remember(entry.word) { mutableStateOf(true) }
                         var usefulPhrasesExpanded by remember(entry.word) { mutableStateOf(true) }
+                        var bothConfusableExpanded by remember(entry.word) { mutableStateOf(false) }
                         var homophonesExpanded by remember(entry.word) { mutableStateOf(false) }
                         var lookAlikeExpanded by remember(entry.word) { mutableStateOf(false) }
                         var soundAlikeExpanded by remember(entry.word) { mutableStateOf(false) }
@@ -688,14 +692,37 @@ fun WordDetailScreen(
                         var relatedShowAll by remember(entry.word) { mutableStateOf(false) }
                         var tatoebaShowAll by remember(entry.word) { mutableStateOf(false) }
 
+                        var bothConfusableShowAll by remember(entry.word) { mutableStateOf(false) }
+                        val attestedVerbPatterns = remember(entry.word, entry.posGroups) {
+                            if (!entry.isArabicWord && entry.posGroups.any { it.partOfSpeech.equals("verb", ignoreCase = true) }) {
+                                VerbPatternCatalog.lookup(entry.word)
+                            } else {
+                                emptyList()
+                            }
+                        }
+                        val bothSoundAndSpellCandidates = remember(entry.confusableCandidates) {
+                            entry.confusableCandidates.filter {
+                                PhoneticSimilarityEngine.classifyLabels(it.labels) == PhoneticSimilarityEngine.MatchKind.BOTH
+                            }
+                        }
                         val homophoneCandidates = remember(entry.confusableCandidates) {
-                            entry.confusableCandidates.filter { "نفس النطق" in it.labels }
+                            entry.confusableCandidates.filter {
+                                "نفس النطق" in it.labels &&
+                                    PhoneticSimilarityEngine.classifyLabels(it.labels) != PhoneticSimilarityEngine.MatchKind.BOTH
+                            }
                         }
                         val lookAlikeCandidates = remember(entry.confusableCandidates) {
-                            entry.confusableCandidates.filter { "كتابة مشابهة" in it.labels }
+                            entry.confusableCandidates.filter {
+                                "كتابة مشابهة" in it.labels &&
+                                    PhoneticSimilarityEngine.classifyLabels(it.labels) != PhoneticSimilarityEngine.MatchKind.BOTH
+                            }
                         }
                         val soundAlikeCandidates = remember(entry.confusableCandidates) {
-                            entry.confusableCandidates.filter { "نفس النطق" !in it.labels && "كتابة مشابهة" !in it.labels }
+                            entry.confusableCandidates.filter {
+                                "نفس النطق" !in it.labels &&
+                                    "كتابة مشابهة" !in it.labels &&
+                                    PhoneticSimilarityEngine.classifyLabels(it.labels) != PhoneticSimilarityEngine.MatchKind.BOTH
+                            }
                         }
 
                         val displayPhrasals = remember(phrasalDetails, entry.phrasalVerbsAndIdioms) {
@@ -817,6 +844,8 @@ fun WordDetailScreen(
                         if (showEmptyFilterNotice) curIdx++
                         val showVerbForms = entry.verbForms.isNotEmpty()
                         val verbFormsIdx = if (showVerbForms) curIdx++ else -1
+                        val showVerbPatterns = attestedVerbPatterns.isNotEmpty()
+                        val verbPatternsIdx = if (showVerbPatterns) curIdx++ else -1
                         val posStartIdx = curIdx
                         curIdx += filteredPosGroups.size
                         val colloquialIdx = if (entry.colloquialArabic.isNotEmpty()) curIdx++ else -1
@@ -827,6 +856,7 @@ fun WordDetailScreen(
                         val idiomsIdx = if (idiomItems.isNotEmpty()) curIdx++ else -1
                         val usefulPhrasesIdx = if (entry.usefulPhrases.isNotEmpty()) curIdx++ else -1
                         val collocationsIdx = if (entry.collocations.isNotEmpty()) curIdx++ else -1
+                        val bothConfusableIdx = if (bothSoundAndSpellCandidates.isNotEmpty()) curIdx++ else -1
                         val homophonesIdx = if (homophoneCandidates.isNotEmpty()) curIdx++ else -1
                         val lookAlikeIdx = if (lookAlikeCandidates.isNotEmpty()) curIdx++ else -1
                         val soundAlikeIdx = if (soundAlikeCandidates.isNotEmpty()) curIdx++ else -1
@@ -1040,6 +1070,18 @@ fun WordDetailScreen(
                                                 }
                                             }
                                         } else null
+                                    )
+                                }
+                            }
+
+                            if (showVerbPatterns && verbPatternsIdx >= 0) {
+                                item(key = "sec_verb_patterns", contentType = "verb_patterns_section") {
+                                    VerbPatternsSection(
+                                        verb = entry.word,
+                                        patterns = attestedVerbPatterns,
+                                        expanded = verbPatternsExpanded,
+                                        onToggle = { verbPatternsExpanded = !verbPatternsExpanded },
+                                        showArabic = showArabicTranslations
                                     )
                                 }
                             }
@@ -1419,6 +1461,42 @@ fun WordDetailScreen(
                                         chipMeanings = chipMeanings,
                                         onChipClick = { viewModel.onChipTapped(it) },
                                         onSpeak = speakChip
+                                    )
+                                }
+                            }
+
+                            // 5b. Similar Sound & Spelling (Both)
+                            if (bothConfusableIdx >= 0) {
+                                item(key = "sec_confusable_both", contentType = "confusables_section") {
+                                    val onCollapse = if (bothConfusableShowAll && bothSoundAndSpellCandidates.size > WORD_DETAIL_INITIAL_VISIBLE) {
+                                        {
+                                            bothConfusableShowAll = false
+                                            coroutineScope.launch { resultListState.animateScrollToItem(bothConfusableIdx) }
+                                            Unit
+                                        }
+                                    } else null
+                                    ConfusableCategorySection(
+                                        title = if (showArabicTranslations) "Similar Sound & Spelling · نطق وكتابة" else "Similar Sound & Spelling",
+                                        candidates = bothSoundAndSpellCandidates,
+                                        expanded = bothConfusableExpanded,
+                                        onToggle = {
+                                            val next = !bothConfusableExpanded
+                                            bothConfusableExpanded = next
+                                            if (next) viewModel.loadConfusablesIfNeeded()
+                                        },
+                                        showAll = bothConfusableShowAll,
+                                        onToggleShowAll = {
+                                            val next = !bothConfusableShowAll
+                                            bothConfusableShowAll = next
+                                            if (!next) coroutineScope.launch { resultListState.animateScrollToItem(bothConfusableIdx) }
+                                        },
+                                        onDoubleCollapse = onCollapse,
+                                        confusableDetails = confusableDetails,
+                                        chipMeanings = chipMeanings,
+                                        audioManager = audioManager,
+                                        onLoadNeeded = { viewModel.loadConfusablesIfNeeded() },
+                                        onTapCandidate = { viewModel.onChipTapped(it) },
+                                        onSpeakChip = speakChip
                                     )
                                 }
                             }

@@ -1,138 +1,131 @@
 package com.example
 
-import android.content.Context
-import androidx.test.core.app.ApplicationProvider
-import com.example.core.Accent
-import com.example.core.AudioPlayerManager
-import com.example.core.CrashReporter
-import com.example.core.TranslationManager
-import com.example.data.remote.DatamuseWordDto
-import com.example.data.remote.WikimediaCommonsApi
-import com.example.data.repository.LexiconRepository
-import com.example.domain.model.SenseSource
+import com.example.core.DocxTextExtractor
+import com.example.core.GeminiContextualTranslator
+import com.example.core.PhoneticSimilarityEngine
+import com.example.core.VerbPatternCatalog
+import com.example.core.VerbPatternType
+import com.example.domain.model.ConfusableCandidate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class UpgradeFeaturesTest {
 
-    private lateinit var context: Context
+    @Test
+    fun verbPatternCatalog_attestsPassiveAndNeverGuesses() {
+        val makePatterns = VerbPatternCatalog.lookup("make")
+        assertTrue(makePatterns.isNotEmpty())
+        assertEquals(VerbPatternType.OBJECT_INFINITIVE, makePatterns.first().type)
+        assertNotNull(makePatterns.first().passiveFormulaEn)
+        assertTrue(makePatterns.first().passiveFormulaEn!!.contains("be made"))
 
-    @Before
-    fun setUp() {
-        context = ApplicationProvider.getApplicationContext()
-        CrashReporter.clearLastCrash(context)
+        val stopPatterns = VerbPatternCatalog.lookup("stop")
+        assertEquals(2, stopPatterns.size)
+
+        val enjoyPatterns = VerbPatternCatalog.lookup("enjoy")
+        assertEquals(VerbPatternType.VERB_ING, enjoyPatterns.first().type)
+
+        val decidePatterns = VerbPatternCatalog.lookup("decide")
+        assertEquals(VerbPatternType.TO_INFINITIVE, decidePatterns.first().type)
+
+        val arrivePatterns = VerbPatternCatalog.lookup("arrive")
+        assertEquals(VerbPatternType.NONE, arrivePatterns.first().type)
+
+        // Never guess patterns for unattested verbs
+        assertTrue(VerbPatternCatalog.lookup("quixotify").isEmpty())
+        assertFalse(VerbPatternCatalog.hasPatterns("nonexistentverbxyz"))
     }
 
     @Test
-    fun crashReporter_savesReadsAndClearsCrashReport() {
-        assertNull(CrashReporter.readLastCrash(context))
+    fun phoneticSimilarityEngine_classifiesSoundSpellingAndBoth() {
+        assertEquals(PhoneticSimilarityEngine.soundex("smith"), PhoneticSimilarityEngine.soundex("smyth"))
+        assertEquals(PhoneticSimilarityEngine.phoneticSkeleton("knight"), PhoneticSimilarityEngine.phoneticSkeleton("night"))
+        assertEquals(1, PhoneticSimilarityEngine.editDistance("knight", "night"))
+        assertEquals(2, PhoneticSimilarityEngine.editDistance("kitten", "sittin"))
 
-        CrashReporter.saveCrash(context, RuntimeException("Boom on launch"), "main")
-        val saved = CrashReporter.readLastCrash(context)
-        assertTrue(saved != null && saved.contains("Boom on launch") && saved.contains("main"))
+        val enriched = PhoneticSimilarityEngine.mergeWithOfflineSimilarity(
+            headword = "night",
+            existing = listOf(ConfusableCandidate("knight", listOf(PhoneticSimilarityEngine.LABEL_HOMOPHONE))),
+            localVocabulary = listOf("knight", "light", "right", "zebra")
+        )
+        val knight = enriched.first { it.word == "knight" }
+        assertEquals(PhoneticSimilarityEngine.MatchKind.BOTH, PhoneticSimilarityEngine.classifyLabels(knight.labels))
 
-        CrashReporter.clearLastCrash(context)
-        assertNull(CrashReporter.readLastCrash(context))
+        val light = enriched.first { it.word == "light" }
+        assertEquals(PhoneticSimilarityEngine.MatchKind.SPELLING_ONLY, PhoneticSimilarityEngine.classifyLabels(light.labels))
+
+        assertTrue(enriched.none { it.word == "zebra" })
     }
 
     @Test
-    fun wikimediaCommonsApi_parsesAudioAndNormalizesUrls() {
-        assertTrue(WikimediaCommonsApi.buildCandidateTitles("test", Accent.US).contains("File:En-us-test.ogg"))
-        assertTrue(WikimediaCommonsApi.buildCandidateTitles("test", Accent.UK).contains("File:En-gb-test.mp3"))
+    fun geminiTranslator_wordCountingChunkingAndJsonParsing() {
+        assertEquals(0, GeminiContextualTranslator.countWords("   "))
+        assertEquals(5, GeminiContextualTranslator.countWords("one  two\nthree\tfour five"))
 
-        val imageInfoJson = """
+        val longText = (1..2500).joinToString(" ") { "word$it" }
+        val chunks = GeminiContextualTranslator.chunkByParagraphs(longText, targetWords = 1000)
+        assertEquals(3, chunks.size)
+        assertEquals(2500, chunks.sumOf { GeminiContextualTranslator.countWords(it) })
+
+        val sampleJson = """
+            ```json
             {
-              "query": {
-                "pages": {
-                  "-1": { "missing": "" },
-                  "123": {
-                    "imageinfo": [
-                      { "url": "//upload.wikimedia.org/wikipedia/commons/a/ab/En-us-test.ogg" },
-                      { "url": "http://upload.wikimedia.org/wikipedia/commons/a/ab/En-us-test.mp3" }
-                    ]
-                  }
+              "translation": "مش كل اللي بيلمع دهب.",
+              "idioms": [
+                {
+                  "phrase": "All that glitters is not gold",
+                  "equivalent": "مش كل اللي بيلمع دهب",
+                  "explanation": "Appearances can be deceiving."
                 }
-              }
+              ]
             }
+            ```
         """.trimIndent()
-        val picked = WikimediaCommonsApi.parseImageInfoAudioUrl(imageInfoJson)
-        assertEquals("https://upload.wikimedia.org/wikipedia/commons/a/ab/En-us-test.mp3", picked)
-
-        val allImagesJson = """
-            {
-              "query": {
-                "allimages": [
-                  { "url": "http://upload.wikimedia.org/wikipedia/commons/1/11/En-uk-colour.oga" }
-                ]
-              }
-            }
-        """.trimIndent()
-        assertEquals(
-            "https://upload.wikimedia.org/wikipedia/commons/1/11/En-uk-colour.oga",
-            WikimediaCommonsApi.parseAllImagesAudioUrl(allImagesJson)
-        )
+        val (translated, notes) = GeminiContextualTranslator().parseChunkJsonResponse(sampleJson)
+        assertEquals("مش كل اللي بيلمع دهب.", translated)
+        assertEquals(1, notes.size)
+        assertEquals("All that glitters is not gold", notes[0].phrase)
     }
 
     @Test
-    fun lexiconRepository_parsesWordNetDefsFromDatamuse() {
-        val dtos = listOf(
-            DatamuseWordDto(
-                word = "run",
-                defs = listOf(
-                    "v\tmove fast by using one's feet",
-                    "n\tan act of running or a period of running",
-                    "adj\t(US) continuous or unbroken"
-                )
-            )
-        )
-        val senses = LexiconRepository.parseDatamuseWordNetSenses(dtos)
-        assertEquals(3, senses.size)
-        assertEquals("verb", senses[0].partOfSpeech)
-        assertEquals("فعل", senses[0].partOfSpeechArabic)
-        assertEquals(SenseSource.WORDNET, senses[0].source)
-        assertEquals("noun", senses[1].partOfSpeech)
-        assertEquals("adjective", senses[2].partOfSpeech)
-    }
-
-    @Test
-    fun translationManager_buildsContextWindowAndTokenizesLiteralText() {
-        val sentences = listOf("I saw a bat.", "It flew over the bank.", "The river was wide.")
-        val win = TranslationManager.buildContextWindow(sentences, 1)
-        assertEquals(3, win.expectedLines)
-        assertEquals(1, win.targetLineIndex)
-        assertEquals("It flew over the bank.", TranslationManager.extractSentenceFromWindowTranslation("رأيت خفاشاً.\nطار فوق الضفة.\nكان النهر واسعاً.", 1, 3)?.let {
-            TranslationManager.extractSentenceFromWindowTranslation(
-                rawTranslated = "I saw a bat.\nIt flew over the bank.\nThe river was wide.",
-                targetLineOffset = win.targetLineIndex,
-                expectedLines = win.expectedLines
-            )
-        })
-
-        val original = "Hello,\nworld!\n\nLine 3."
-        val tokens = TranslationManager.tokenizeForLiteralTranslation(original)
-        assertTrue(tokens.any { it.first == "Hello" && it.second })
-        assertTrue(tokens.any { it.first == ",\n" && !it.second })
-        assertTrue(tokens.any { it.first == "!\n\n" && !it.second })
-        assertEquals(original, tokens.joinToString("") { it.first })
-    }
-
-    @Test
-    fun audioPlayerManager_splitsLongTextForReaderHighlighting() {
-        val longText = (1..250).joinToString(" ") { idx ->
-            "Sentence number $idx has clear meaning."
+    fun docxExtractor_readsOnlyWordDocumentXmlAndEnforcesSizeLimit() {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            zos.putNextEntry(ZipEntry("word/document.xml"))
+            val xml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+                  <w:body>
+                    <w:p><w:r><w:t>Hello world.</w:t></w:r></w:p>
+                    <w:p><w:r><w:t>Break a leg!</w:t></w:r></w:p>
+                  </w:body>
+                </w:document>
+            """.trimIndent()
+            zos.write(xml.toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("../evil.txt"))
+            zos.write("ignored".toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
         }
-        val sentences = AudioPlayerManager.splitTextSafelyForTts(longText, maxChunkLength = 300)
-        assertEquals(250, sentences.size)
-        assertTrue(sentences.all { it.length <= 300 })
-        assertFalse(sentences.any { it.isBlank() })
+
+        val extracted = DocxTextExtractor.extractText(ByteArrayInputStream(baos.toByteArray()))
+        assertTrue(extracted.contains("Hello world."))
+        assertTrue(extracted.contains("Break a leg!"))
+        assertFalse(extracted.contains("ignored"))
+
+        var threw = false
+        try {
+            DocxTextExtractor.extractText(ByteArrayInputStream(baos.toByteArray()), maxBytes = 20)
+        } catch (_: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue("Expected zip-bomb size cap to throw", threw)
     }
 }

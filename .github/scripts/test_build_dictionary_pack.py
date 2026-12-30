@@ -1296,6 +1296,67 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertEqual(rep["idioms_missing_arabic"], 1)
         self.assertEqual(rep["idioms_with_unverified_arabic"], 1)
 
+    def test_part_a_gate_false_positive_fixes_and_opus_mt_model(self):
+        # 1) Legitimate pronoun definitions are NOT raw inflection leaks; real verb form-of dumps ARE
+        self.assertFalse(bdp.is_raw_inflection_leak("second-person singular masculine pronoun"))
+        self.assertFalse(bdp.is_raw_inflection_leak("first-person plural possessive determiner"))
+        self.assertTrue(bdp.is_raw_inflection_leak("inflection of أَكَلَ: third-person masculine singular non-past active indicative"))
+        self.assertTrue(bdp.is_raw_inflection_leak("masculine singular active indicative"))
+        self.assertTrue(bdp.is_raw_inflection_leak("second-person singular non-past"))
+        # Preserved by sanitizer
+        self.assertEqual(
+            bdp.sanitize_arabic_entry_english_gloss("second-person singular masculine pronoun"),
+            "second-person singular masculine pronoun",
+        )
+
+        # 2) Rhetorical trailing ellipsis like 'I wonder...' is allowed; real truncation is rejected
+        self.assertFalse(bdp.has_ellipsis_truncation("I wonder..."))
+        self.assertFalse(bdp.has_ellipsis_truncation("Speak of the devil..."))
+        self.assertTrue(bdp.has_ellipsis_truncation("...من ر ..."))
+        self.assertTrue(bdp.has_ellipsis_truncation("He went to the..."))
+        self.assertTrue(bdp.has_ellipsis_truncation("a..."))
+        self.assertTrue(bdp.has_ellipsis_truncation("word..."))
+
+        # 3) Long proverbs (> 12 words) are NOT flagged as noise_idiom_leaks
+        long_proverb = "you can lead a horse to water but you cannot make him drink"
+        self.assertTrue(bdp.is_proverb_phrase(long_proverb))
+        self.assertFalse(bdp.is_noise_or_mnemonic_idiom(long_proverb, "You can offer help, not force action."))
+        self.assertFalse(
+            bdp.is_noise_or_mnemonic_idiom(
+                "even when the path is long and hard every small step still brings you closer",
+                "Encouraging saying about steady effort.",
+                tags={"proverb"},
+                pos="proverb",
+            )
+        )
+
+        # 4) top_100_verbs_and_nouns_with_10_senses_pct excludes closed-class function words
+        rich_senses = [{"pos": "verb", "def": f"Sense {i}", "ar": f"معنى{i}"} for i in range(10)]
+        words_map = {
+            "the": {"word": "the", "lang": "en", "rank": 1, "senses": [{"pos": "noun", "def": "article use", "ar": "ال"}]},
+            "it": {"word": "it", "lang": "en", "rank": 2, "senses": [{"pos": "noun", "def": "pronoun use", "ar": "هو"}]},
+            "run": {"word": "run", "lang": "en", "rank": 20, "senses": rich_senses},
+        }
+        rep = bdp.evaluate_pack_quality_gates(words_map, {}, [], compressed_bytes=1024, compounds_list=[])
+        self.assertEqual(rep["top_100_verbs_and_nouns_with_10_senses_pct"], 100.0)
+
+        # 5) Helsinki-NLP/opus-mt-en-ar is configured as primary free open EN->AR MT model
+        self.assertEqual(bdp.LocalRoundTripTranslator.HF_EN_AR_MODEL, "Helsinki-NLP/opus-mt-en-ar")
+        self.assertIn("Helsinki-NLP/opus-mt-tc-big-en-ar", bdp.LocalRoundTripTranslator.HF_EN_AR_FALLBACK_MODELS)
+
+        # 6) Coverage gates are quality (non-blocking), never integrity
+        gate_by_name = {g["name"]: g for g in rep["gates"]}
+        for q_name in (
+            "shown_idioms_complete_pct",
+            "shown_idioms_with_arabic_pct",
+            "idioms_with_arabic_pct",
+            "idioms_complete_pct",
+            "senses_with_arabic_pct",
+            "top10k_first3_arabic_pct",
+        ):
+            self.assertEqual(gate_by_name[q_name]["gate_class"], "quality")
+            self.assertFalse(gate_by_name[q_name]["hard"])
+
 
 if __name__ == "__main__":
     unittest.main()

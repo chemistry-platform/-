@@ -914,6 +914,11 @@ fun MoreScreen(
                 }
             }
 
+            // Gemini API Key Settings (user-provided free-tier key, encrypted locally; separate from Account/Sign-In)
+            item(key = "gemini_api_key_settings") {
+                GeminiApiKeySettingsCard(appLanguage = appLanguage)
+            }
+
             // Tools navigation
             item {
                 Surface(

@@ -136,6 +136,30 @@ interface LexiconDao {
 
     @Query(
         "SELECT * FROM offline_pack_words " +
+            "WHERE normalizedWord >= :prefix AND normalizedWord < :prefixEnd " +
+            "ORDER BY CASE WHEN normalizedWord = :prefix THEN 0 ELSE 1 END, normalizedWord ASC " +
+            "LIMIT :limit OFFSET :offset"
+    )
+    suspend fun searchOfflinePackPrefixAlphabetical(
+        prefix: String,
+        prefixEnd: String,
+        limit: Int = 60,
+        offset: Int = 0
+    ): List<OfflinePackWordEntity>
+
+    @Query(
+        "SELECT word FROM offline_pack_words " +
+            "WHERE lang = 'en' AND normalizedWord >= :prefix AND normalizedWord < :prefixEnd " +
+            "ORDER BY frequencyRank ASC LIMIT :limit"
+    )
+    suspend fun getEnglishHeadwordsByPrefix(
+        prefix: String,
+        prefixEnd: String,
+        limit: Int = 250
+    ): List<String>
+
+    @Query(
+        "SELECT * FROM offline_pack_words " +
             "WHERE normalizedWord LIKE '%' || :query " +
             "AND NOT (normalizedWord >= :prefix AND normalizedWord < :prefixEnd) " +
             "ORDER BY frequencyRank ASC, LENGTH(word) ASC " +
