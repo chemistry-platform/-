@@ -1311,21 +1311,30 @@ _CORRELATIVE_ELLIPSIS_PATTERNS = (
 )
 
 
-_RHETORICAL_TRAILING_ELLIPSIS_RE = re.compile(
-    r"(?i)^(?:i\s+wonder|well|oh|wait\s+until|wait\s+and\s+see|speak\s+of\s+the\s+devil|once\s+upon\s+a\s+time|"
+_RHETORICAL_TRAILING_CLAUSE_RE = re.compile(
+    r"(?i)^(?:i\s+wonder|well(?:\s+then)?|oh(?:\s+(?:well|no|dear))?|wait(?:\s+until|\s+and\s+see|\s+then)?|"
+    r"speak\s+of\s+the\s+devil|once\s+upon\s+a\s+time|"
     r"if\s+only|you\s+never\s+know|what\s+if|suppose|imagine|let\s+alone|not\s+to\s+mention|"
     r"and\s+so\s+on|and\s+so\s+forth|etc|to\s+be\s+continued|maybe|perhaps|who\s+knows|"
-    r"we(?:'ll|\s+will)\s+see|or\s+else|just\s+in\s+case|never\s+mind|so\s+much\s+for|"
-    r"here\s+goes|there\s+goes|after\s+all|you\s+know|i\s+mean|i\s+guess|i\s+suppose|"
-    r"don't\s+tell\s+me|surely\s+not|if\s+you\s+say\s+so|now\s+what|what\s+now|"
+    r"we(?:'ll|\s+will)\s+see|you(?:'ll|\s+will)\s+see|or\s+else|just\s+in\s+case|never\s+mind|so\s+much\s+for|"
+    r"here\s+goes|there\s+goes|after\s+all|you\s+know|i\s+mean|i\s+guess|i\s+suppose|i\s+don't\s+know|"
+    r"don't\s+tell\s+me|surely\s+not|if\s+you\s+say\s+so|now\s+(?:what|then)|what\s+now|"
     r"all\s+of\s+a\s+sudden|that's\s+why|it's\s+just|if\s+you\s+like|as\s+it\s+were|"
-    r"say\s+no\s+more|just\s+wait|come\s+to\s+think\s+of\s+it|you\s+see|hmm+|uh+|um+)\s*(?:\.\.\.|…)$"
+    r"say\s+no\s+more|just\s+(?:wait|you\s+wait)|come\s+to\s+think\s+of\s+it|(?:you|i)\s+see|"
+    r"alright(?:\s+then)?|all\s+right(?:\s+then)?|ok(?:ay)?(?:\s+then)?|so\s+then|fine\s+then|"
+    r"anyway(?:s)?|please|sorry|goodbye|farewell|listen|remember|good\s+luck|be\s+careful|"
+    r"no\s+matter|one\s+day|someday|some\s+day|if\s+you\s+ask\s+me|to\s+tell\s+the\s+truth|"
+    r"in\s+that\s+case|at\s+any\s+rate|in\s+any\s+case|more\s+or\s+less|sooner\s+or\s+later|"
+    r"until\s+next\s+time|see\s+you\s+soon|let(?:'s|\s+me)\s+(?:see|think)|i'm\s+not\s+sure|"
+    r"that\s+depends|never\s+again|what\s+a\s+(?:pity|shame)|my\s+word|dear\s+me|"
+    r"god\s+knows|heaven\s+knows|time\s+will\s+tell|who\s+would\s+have\s+thought|"
+    r"actually|honestly|really|hmm+|uh+|um+)$"
 )
 _TRUNCATION_FRAGMENT_RE = re.compile(
     r"(?i)\b(?:truncated|incomplete|cut\s+off|excerpt|continued\s+on\s+page)\b"
 )
 _INLINE_ENGLISH_PLACEHOLDER_RE = re.compile(
-    r"(?<=[A-Za-z0-9.,?!;:'\"-])\s*(?:\.\.\.|…)\s+(?=[A-Za-z0-9'\"])"
+    r"(?<=[A-Za-z0-9.,?!;:'\"-])\s*(?:\.\.\.|…)([,;:!?])?\s+(?=[A-Za-z0-9'\"(\[])"
 )
 _DANGLING_PREPOSITION_BEFORE_ELLIPSIS_RE = re.compile(
     r"(?i)\b(?:the|a|an|of|to|in|on|at|for|with|by|from|and|or|but|that|which|who|whom|whose|this|these|those|is|are|was|were|be|been|as)\s*(?:\.\.\.|…)$"
@@ -1336,10 +1345,12 @@ def has_ellipsis_truncation(text: str) -> bool:
     """
     Returns True ONLY for genuinely truncated text (leading ellipsis, broken fragments
     like '...من ر ...', Arabic trailing ellipsis, dangling preposition/article before '...',
-    explicit truncation markers, or unmatched inline ellipses).
+    explicit truncation markers, bare non-rhetorical words like 'word...', or unmatched
+    inline ellipses).
     Allows legitimate correlative placeholders ('either ... or', 'neither ... nor', 'from ... to',
     Arabic 'إِمَّا ... أَوْ'), clean inline English placeholders/pauses ('give ... a hand',
-    'I wonder... what happened?'), and known contemplative/rhetorical phrases ('I wonder...').
+    'I wonder... what happened?', 'alright then..., well then...'), and known
+    contemplative/rhetorical trailing English clauses ('I wonder...', 'well then...').
     """
     s = (text or "").strip()
     if not s or ("..." not in s and "\u2026" not in s):
@@ -1355,19 +1366,29 @@ def has_ellipsis_truncation(text: str) -> bool:
             return True
         if _DANGLING_PREPOSITION_BEFORE_ELLIPSIS_RE.search(s):
             return True
-        if _RHETORICAL_TRAILING_ELLIPSIS_RE.match(s):
-            return ("..." in stem) or ("\u2026" in stem)
-        # Allow short conversational rhetorical clauses ending in '...' only if they are
-        # clearly complete English clauses/exclamations (e.g. "I wonder if he knows...",
-        # "Well, I guess..."), NOT generic clipped definitions or "... example ...".
+        masked_stem = stem
+        for pat in _CORRELATIVE_ELLIPSIS_PATTERNS:
+            masked_stem = pat.sub(" ", masked_stem)
+        masked_stem = _INLINE_ENGLISH_PLACEHOLDER_RE.sub(
+            lambda m: (m.group(1) or "") + " ",
+            masked_stem,
+        )
+        if ("..." in masked_stem) or ("\u2026" in masked_stem):
+            return True
+        trailing_clause = re.split(r"[,;:—–]+", masked_stem)[-1].strip().strip("\"'()")
+        if _RHETORICAL_TRAILING_CLAUSE_RE.match(masked_stem.strip().strip("\"'()")):
+            return False
+        if trailing_clause and _RHETORICAL_TRAILING_CLAUSE_RE.match(trailing_clause):
+            return False
         return True
     cleaned = s
     for pat in _CORRELATIVE_ELLIPSIS_PATTERNS:
         cleaned = pat.sub(" ", cleaned)
     if not has_arabic(cleaned):
-        # Allow clean inline English placeholder/pause (e.g. "make ... out of", "give ... a hand",
-        # "I wonder... what happened?") when it is sandwiched between non-empty English words.
-        cleaned = _INLINE_ENGLISH_PLACEHOLDER_RE.sub(" ", cleaned)
+        cleaned = _INLINE_ENGLISH_PLACEHOLDER_RE.sub(
+            lambda m: (m.group(1) or "") + " ",
+            cleaned,
+        )
     return ("..." in cleaned) or ("\u2026" in cleaned)
 
 
@@ -7088,21 +7109,32 @@ def finalize_word_senses(words_map: dict):
                 if s.get("ar"):
                     if lang_str == "en":
                         cleaned_ar = _strip_bad_sense_ar_tokens(word_str, filter_clean_arabic_gloss_parts(s["ar"], max_items=6))
-                        if cleaned_ar:
+                        if cleaned_ar and not has_ellipsis_truncation(cleaned_ar):
                             s["ar"] = isolate_bidi_latin(cleaned_ar)
                             s["verified"] = True
                         else:
                             s.pop("ar", None)
                             s["verified"] = False
                     else:
-                        s["ar"] = isolate_bidi_latin(s["ar"])
+                        ar_eng = clean_text(s["ar"])
+                        if has_ellipsis_truncation(ar_eng):
+                            kept_parts = [
+                                p.strip()
+                                for p in re.split(r"\s*[;؛]\s*", ar_eng)
+                                if p.strip() and not has_ellipsis_truncation(p.strip())
+                            ]
+                            ar_eng = "; ".join(kept_parts)
+                        if ar_eng and not has_ellipsis_truncation(ar_eng):
+                            s["ar"] = isolate_bidi_latin(ar_eng)
+                        else:
+                            s.pop("ar", None)
                 elif lang_str == "en":
                     s.pop("ar", None)
                     s["verified"] = False
 
                 if s.get("expAr"):
                     cleaned_exp, _ = repair_arabic_explanation(s["expAr"], max_words=30)
-                    if cleaned_exp:
+                    if cleaned_exp and not has_ellipsis_truncation(cleaned_exp):
                         s["expAr"] = isolate_bidi_latin(cleaned_exp)
                     else:
                         s.pop("expAr", None)
@@ -7124,7 +7156,7 @@ def finalize_word_senses(words_map: dict):
                         clean_exs.append(ex_s)
                         if idx_ex < len(raw_ex_ar_list):
                             raw_tr = clean_text(raw_ex_ar_list[idx_ex], 180)
-                            if raw_tr and is_clean_arabic_example(raw_tr):
+                            if raw_tr and is_clean_arabic_example(raw_tr) and not has_ellipsis_truncation(raw_tr):
                                 clean_ex_ars.append(isolate_bidi_latin(raw_tr))
                     if clean_exs:
                         s["examples"] = clean_exs[:MAX_EXAMPLES_PER_SENSE]
@@ -8121,16 +8153,16 @@ def evaluate_pack_quality_gates(
                 if is_bare_inflected_sense_gloss(d, word_disp):
                     bare_inflected_sense_leaks.append(f"{word_disp}:{d}")
             if has_ellipsis_truncation(d):
-                ellipsis_truncation_leaks.append(f"{word_disp}:def:{d[:50]}")
+                ellipsis_truncation_leaks.append(f"{word_disp}:def:{d.replace(chr(10), ' ')[:240]}")
             is_fo, _, _ = extract_form_of_info(d, None, lang=lang)
             if is_fo:
                 form_of_leaks.append(f"{word}: {d}")
             ar_val = (s.get("ar") or "").strip()
             exp_ar_val = (s.get("expAr") or "").strip()
             if ar_val and has_ellipsis_truncation(ar_val):
-                ellipsis_truncation_leaks.append(f"{word_disp}:ar:{ar_val[:50]}")
+                ellipsis_truncation_leaks.append(f"{word_disp}:ar:{ar_val.replace(chr(10), ' ')[:240]}")
             if exp_ar_val and has_ellipsis_truncation(exp_ar_val):
-                ellipsis_truncation_leaks.append(f"{word_disp}:expAr:{exp_ar_val[:50]}")
+                ellipsis_truncation_leaks.append(f"{word_disp}:expAr:{exp_ar_val.replace(chr(10), ' ')[:240]}")
             if lang == "en":
                 if ar_val and has_embedded_latin_word_in_arabic(ar_val):
                     latin_word_in_arabic_leaks.append(f"{word_disp}:ar:{ar_val[:50]}")
@@ -8138,7 +8170,7 @@ def evaluate_pack_quality_gates(
                     latin_word_in_arabic_leaks.append(f"{word_disp}:expAr:{exp_ar_val[:50]}")
                 for ex_ar in (s.get("exAr") or []):
                     if has_ellipsis_truncation(ex_ar):
-                        ellipsis_truncation_leaks.append(f"{word_disp}:exAr:{ex_ar[:50]}")
+                        ellipsis_truncation_leaks.append(f"{word_disp}:exAr:{ex_ar.replace(chr(10), ' ')[:240]}")
                     if has_embedded_latin_word_in_arabic(ex_ar):
                         latin_word_in_arabic_leaks.append(f"{word_disp}:exAr:{ex_ar[:50]}")
             if ar_val and has_arabic(ar_val):
@@ -8170,7 +8202,7 @@ def evaluate_pack_quality_gates(
 
             for ex in (s.get("examples") or []):
                 if has_ellipsis_truncation(ex):
-                    ellipsis_truncation_leaks.append(f"{word_disp}:ex:{ex[:50]}")
+                    ellipsis_truncation_leaks.append(f"{word_disp}:ex:{ex.replace(chr(10), ' ')[:240]}")
                 if is_template_example(ex):
                     template_examples.append(f"{word_disp}:{ex}")
                 elif lang == "en" and not example_matches_word(ex, word_disp, extra_forms=extra_forms):
@@ -8583,7 +8615,7 @@ def evaluate_pack_quality_gates(
         {"name": "golden_compounds_passed", "gate_class": "integrity", "value": f"{golden_compounds_ok}/20", "threshold": "20/20", "passed": golden_compounds_ok == len(GOLDEN_20_COMPOUNDS), "hard": True, "samples": [gc["word"] for gc in GOLDEN_20_COMPOUNDS if not comp_by_norm.get(normalize_compound_key(gc["word"]))][:30]},
         {"name": "compound_variant_resolution_pct", "gate_class": "integrity", "value": f"{compound_variant_resolution_pct}%", "threshold": "100.0%", "passed": compound_variant_resolution_pct == 100.0, "hard": True, "samples": []},
         {"name": "symbol_pos_leaks", "gate_class": "integrity", "value": str(len(symbol_pos_leaks)), "threshold": "== 0", "passed": len(symbol_pos_leaks) == 0, "hard": True, "samples": symbol_pos_leaks[:30]},
-        {"name": "ellipsis_truncation_leaks", "gate_class": "integrity", "value": str(len(ellipsis_truncation_leaks)), "threshold": "== 0", "passed": len(ellipsis_truncation_leaks) == 0, "hard": True, "samples": ellipsis_truncation_leaks[:30]},
+        {"name": "ellipsis_truncation_leaks", "gate_class": "integrity", "value": str(len(ellipsis_truncation_leaks)), "threshold": "== 0", "passed": len(ellipsis_truncation_leaks) == 0, "hard": True, "samples": ellipsis_truncation_leaks},
         {"name": "latin_word_in_arabic_leaks", "gate_class": "integrity", "value": str(len(latin_word_in_arabic_leaks)), "threshold": "== 0", "passed": len(latin_word_in_arabic_leaks) == 0, "hard": True, "samples": latin_word_in_arabic_leaks[:30]},
         {"name": "def_stray_space_leaks", "gate_class": "integrity", "value": str(len(def_stray_space_leaks)), "threshold": "== 0", "passed": len(def_stray_space_leaks) == 0, "hard": True, "samples": def_stray_space_leaks[:30]},
         {"name": "duplicated_sense_gloss_leaks", "gate_class": "integrity", "value": str(len(duplicated_sense_gloss_leaks)), "threshold": "== 0", "passed": len(duplicated_sense_gloss_leaks) == 0, "hard": True, "samples": duplicated_sense_gloss_leaks[:30]},
@@ -8781,7 +8813,8 @@ def print_failed_gates_summary(report: dict):
                 flush=True,
             )
             g_samples = g.get("samples") or fg_samples_map.get(gname) or []
-            for idx, smp in enumerate(g_samples[:50], start=1):
+            samples_to_print = g_samples if gname == "ellipsis_truncation_leaks" else g_samples[:50]
+            for idx, smp in enumerate(samples_to_print, start=1):
                 print(f"    {idx:2d}. {smp}", flush=True)
     if warnings:
         print("\n=== NON-BLOCKING COVERAGE / QUALITY WARNINGS (DO NOT BLOCK PUBLISH; FIRST 50 SAMPLES EACH) ===", flush=True)

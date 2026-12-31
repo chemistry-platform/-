@@ -328,16 +328,36 @@ class CiEmulatorRegressionTest {
         composeRule.onNodeWithTag("word_detail_result_list")
             .performScrollToNode(hasTestTag("verb_forms_section"))
         composeRule.onNodeWithTag("verb_forms_section").assertIsDisplayed()
+
+        // Search "run": scroll pos_see_more_verb / see_more_row into view, verify displayed, expand all 22 senses
+        composeRule.onNodeWithTag("word_detail_search_field").performTextReplacement("run")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("word_detail_search_button").performClick()
+        waitForUiState(vm) { s -> s is WordLoadState.Success && s.entry.word == "run" }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("word_detail_result_list")
+            .performScrollToNode(hasText("move swiftly on foot", substring = true, ignoreCase = true))
+        composeRule.onNodeWithTag("word_detail_result_list")
+            .performScrollToNode(hasTestTag("pos_see_more_verb"))
+        composeRule.onNodeWithTag("see_more_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("pos_see_more_verb").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("word_detail_result_list")
+            .performScrollToNode(hasText("unravel along a line of knitted stitches", substring = true, ignoreCase = true))
+        composeRule.onAllNodesWithText("unravel along a line of knitted stitches", substring = true, ignoreCase = true)[0].assertIsDisplayed()
     }
 
     @Test
     fun ellipsisRule_matchesPython() {
         assertFalse(SentenceVerificationGate.hasEllipsisTruncation("I wonder..."))
+        assertFalse(SentenceVerificationGate.hasEllipsisTruncation("alright then..., well then..."))
         assertFalse(SentenceVerificationGate.hasEllipsisTruncation("To be continued..."))
         assertFalse(SentenceVerificationGate.hasEllipsisTruncation("I wonder... what happened?"))
         assertFalse(SentenceVerificationGate.hasEllipsisTruncation("make ... out of"))
         assertTrue(SentenceVerificationGate.hasEllipsisTruncation("...من ر ..."))
         assertTrue(SentenceVerificationGate.hasEllipsisTruncation("He went to the..."))
+        assertTrue(SentenceVerificationGate.hasEllipsisTruncation("alright then..., he went to the..."))
         assertTrue(SentenceVerificationGate.hasEllipsisTruncation("Truncated example ..."))
         assertTrue(SentenceVerificationGate.hasEllipsisTruncation("word..."))
     }

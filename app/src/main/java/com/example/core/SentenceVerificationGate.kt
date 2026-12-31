@@ -66,21 +66,30 @@ object SentenceVerificationGate {
         Regex("(?:سواء|سَوَاءٌ)\\s*[^.]{0,35}(?:\\.\\.\\.|\\u2026)[^.]{0,35}(?:أم|أَمْ)")
     )
 
-    private val RHETORICAL_TRAILING_ELLIPSIS_REGEX = Regex(
-        "(?i)^(?:i\\s+wonder|well|oh|wait\\s+until|wait\\s+and\\s+see|speak\\s+of\\s+the\\s+devil|once\\s+upon\\s+a\\s+time|" +
+    private val RHETORICAL_TRAILING_CLAUSE_REGEX = Regex(
+        "(?i)^(?:i\\s+wonder|well(?:\\s+then)?|oh(?:\\s+(?:well|no|dear))?|wait(?:\\s+until|\\s+and\\s+see|\\s+then)?|" +
+            "speak\\s+of\\s+the\\s+devil|once\\s+upon\\s+a\\s+time|" +
             "if\\s+only|you\\s+never\\s+know|what\\s+if|suppose|imagine|let\\s+alone|not\\s+to\\s+mention|" +
             "and\\s+so\\s+on|and\\s+so\\s+forth|etc|to\\s+be\\s+continued|maybe|perhaps|who\\s+knows|" +
-            "we(?:'ll|\\s+will)\\s+see|or\\s+else|just\\s+in\\s+case|never\\s+mind|so\\s+much\\s+for|" +
-            "here\\s+goes|there\\s+goes|after\\s+all|you\\s+know|i\\s+mean|i\\s+guess|i\\s+suppose|" +
-            "don't\\s+tell\\s+me|surely\\s+not|if\\s+you\\s+say\\s+so|now\\s+what|what\\s+now|" +
+            "we(?:'ll|\\s+will)\\s+see|you(?:'ll|\\s+will)\\s+see|or\\s+else|just\\s+in\\s+case|never\\s+mind|so\\s+much\\s+for|" +
+            "here\\s+goes|there\\s+goes|after\\s+all|you\\s+know|i\\s+mean|i\\s+guess|i\\s+suppose|i\\s+don't\\s+know|" +
+            "don't\\s+tell\\s+me|surely\\s+not|if\\s+you\\s+say\\s+so|now\\s+(?:what|then)|what\\s+now|" +
             "all\\s+of\\s+a\\s+sudden|that's\\s+why|it's\\s+just|if\\s+you\\s+like|as\\s+it\\s+were|" +
-            "say\\s+no\\s+more|just\\s+wait|come\\s+to\\s+think\\s+of\\s+it|you\\s+see|hmm+|uh+|um+)\\s*(?:\\.\\.\\.|\\u2026)$"
+            "say\\s+no\\s+more|just\\s+(?:wait|you\\s+wait)|come\\s+to\\s+think\\s+of\\s+it|(?:you|i)\\s+see|" +
+            "alright(?:\\s+then)?|all\\s+right(?:\\s+then)?|ok(?:ay)?(?:\\s+then)?|so\\s+then|fine\\s+then|" +
+            "anyway(?:s)?|please|sorry|goodbye|farewell|listen|remember|good\\s+luck|be\\s+careful|" +
+            "no\\s+matter|one\\s+day|someday|some\\s+day|if\\s+you\\s+ask\\s+me|to\\s+tell\\s+the\\s+truth|" +
+            "in\\s+that\\s+case|at\\s+any\\s+rate|in\\s+any\\s+case|more\\s+or\\s+less|sooner\\s+or\\s+later|" +
+            "until\\s+next\\s+time|see\\s+you\\s+soon|let(?:'s|\\s+me)\\s+(?:see|think)|i'm\\s+not\\s+sure|" +
+            "that\\s+depends|never\\s+again|what\\s+a\\s+(?:pity|shame)|my\\s+word|dear\\s+me|" +
+            "god\\s+knows|heaven\\s+knows|time\\s+will\\s+tell|who\\s+would\\s+have\\s+thought|" +
+            "actually|honestly|really|hmm+|uh+|um+)$"
     )
     private val TRUNCATION_FRAGMENT_REGEX = Regex(
         "(?i)\\b(?:truncated|incomplete|cut\\s+off|excerpt|continued\\s+on\\s+page)\\b"
     )
     private val INLINE_ENGLISH_PLACEHOLDER_REGEX = Regex(
-        "(?<=[A-Za-z0-9.,?!;:'\"-])\\s*(?:\\.\\.\\.|\\u2026)\\s+(?=[A-Za-z0-9'\"])"
+        "(?<=[A-Za-z0-9.,?!;:'\"-])\\s*(?:\\.\\.\\.|\\u2026)([,;:!?])?\\s+(?=[A-Za-z0-9'\"(\\[])"
     )
     private val DANGLING_PREPOSITION_BEFORE_ELLIPSIS_REGEX = Regex(
         "(?i)\\b(?:the|a|an|of|to|in|on|at|for|with|by|from|and|or|but|that|which|who|whom|whose|this|these|those|is|are|was|were|be|been|as)\\s*(?:\\.\\.\\.|\\u2026)$"
@@ -96,17 +105,23 @@ object SentenceVerificationGate {
             val stem = raw.replace(Regex("(?:\\.\\.\\.|\\u2026)+$"), "").trim()
             if (stem.isEmpty() || HAS_ARABIC_REGEX.containsMatchIn(stem)) return true
             if (DANGLING_PREPOSITION_BEFORE_ELLIPSIS_REGEX.containsMatchIn(raw)) return true
-            if (RHETORICAL_TRAILING_ELLIPSIS_REGEX.matches(raw)) {
-                return stem.contains("...") || stem.contains('\u2026')
+            var maskedStem = stem
+            for (pat in CORRELATIVE_ELLIPSIS_PATTERNS) {
+                maskedStem = pat.replace(maskedStem) { m -> m.value.replace("...", " ").replace("\u2026", " ") }
             }
-            return true
+            maskedStem = INLINE_ENGLISH_PLACEHOLDER_REGEX.replace(maskedStem) { m -> m.groupValues[1] + " " }
+            if (maskedStem.contains("...") || maskedStem.contains('\u2026')) return true
+            val fullClean = maskedStem.trim().trim('"', '\'', '(', ')')
+            if (RHETORICAL_TRAILING_CLAUSE_REGEX.matches(fullClean)) return false
+            val trailingClause = maskedStem.split(Regex("[,;:—–]+")).lastOrNull().orEmpty().trim().trim('"', '\'', '(', ')')
+            return trailingClause.isEmpty() || !RHETORICAL_TRAILING_CLAUSE_REGEX.matches(trailingClause)
         }
         var masked = raw
         for (pat in CORRELATIVE_ELLIPSIS_PATTERNS) {
             masked = pat.replace(masked) { m -> m.value.replace("...", " ").replace("\u2026", " ") }
         }
         if (!HAS_ARABIC_REGEX.containsMatchIn(masked)) {
-            masked = INLINE_ENGLISH_PLACEHOLDER_REGEX.replace(masked, " ")
+            masked = INLINE_ENGLISH_PLACEHOLDER_REGEX.replace(masked) { m -> m.groupValues[1] + " " }
         }
         return masked.contains("...") || masked.contains('\u2026')
     }

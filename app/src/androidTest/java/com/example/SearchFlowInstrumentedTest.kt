@@ -269,7 +269,7 @@ class SearchFlowInstrumentedTest {
 
         composeRule.onNodeWithTag("word_detail_result_list")
             .performScrollToNode(hasTestTag("pos_see_more_verb"))
-        composeRule.onNodeWithTag("see_more_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("see_more_row").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("pos_see_more_verb").performScrollTo().performClick()
         composeRule.waitForIdle()
 

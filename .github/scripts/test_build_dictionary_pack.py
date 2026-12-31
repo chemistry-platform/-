@@ -1446,6 +1446,73 @@ class TestBuildDictionaryPack(unittest.TestCase):
             with gzip.open(pack_p, "rt", encoding="utf-8") as gz:
                 self.assertEqual(json.load(gz)["packSchemaVersion"], 5)
 
+    def test_ellipsis_legit_multiclause_ar_sanitization_and_full_logging(self):
+        # Legitimate ellipses allowed
+        for ok_txt in (
+            "I wonder...",
+            "alright then..., well then...",
+            "To be continued...",
+            "I wonder... what happened?",
+            "make ... out of",
+            "well..., maybe...",
+            "oh..., I see...",
+        ):
+            self.assertFalse(bdp.has_ellipsis_truncation(ok_txt), f"Should allow legitimate ellipsis: {ok_txt!r}")
+
+        # Truly truncated text still blocked
+        for bad_txt in (
+            "...من ر ...",
+            "He went to the...",
+            "alright then..., he went to the...",
+            "Truncated example ...",
+            "word...",
+            "ذهب إلى ...",
+            "something..., ...",
+        ):
+            self.assertTrue(bdp.has_ellipsis_truncation(bad_txt), f"Should reject truncated ellipsis: {bad_txt!r}")
+
+        # finalize_word_senses keeps legitimate AR->EN gloss ellipsis and strips only truncated gloss parts
+        wmap = {
+            "ar:طيب": {
+                "word": "طيب", "lang": "ar", "rank": 200,
+                "senses": [
+                    {"pos": "interjection", "def": "طيب", "ar": "alright then..., well then...; He went to the..."},
+                ],
+            },
+            "ar:مثال": {
+                "word": "مثال", "lang": "ar", "rank": 201,
+                "senses": [
+                    {"pos": "noun", "def": "مثال", "ar": "Truncated definition ..."},
+                ],
+            },
+        }
+        bdp.finalize_word_senses(wmap)
+        self.assertEqual(wmap["ar:طيب"]["senses"][0]["ar"], "alright then..., well then...")
+        self.assertNotIn("ar", wmap["ar:مثال"]["senses"][0])
+
+        # print_failed_gates_summary prints ALL offending ellipsis_truncation_leaks entries (> 50)
+        import io
+        from contextlib import redirect_stdout
+        many_leaks = [f"word_{i}:def:clipped text {i}..." for i in range(1, 66)]
+        rep = {
+            "gates": [{
+                "name": "ellipsis_truncation_leaks",
+                "gate_class": "integrity",
+                "value": str(len(many_leaks)),
+                "threshold": "== 0",
+                "passed": False,
+                "hard": True,
+                "samples": many_leaks,
+            }],
+            "failed_gate_samples": {"ellipsis_truncation_leaks": many_leaks},
+        }
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            bdp.print_failed_gates_summary(rep)
+        out = buf.getvalue()
+        self.assertIn("65. word_65:def:clipped text 65...", out)
+        self.assertIn("Blocking Integrity Failures: ellipsis_truncation_leaks", out)
+
 
 if __name__ == "__main__":
     unittest.main()
