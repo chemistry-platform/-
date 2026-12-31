@@ -414,10 +414,10 @@ class TestBuildDictionaryPack(unittest.TestCase):
             bdp.print_gate_diagnostics(fake_report)
         out = buf.getvalue().strip().splitlines()
         self.assertLess(out.index("=== AMBIGUOUS ARABIC DIAGNOSTICS ==="), out.index("=== QUALITY GATE SUMMARY ==="))
-        self.assertLess(out.index("=== QUALITY GATE SUMMARY ==="), out.index("=== FAILED GATES DIAGNOSTICS (FIRST 50 OFFENDING ENTRIES PER GATE) ==="))
+        self.assertLess(out.index("=== QUALITY GATE SUMMARY ==="), out.index("=== BLOCKING INTEGRITY FAILURES (RELEASE-BLOCKING; FIRST 50 SAMPLES EACH) ==="))
         self.assertIn("[gate] ambiguous_skeletons_diacritized_pct | value=95.0% (19/20) | threshold=>= 97.0% | FAIL", out)
         self.assertIn("Overall Gate Result: FAIL", out)
-        self.assertEqual(out[-1], "Failed Gates: ambiguous_skeletons_diacritized_pct")
+        self.assertIn("Blocking Integrity Failures: ambiguous_skeletons_diacritized_pct", out)
 
         with tempfile.NamedTemporaryFile(suffix=".md", delete=False) as tf:
             md_path = tf.name
@@ -882,11 +882,12 @@ class TestBuildDictionaryPack(unittest.TestCase):
         with contextlib.redirect_stdout(buf):
             bdp.print_gate_diagnostics(fake_report)
         txt = buf.getvalue()
-        self.assertIn("FAILED GATES DIAGNOSTICS (FIRST 50 OFFENDING ENTRIES PER GATE)", txt)
-        self.assertIn("[FAIL] corrupt_idiom_arabic | value=40 | threshold=== 0", txt)
+        self.assertIn("BLOCKING INTEGRITY FAILURES", txt)
+        self.assertIn("[BLOCKING FAIL] corrupt_idiom_arabic | value=40 | threshold=== 0", txt)
         self.assertIn("30. bad_entry_29", txt)
         self.assertNotIn("bad_entry_30", txt)
-        self.assertTrue(txt.strip().endswith("Failed Gates: corrupt_idiom_arabic"))
+        self.assertIn("Blocking Integrity Failures: corrupt_idiom_arabic", txt)
+        self.assertIn("Non-Blocking Coverage Warnings: none", txt)
 
     def test_integrity_vs_quality_gate_split_and_release_notes(self):
         from collections import defaultdict
@@ -973,8 +974,9 @@ class TestBuildDictionaryPack(unittest.TestCase):
         with contextlib.redirect_stdout(buf):
             bdp.print_failed_gates_summary(report)
         summary_out = buf.getvalue()
-        self.assertIn("class=QUALITY", summary_out)
-        self.assertIn("Failed Gates:", summary_out)
+        self.assertIn("NON-BLOCKING COVERAGE / QUALITY WARNINGS", summary_out)
+        self.assertIn("Non-Blocking Coverage Warnings:", summary_out)
+        self.assertIn("Blocking Integrity Failures: none", summary_out)
         self.assertIn("template_examples", summary_out)
 
         with tempfile.NamedTemporaryFile(suffix=".md", delete=False) as tf:
@@ -985,7 +987,7 @@ class TestBuildDictionaryPack(unittest.TestCase):
                 md = mf.read()
             self.assertIn("v2-test-build-001", md)
             self.assertIn("Integrity Gates (Release-Blocking)", md)
-            self.assertIn("Quality Gates (Summary Only)", md)
+            self.assertIn("Quality Gates (Non-Blocking Warnings)", md)
             self.assertIn("Words Kept", md)
             self.assertIn("Senses Kept", md)
             self.assertIn("Idioms & Phrasal Verbs Kept", md)
@@ -1356,6 +1358,93 @@ class TestBuildDictionaryPack(unittest.TestCase):
         ):
             self.assertEqual(gate_by_name[q_name]["gate_class"], "quality")
             self.assertFalse(gate_by_name[q_name]["hard"])
+
+    def test_ci_failure_fixes_arz_rev_ellipsis_and_mt_stats(self):
+        from collections import defaultdict
+        import gzip
+        import json
+        import tempfile
+
+        # 1) Egyptian Arabic & reverse prefix pronoun/grammar exemptions vs hard leaks
+        self.assertFalse(bdp.is_raw_inflection_leak("[egyptian] first-person plural subject prefix"))
+        self.assertFalse(bdp.is_raw_inflection_leak("[egyptian] second-person singular masculine attached pronoun"))
+        self.assertTrue(bdp.is_raw_inflection_leak("[egyptian] inflection of أَكَلَ (ʔakala): third-person non-past"))
+        self.assertTrue(bdp.is_raw_inflection_leak("[egyptian] masculine singular non-past active indicative"))
+
+        # 2) Expanded legitimate trailing & inline English ellipses vs true truncation
+        self.assertFalse(bdp.has_ellipsis_truncation("I wonder..."))
+        self.assertFalse(bdp.has_ellipsis_truncation("To be continued..."))
+        self.assertFalse(bdp.has_ellipsis_truncation("I wonder... what happened?"))
+        self.assertFalse(bdp.has_ellipsis_truncation("make ... out of"))
+        self.assertTrue(bdp.has_ellipsis_truncation("Truncated example ..."))
+        self.assertTrue(bdp.has_ellipsis_truncation("...من ر ..."))
+        self.assertTrue(bdp.has_ellipsis_truncation("He went to the..."))
+        self.assertTrue(bdp.has_ellipsis_truncation("a..."))
+        self.assertTrue(bdp.has_ellipsis_truncation("word..."))
+
+        # 3) build_reverse_list_from_reconciled strips raw inflection & ellipsis leaks
+        rev_raw = defaultdict(dict)
+        rev_raw[("بياكل", "بِيَاكُل")]["eat_bad"] = {
+            "en": "eat", "pos": "verb",
+            "def": "[egyptian] inflection of أَكَلَ: third-person non-past active indicative",
+            "rank": 100, "src": "colloquial_egyptian",
+        }
+        rev_raw[("بياكل", "بِيَاكُل")]["eat_ellipsis"] = {
+            "en": "eat", "pos": "verb",
+            "def": "[egyptian] He went to the...",
+            "rank": 100, "src": "colloquial_egyptian",
+        }
+        rev_raw[("بيقول", "بِيقُول")]["say_ok"] = {
+            "en": "say", "pos": "verb",
+            "def": "[egyptian] to say, speak",
+            "rank": 100, "src": "colloquial_egyptian",
+        }
+        rev_list = bdp.build_reverse_list_from_reconciled(rev_raw)
+        self.assertEqual(len(rev_list), 1)
+        self.assertEqual(rev_list[0]["ar"], "بيقول")
+
+        # 4) finalize_word_senses strips truncated defs for both EN & AR and sanitizes AR raw inflection defs
+        wmap = {
+            "demo": {
+                "word": "demo", "lang": "en", "rank": 500,
+                "senses": [
+                    {"pos": "noun", "def": "A valid meaning.", "ar": "نَمُوذَج"},
+                    {"pos": "noun", "def": "Cut off at the...", "ar": "مَقْطُوع"},
+                ],
+            },
+            "ar:بِيت": {
+                "word": "بِيت", "lang": "ar", "rank": 500,
+                "senses": [
+                    {"pos": "noun", "def": "house /beːt/ (beːt)", "ar": "بِيت"},
+                    {"pos": "noun", "def": "Truncated definition ...", "ar": "بِيت"},
+                ],
+            },
+        }
+        bdp.finalize_word_senses(wmap)
+        self.assertEqual([s["def"] for s in wmap["demo"]["senses"]], ["A valid meaning."])
+        self.assertEqual([s["def"] for s in wmap["ar:بِيت"]["senses"]], ["house"])
+
+        # 5) OPUS-MT telemetry emitted by enrich_and_prune_coverage & preserved across verify_built_pack
+        counters = defaultdict(int)
+        translator = bdp.LocalRoundTripTranslator(enable_mt=False)
+        translator.cache["|A valid meaning."] = "نَمُوذَجٌ وَاضِحٌ"
+        bdp.enrich_and_prune_coverage(wmap, {}, translator, {}, counters)
+        self.assertIn("mt_stats", counters)
+        self.assertIn("elapsed_seconds", counters["mt_stats"])
+        self.assertIn("mt_attempted", counters["mt_stats"])
+        self.assertIn("mt_translated_ok", counters["mt_stats"])
+        self.assertIn("cache_hits", counters["mt_stats"])
+
+        with tempfile.TemporaryDirectory() as td:
+            pack_p = os.path.join(td, "p.json.gz")
+            rep_p = os.path.join(td, "r.json")
+            bdp.serialize_pack(list(wmap.values()), [], rev_list, pack_p, build_id="v5-mt-stats-test")
+            with open(rep_p, "w", encoding="utf-8") as rf:
+                json.dump({"mt_stats": counters["mt_stats"], "removed_counts": {}}, rf)
+            vrep = bdp.verify_built_pack(pack_p, rep_p)
+            self.assertEqual(vrep["mt_stats"]["backend"], counters["mt_stats"]["backend"])
+            with gzip.open(pack_p, "rt", encoding="utf-8") as gz:
+                self.assertEqual(json.load(gz)["packSchemaVersion"], 5)
 
 
 if __name__ == "__main__":

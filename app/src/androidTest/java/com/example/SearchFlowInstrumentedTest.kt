@@ -222,6 +222,19 @@ class SearchFlowInstrumentedTest {
         assertTrue("Expected More idioms header above unverified idiom", headerTop < unverifiedTop)
 
         // Search "go": no raw Wiktionary dots and VerbFormsSection present
+        val expandIfCollapsed: () -> Unit = {
+            val fieldVisible = runCatching {
+                composeRule.onNodeWithTag("word_detail_search_field").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+            if (!fieldVisible) {
+                runCatching {
+                    composeRule.onNodeWithTag("floating_search_button").performClick()
+                    composeRule.waitForIdle()
+                }
+            }
+        }
+        expandIfCollapsed()
         composeRule.onNodeWithTag("word_detail_search_field").performTextReplacement("go")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("word_detail_search_button").performClick()
@@ -239,6 +252,7 @@ class SearchFlowInstrumentedTest {
         composeRule.onNodeWithTag("verb_forms_section").assertIsDisplayed()
 
         // Search "run": 8 initially visible with everyday sense #1, specialized sense #22 hidden behind "See more"
+        expandIfCollapsed()
         composeRule.onNodeWithTag("word_detail_search_field").performTextReplacement("run")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("word_detail_search_button").performClick()
@@ -427,16 +441,27 @@ class SearchFlowInstrumentedTest {
                 )
             }
         }
-        val state = vm.uiState.value
-        if (state is WordLoadState.Loading) {
-            composeRule.waitUntil(timeoutMillis = 2_000L) {
-                runCatching {
-                    composeRule.onNodeWithTag("word_detail_loading_state").assertIsDisplayed()
-                    true
-                }.getOrDefault(false)
-            }
+        var sawVisibleState = false
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            val loadingVisible = runCatching {
+                composeRule.onNodeWithTag("word_detail_loading_state").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+            val errorVisible = runCatching {
+                composeRule.onNodeWithTag("word_detail_error_state").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+            val resultVisible = runCatching {
+                composeRule.onNodeWithTag("word_detail_result_list").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+            sawVisibleState = loadingVisible || errorVisible || resultVisible
+            sawVisibleState
         }
-        assertTrue(true)
+        assertTrue(
+            "Expected loading spinner after 250ms, error state, or result list (never blank screen)",
+            sawVisibleState
+        )
     }
 
     @Test

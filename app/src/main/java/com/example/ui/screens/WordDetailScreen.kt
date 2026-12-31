@@ -233,6 +233,20 @@ fun WordDetailScreen(
         }
     }
 
+    LaunchedEffect(isSearchingInline) {
+        if (isSearchingInline) {
+            headerState.expand()
+        }
+    }
+
+    val activeLoadedWord = (uiState as? WordLoadState.Success)?.entry?.word
+    LaunchedEffect(activeLoadedWord) {
+        if (activeLoadedWord != null) {
+            resultListState.scrollToItem(0)
+            headerState.expand()
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -278,6 +292,7 @@ fun WordDetailScreen(
             headerState = headerState,
             listState = if (isSearchingInline) liveListState else resultListState,
             onSearchAction = {
+                headerState.expand()
                 runCatching { focusRequester.requestFocus() }
                 keyboardController?.show()
             },
@@ -593,7 +608,8 @@ fun WordDetailScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(24.dp),
+                                .padding(24.dp)
+                                .testTag("word_detail_error_state"),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {

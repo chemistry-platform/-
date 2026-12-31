@@ -741,6 +741,9 @@ class OfflinePackManager(
             .putString(KEY_PACK_BUILD_ID, detectedBuildId)
             .putString(KEY_PACK_GENERATED_AT, detectedGeneratedAt)
             .apply()
+        if (partFile.exists()) {
+            partFile.delete()
+        }
         onPackCacheInvalidated?.invoke()
 
         totalJsonBytes
@@ -1186,7 +1189,19 @@ class OfflinePackManager(
                         val exp = readStringOrNull(reader).orEmpty().trim()
                         if (exp.isNotEmpty()) obj.put("expAr", exp)
                     }
-                    "examples" -> obj.put("examples", readStringArray(reader))
+                    "examples", "ex" -> {
+                        when (reader.peek()) {
+                            JsonToken.BEGIN_ARRAY -> obj.put("examples", readStringArray(reader))
+                            JsonToken.STRING -> {
+                                val single = readStringOrNull(reader).orEmpty().trim()
+                                if (single.isNotEmpty()) {
+                                    obj.put("examples", JSONArray().apply { put(single) })
+                                }
+                            }
+                            JsonToken.NULL -> reader.nextNull()
+                            else -> reader.skipValue()
+                        }
+                    }
                     "exAr" -> {
                         when (reader.peek()) {
                             JsonToken.BEGIN_ARRAY -> obj.put("exAr", readStringArray(reader))

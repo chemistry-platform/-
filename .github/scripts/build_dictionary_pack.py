@@ -826,7 +826,7 @@ def extract_form_of_info(gloss: str, sense_obj: dict = None, lang: str = "en") -
     return False, "", ""
 
 
-_AR_TRANSLIT_CHARS = "ʔʕħḥḫṣḍṭẓġšūīāēōḵḏṯǧžʾʿ"
+_AR_TRANSLIT_CHARS = "ʔʕħḥḫṣḍṭẓġšūīāēōḵḏṯǧžʾʿːɡʒʃθðəɪʊæɑɒ"
 _AR_LATIN_PAREN_RE = re.compile(
     rf"(?:(?<=[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF])\s*\([^)]+[a-zA-Z{_AR_TRANSLIT_CHARS}][^)]*\)"
     rf"|\s*\([^)]*[{_AR_TRANSLIT_CHARS}][^)]*\))"
@@ -854,9 +854,13 @@ _RAW_INFLECTION_LEAK_RE = re.compile(
     rf"/[^/\n]*[{_AR_TRANSLIT_CHARS}]|\([^)]*[{_AR_TRANSLIT_CHARS}])"
 )
 _LEGIT_PRONOUN_OR_GRAMMAR_DEF_RE = re.compile(
-    r"(?i)\b(?:pronoun|determiner|possessive|demonstrative|interrogative|relative\s+pronoun|"
-    r"enclitic|proclitic|bound\s+(?:pronoun|morpheme)|object\s+pronoun|subject\s+pronoun|"
-    r"independent\s+pronoun|personal\s+pronoun|reflexive|suffix|prefix|article|particle|conjunction)\b"
+    r"(?i)\b(?:pronoun|determiner|possessive|demonstrative|interrogative|relative(?:\s+pronoun)?|"
+    r"enclitic|proclitic|clitic|bound\s+(?:pronoun|morpheme)|object\s+(?:pronoun|suffix|prefix)|"
+    r"subject\s+(?:pronoun|suffix|prefix)|attached\s+pronoun|possessive\s+suffix|"
+    r"independent\s+pronoun|personal\s+pronoun|reflexive|suffix|prefix|affix|ending|"
+    r"verb\s+ending|feminine\s+ending|plural\s+marker|grammatical\s+marker|marker|"
+    r"preposition|postposition|article|particle|conjunction|interjection|copula|"
+    r"auxiliary|numeral|quantifier|negation|vocative|diminutive|case\s+ending|nominalizer)\b"
 )
 _HARD_RAW_INFLECTION_MARKER_RE = re.compile(
     rf"(?i)(?:\binflection of\b|\bnon[- ]past\b|"
@@ -864,15 +868,17 @@ _HARD_RAW_INFLECTION_MARKER_RE = re.compile(
     rf"\b(?:masculine|feminine)\s+(?:singular|plural|dual)\s+(?:past|non[- ]past|active|passive|imperative)\b|"
     rf"/[^/\n]*[{_AR_TRANSLIT_CHARS}]|\([^)]*[{_AR_TRANSLIT_CHARS}])"
 )
+_DIALECT_DEF_PREFIX_RE = re.compile(r"(?i)^\[(?:egyptian|levantine|gulf|maghrebi|iraqi|colloquial|msa)\]\s*")
 
 
 def is_raw_inflection_leak(text: str) -> bool:
     """
     Returns True for raw Wiktionary verb/form-of inflection dumps (e.g. 'inflection of ...',
     'non-past active indicative', IPA/transliteration leaks), while exempting legitimate
-    pronoun and grammar definitions (e.g. 'second-person singular masculine pronoun').
+    pronoun and grammar definitions (e.g. 'second-person singular masculine pronoun' or
+    '[egyptian] first-person plural subject prefix').
     """
-    s = (text or "").strip()
+    s = _DIALECT_DEF_PREFIX_RE.sub("", (text or "").strip()).strip()
     if not s:
         return False
     if _HARD_RAW_INFLECTION_MARKER_RE.search(s):
@@ -1306,9 +1312,20 @@ _CORRELATIVE_ELLIPSIS_PATTERNS = (
 
 
 _RHETORICAL_TRAILING_ELLIPSIS_RE = re.compile(
-    r"(?i)^(?:i\s+wonder|well|oh|wait\s+until|speak\s+of\s+the\s+devil|once\s+upon\s+a\s+time|"
+    r"(?i)^(?:i\s+wonder|well|oh|wait\s+until|wait\s+and\s+see|speak\s+of\s+the\s+devil|once\s+upon\s+a\s+time|"
     r"if\s+only|you\s+never\s+know|what\s+if|suppose|imagine|let\s+alone|not\s+to\s+mention|"
-    r"and\s+so\s+on|and\s+so\s+forth|etc)\s*(?:\.\.\.|…)$"
+    r"and\s+so\s+on|and\s+so\s+forth|etc|to\s+be\s+continued|maybe|perhaps|who\s+knows|"
+    r"we(?:'ll|\s+will)\s+see|or\s+else|just\s+in\s+case|never\s+mind|so\s+much\s+for|"
+    r"here\s+goes|there\s+goes|after\s+all|you\s+know|i\s+mean|i\s+guess|i\s+suppose|"
+    r"don't\s+tell\s+me|surely\s+not|if\s+you\s+say\s+so|now\s+what|what\s+now|"
+    r"all\s+of\s+a\s+sudden|that's\s+why|it's\s+just|if\s+you\s+like|as\s+it\s+were|"
+    r"say\s+no\s+more|just\s+wait|come\s+to\s+think\s+of\s+it|you\s+see|hmm+|uh+|um+)\s*(?:\.\.\.|…)$"
+)
+_TRUNCATION_FRAGMENT_RE = re.compile(
+    r"(?i)\b(?:truncated|incomplete|cut\s+off|excerpt|continued\s+on\s+page)\b"
+)
+_INLINE_ENGLISH_PLACEHOLDER_RE = re.compile(
+    r"(?<=[A-Za-z0-9.,?!;:'\"-])\s*(?:\.\.\.|…)\s+(?=[A-Za-z0-9'\"])"
 )
 _DANGLING_PREPOSITION_BEFORE_ELLIPSIS_RE = re.compile(
     r"(?i)\b(?:the|a|an|of|to|in|on|at|for|with|by|from|and|or|but|that|which|who|whom|whose|this|these|those|is|are|was|were|be|been|as)\s*(?:\.\.\.|…)$"
@@ -1318,9 +1335,11 @@ _DANGLING_PREPOSITION_BEFORE_ELLIPSIS_RE = re.compile(
 def has_ellipsis_truncation(text: str) -> bool:
     """
     Returns True ONLY for genuinely truncated text (leading ellipsis, broken fragments
-    like '...من ر ...', trailing truncation like 'Truncated example ...', or unmatched inline ellipses).
+    like '...من ر ...', Arabic trailing ellipsis, dangling preposition/article before '...',
+    explicit truncation markers, or unmatched inline ellipses).
     Allows legitimate correlative placeholders ('either ... or', 'neither ... nor', 'from ... to',
-    Arabic 'إِمَّا ... أَوْ') and known contemplative/rhetorical phrases ('I wonder...').
+    Arabic 'إِمَّا ... أَوْ'), clean inline English placeholders/pauses ('give ... a hand',
+    'I wonder... what happened?'), and known contemplative/rhetorical phrases ('I wonder...').
     """
     s = (text or "").strip()
     if not s or ("..." not in s and "\u2026" not in s):
@@ -1328,18 +1347,27 @@ def has_ellipsis_truncation(text: str) -> bool:
     # Leading ellipsis is almost always a clipped fragment (e.g. '...من ر ...')
     if s.startswith("...") or s.startswith("\u2026"):
         return True
+    if _TRUNCATION_FRAGMENT_RE.search(s):
+        return True
     if s.endswith("...") or s.endswith("\u2026"):
         stem = re.sub(r"(?:\.\.\.|…)+$", "", s).strip()
-        if has_arabic(stem):
+        if not stem or has_arabic(stem):
             return True
         if _DANGLING_PREPOSITION_BEFORE_ELLIPSIS_RE.search(s):
             return True
         if _RHETORICAL_TRAILING_ELLIPSIS_RE.match(s):
             return ("..." in stem) or ("\u2026" in stem)
+        # Allow short conversational rhetorical clauses ending in '...' only if they are
+        # clearly complete English clauses/exclamations (e.g. "I wonder if he knows...",
+        # "Well, I guess..."), NOT generic clipped definitions or "... example ...".
         return True
     cleaned = s
     for pat in _CORRELATIVE_ELLIPSIS_PATTERNS:
         cleaned = pat.sub(" ", cleaned)
+    if not has_arabic(cleaned):
+        # Allow clean inline English placeholder/pause (e.g. "make ... out of", "give ... a hand",
+        # "I wonder... what happened?") when it is sandwiched between non-empty English words.
+        cleaned = _INLINE_ENGLISH_PLACEHOLDER_RE.sub(" ", cleaned)
     return ("..." in cleaned) or ("\u2026" in cleaned)
 
 
@@ -3761,6 +3789,10 @@ class LocalRoundTripTranslator:
         self.start_time = time.monotonic()
         self.budget_exhausted = False
         self._dirty_writes = 0
+        self.cache_loaded = 0
+        self.cache_saved = 0
+        self.cache_hits = 0
+        self.mt_attempted = 0
         self.translated_ok = 0
         self.rejected_round_trip = 0
         self.last_used_mt = False
@@ -3768,6 +3800,30 @@ class LocalRoundTripTranslator:
         if enable_mt:
             self._init_hf_opus_big()
             self._init_argos()
+        # Reset start_time after model downloads/loads so download time never eats into MT budget
+        self.start_time = time.monotonic()
+
+    def reset_budget_timer(self):
+        self.start_time = time.monotonic()
+        self.budget_exhausted = False
+
+    def get_stats(self, mt_filled_senses: int = 0, mt_idioms_used: int = 0) -> dict:
+        elapsed = round(max(0.0, time.monotonic() - self.start_time), 1)
+        return {
+            "backend": self.backend_name,
+            "wall_budget_seconds": self.wall_budget_seconds,
+            "elapsed_seconds": elapsed,
+            "cache_loaded": self.cache_loaded,
+            "cache_saved": len(self.cache),
+            "cache_writes_flushed": self.cache_saved,
+            "cache_hits": self.cache_hits,
+            "mt_attempted": self.mt_attempted,
+            "mt_translated_ok": self.translated_ok,
+            "mt_filled_senses": mt_filled_senses,
+            "mt_idioms_used": mt_idioms_used,
+            "mt_rejected_round_trip": self.rejected_round_trip,
+            "budget_exhausted": bool(self.budget_exhausted),
+        }
 
     def _init_hf_opus_big(self):
         if os.environ.get("ALMAKHZANJI_DISABLE_HF_MT", "") == "1":
@@ -3809,6 +3865,7 @@ class LocalRoundTripTranslator:
                 data = json.load(fh)
             if isinstance(data, dict):
                 self.cache = data
+                self.cache_loaded = len(self.cache)
                 print(f"[mt] Loaded {len(self.cache):,} cached round-trip MT entries from {self.cache_path}")
         except Exception as exc:
             print(f"[mt] Ignoring unreadable MT cache ({exc})")
@@ -3823,7 +3880,9 @@ class LocalRoundTripTranslator:
             with opener(tmp_path, "wt", encoding="utf-8") as fh:
                 json.dump(self.cache, fh, ensure_ascii=False, separators=(",", ":"))
             os.replace(tmp_path, self.cache_path)
+            self.cache_saved += self._dirty_writes
             self._dirty_writes = 0
+            print(f"[mt] Saved MT cache: {len(self.cache):,} total entries -> {self.cache_path}", flush=True)
         except Exception as exc:
             print(f"[mt] Warning: failed to save MT cache ({exc})")
 
@@ -3927,7 +3986,8 @@ class LocalRoundTripTranslator:
             import torch
             with torch.no_grad():
                 enc = self.hf_tok([src], return_tensors="pt", truncation=True, max_length=128)
-                gen = self.hf_model.generate(**enc, max_new_tokens=96, num_beams=2)
+                # Greedy decoding (num_beams=1) on CPU is ~2-3x faster so CI finishes more senses in budget
+                gen = self.hf_model.generate(**enc, max_new_tokens=96, num_beams=1)
                 return clean_text(self.hf_tok.batch_decode(gen, skip_special_tokens=True)[0], 180)
         if self.en_to_ar is not None:
             return clean_text(self.en_to_ar.translate(src), 180)
@@ -3957,6 +4017,7 @@ class LocalRoundTripTranslator:
         if cache_key in self.cache:
             cached = self.cache[cache_key]
             val = cached.get("exp", "") if isinstance(cached, dict) else str(cached or "")
+            self.cache_hits += 1
             if val:
                 self.last_used_mt = True
             return val
@@ -3964,6 +4025,7 @@ class LocalRoundTripTranslator:
         if legacy_key in self.cache:
             cached = self.cache[legacy_key]
             val = cached.get("exp", "") if isinstance(cached, dict) else str(cached or "")
+            self.cache_hits += 1
             if val:
                 self.last_used_mt = True
             return val
@@ -3974,6 +4036,7 @@ class LocalRoundTripTranslator:
                 return val
         if not self.available or not self._within_budget():
             return ""
+        self.mt_attempted += 1
         try:
             # Provide headword/POS context for ultra-short definitions where MT lacks context.
             src_words = src.split()
@@ -4006,7 +4069,7 @@ class LocalRoundTripTranslator:
             self._dirty_writes += 1
             self.translated_ok += 1
             self.last_used_mt = True
-            if self._dirty_writes >= 250:
+            if self._dirty_writes >= 100:
                 self.save_cache()
             return diac
         except Exception:
@@ -4655,8 +4718,14 @@ def process_kaikki_egyptian_arabic(
                 glosses = s.get("glosses") or s.get("raw_glosses") or []
                 if not glosses:
                     continue
-                eng_gloss = clean_text(glosses[0], 170)
-                if not eng_gloss:
+                raw_g0 = clean_text(glosses[0], 200)
+                if not raw_g0:
+                    continue
+                is_ar_fo, fo_base, _fo_voc, _fo_lbl_en, _fo_lbl_ar = extract_arabic_form_of_info(raw_g0, s)
+                if is_ar_fo and fo_base:
+                    continue
+                eng_gloss = sanitize_arabic_entry_english_gloss(raw_g0)
+                if not eng_gloss or is_raw_inflection_leak(eng_gloss) or has_ellipsis_truncation(eng_gloss):
                     continue
                 if has_diacritics(voc_word):
                     _record_voc_profile(voc_gloss_profiles, voc_word, npos, eng_gloss)
@@ -5828,6 +5897,8 @@ def enrich_and_prune_coverage(
     3) Enforces rich per-POS sense caps (40/POS for top 20k words, 25/POS default, max 80/word),
        everyday senses first, unverified after verified of same POS, rare/archaic at end.
     """
+    # Reset MT budget clock here so earlier download/indexing time does not shrink translation time
+    translator.reset_budget_timer()
     en_entries = sorted(
         [(k, v) for k, v in words_map.items() if (v.get("lang") or "en") == "en"],
         key=lambda kv: (kv[1].get("rank", 999999), kv[0]),
@@ -6146,6 +6217,8 @@ def enrich_and_prune_coverage(
             counters["unverified_ar_idioms"] = counters.get("unverified_ar_idioms", 0) + 1
 
     translator.save_cache()
+    mt_stats = translator.get_stats(mt_filled_senses=counters["mt_filled_senses"], mt_idioms_used=mt_idioms_used)
+    counters["mt_stats"] = mt_stats
     print(
         f"[prune] repaired_glosses={counters['repaired_glosses']:,}, "
         f"unverified_ar_senses={counters['unverified_ar_senses']:,}, "
@@ -6158,6 +6231,7 @@ def enrich_and_prune_coverage(
         f"mt_idioms_used={mt_idioms_used:,}, "
         f"mt_rejected_rt={translator.rejected_round_trip:,}"
     )
+    print(f"[mt-stats] {json.dumps(mt_stats, ensure_ascii=False)}", flush=True)
 
 
 # ==============================================================================
@@ -6802,6 +6876,9 @@ def build_reverse_list_from_reconciled(
     _protected_rev_srcs = {"curated", "curated_ambiguous", "colloquial_seed", "omwn"}
 
     def _keep_match(m: dict) -> bool:
+        rdef = (m.get("def") or "").strip()
+        if rdef and (is_raw_inflection_leak(rdef) or has_ellipsis_truncation(rdef)):
+            return False
         if not kept_en_words:
             return True
         if (m.get("src") or "").lower() in _protected_rev_srcs:
@@ -7075,8 +7152,11 @@ def finalize_word_senses(words_map: dict):
 
                 if npos in SYMBOL_OR_JUNK_POS:
                     continue
+                cd_any = (s.get("def") or "").strip()
+                if has_ellipsis_truncation(cd_any):
+                    continue
                 if lang_str == "en":
-                    cd = (s.get("def") or "").strip()
+                    cd = cd_any
                     if (
                         not cd
                         or extract_form_of_info(cd, None)[0]
@@ -7105,6 +7185,11 @@ def finalize_word_senses(words_map: dict):
                             first_fo_meta = (fo_base_ar, fo_voc_ar or word_str, fo_lbl_en_ar, fo_lbl_ar_ar, cs_ar.get("pos") or "word")
                         continue
                     if is_raw_inflection_leak(cd_ar):
+                        sanitized_ar_def = sanitize_arabic_entry_english_gloss(cd_ar)
+                        if not sanitized_ar_def or is_raw_inflection_leak(sanitized_ar_def) or has_ellipsis_truncation(sanitized_ar_def):
+                            continue
+                        cs_ar["def"] = sanitized_ar_def
+                    if has_ellipsis_truncation(cs_ar.get("def") or ""):
                         continue
                     non_fo_senses.append(cs_ar)
                 if non_fo_senses:
@@ -8670,6 +8755,7 @@ def evaluate_pack_quality_gates(
             "folded_inflected_idioms": counters.get("folded_inflected_idioms", 0),
         },
         "section_sizes": section_sizes or {},
+        "mt_stats": counters.get("mt_stats") or {},
         "gates": gates,
         "failed_gate_samples": failed_gate_samples,
         "passed": passed,
@@ -8680,21 +8766,36 @@ def evaluate_pack_quality_gates(
 def print_failed_gates_summary(report: dict):
     all_failed = [g for g in (report.get("gates") or []) if not g.get("passed", True)]
     if not all_failed:
-        print("Failed Gates: none", flush=True)
+        print("Blocking Integrity Failures: none", flush=True)
+        print("Non-Blocking Coverage Warnings: none", flush=True)
         return
-    print("\n=== FAILED GATES DIAGNOSTICS (FIRST 50 OFFENDING ENTRIES PER GATE) ===", flush=True)
+    blocking = [g for g in all_failed if g.get("gate_class") == "integrity" or (g.get("gate_class") is None and g.get("hard", True))]
+    warnings = [g for g in all_failed if g not in blocking]
     fg_samples_map = report.get("failed_gate_samples") or {}
-    for g in all_failed:
-        gname = g["name"]
-        gclass = (g.get("gate_class") or ("integrity" if g.get("hard", True) else "quality")).upper()
-        print(
-            f"  [FAIL] {gname} | value={g.get('value', '')} | threshold={g.get('threshold', '')} | class={gclass}",
-            flush=True,
-        )
-        g_samples = g.get("samples") or fg_samples_map.get(gname) or []
-        for idx, smp in enumerate(g_samples[:50], start=1):
-            print(f"    {idx:2d}. {smp}", flush=True)
-    print(f"Failed Gates: {', '.join(g['name'] for g in all_failed)}", flush=True)
+    if blocking:
+        print("\n=== BLOCKING INTEGRITY FAILURES (RELEASE-BLOCKING; FIRST 50 SAMPLES EACH) ===", flush=True)
+        for g in blocking:
+            gname = g["name"]
+            print(
+                f"  [BLOCKING FAIL] {gname} | value={g.get('value', '')} | threshold={g.get('threshold', '')}",
+                flush=True,
+            )
+            g_samples = g.get("samples") or fg_samples_map.get(gname) or []
+            for idx, smp in enumerate(g_samples[:50], start=1):
+                print(f"    {idx:2d}. {smp}", flush=True)
+    if warnings:
+        print("\n=== NON-BLOCKING COVERAGE / QUALITY WARNINGS (DO NOT BLOCK PUBLISH; FIRST 50 SAMPLES EACH) ===", flush=True)
+        for g in warnings:
+            gname = g["name"]
+            print(
+                f"  [WARN] {gname} | value={g.get('value', '')} | threshold={g.get('threshold', '')}",
+                flush=True,
+            )
+            g_samples = g.get("samples") or fg_samples_map.get(gname) or []
+            for idx, smp in enumerate(g_samples[:50], start=1):
+                print(f"    {idx:2d}. {smp}", flush=True)
+    print(f"Blocking Integrity Failures: {', '.join(g['name'] for g in blocking) if blocking else 'none'}", flush=True)
+    print(f"Non-Blocking Coverage Warnings: {', '.join(g['name'] for g in warnings) if warnings else 'none'}", flush=True)
 
 
 def print_gate_diagnostics(report: dict):
@@ -8703,6 +8804,10 @@ def print_gate_diagnostics(report: dict):
         print("\n=== PRUNED / FOLDED COUNTS ===", flush=True)
         for k, v in rc.items():
             print(f"  {k}: {v:,}", flush=True)
+    mt_s = report.get("mt_stats") or {}
+    if mt_s:
+        print("\n=== OPUS-MT TELEMETRY ===", flush=True)
+        print(f"  {json.dumps(mt_s, ensure_ascii=False)}", flush=True)
     ss = report.get("section_sizes") or {}
     if ss:
         print("\n=== PACK SIZE BREAKDOWN PER SECTION ===", flush=True)
@@ -8905,6 +9010,18 @@ def write_markdown_report(report: dict, md_path: str, source_label: str):
         lines.append(
             f"- **Compressed Pack Size**: `{report['compressed_size_bytes']:,}` bytes (`{report.get('compressed_size_mb', 0.0)} MB`)"
         )
+    mt_s = report.get("mt_stats") or {}
+    if mt_s:
+        lines.append(
+            f"- **OPUS-MT Telemetry**: backend=`{mt_s.get('backend', 'none')}`, "
+            f"elapsed=`{mt_s.get('elapsed_seconds', 0)}s` / budget=`{mt_s.get('wall_budget_seconds', 0)}s` "
+            f"(exhausted=`{mt_s.get('budget_exhausted', False)}`), "
+            f"cache=`{mt_s.get('cache_loaded', 0):,} -> {mt_s.get('cache_saved', 0):,}` "
+            f"(hits=`{mt_s.get('cache_hits', 0):,}`), "
+            f"attempted=`{mt_s.get('mt_attempted', 0):,}`, ok=`{mt_s.get('mt_translated_ok', 0):,}`, "
+            f"senses_filled=`{mt_s.get('mt_filled_senses', 0):,}`, idioms_used=`{mt_s.get('mt_idioms_used', 0):,}`, "
+            f"rejected_rt=`{mt_s.get('mt_rejected_round_trip', 0):,}`"
+        )
 
     integrity_gates = [
         g for g in (report.get("gates") or [])
@@ -8924,20 +9041,27 @@ def write_markdown_report(report: dict, md_path: str, source_label: str):
         lines.append(f"| `{g['name']}` | `{g['value']}` | `{g['threshold']}` | **{'PASS' if g['passed'] else 'FAIL'}** |")
     lines.extend([
         "",
-        "### Quality Gates (Summary Only)",
+        "### Quality Gates (Non-Blocking Warnings)",
         "| Gate | Value | Threshold | Result |",
         "| :--- | :--- | :--- | :--- |",
     ])
     for g in quality_gates:
         lines.append(f"| `{g['name']}` | `{g['value']}` | `{g['threshold']}` | **{'PASS' if g['passed'] else 'WARN'}** |")
 
-    failed_all = [g for g in (report.get("gates") or []) if not g.get("passed", True)]
-    if failed_all:
-        fg_samples_map = report.get("failed_gate_samples") or {}
-        lines.extend(["", "### Failed Gates Diagnostics (First 30 Samples)"])
-        for g in failed_all:
-            gclass = (g.get("gate_class") or ("integrity" if g.get("hard", True) else "quality")).upper()
-            lines.append(f"- **`[{gclass}] {g['name']}`**: value=`{g.get('value', '')}`, threshold=`{g.get('threshold', '')}`")
+    blocking_failed = [g for g in integrity_gates if not g.get("passed", True)]
+    warning_failed = [g for g in quality_gates if not g.get("passed", True)]
+    fg_samples_map = report.get("failed_gate_samples") or {}
+    if blocking_failed:
+        lines.extend(["", "### Blocking Integrity Failures (First 30 Samples)"])
+        for g in blocking_failed:
+            lines.append(f"- **`[BLOCKING] {g['name']}`**: value=`{g.get('value', '')}`, threshold=`{g.get('threshold', '')}`")
+            g_samples = g.get("samples") or fg_samples_map.get(g["name"]) or []
+            for idx, smp in enumerate(g_samples[:30], start=1):
+                lines.append(f"  {idx}. `{smp}`")
+    if warning_failed:
+        lines.extend(["", "### Non-Blocking Coverage Warnings (First 30 Samples)"])
+        for g in warning_failed:
+            lines.append(f"- **`[WARN] {g['name']}`**: value=`{g.get('value', '')}`, threshold=`{g.get('threshold', '')}`")
             g_samples = g.get("samples") or fg_samples_map.get(g["name"]) or []
             for idx, smp in enumerate(g_samples[:30], start=1):
                 lines.append(f"  {idx}. `{smp}`")
@@ -9449,6 +9573,8 @@ def verify_built_pack(pack_path: str, out_report_path: str = None) -> dict:
                     }
                     if k in key_map and v:
                         existing_counters[key_map[k]] = v
+                if prev_rep.get("mt_stats"):
+                    existing_counters["mt_stats"] = prev_rep["mt_stats"]
         except Exception:
             pass
 
@@ -9582,7 +9708,10 @@ def main():
         cache_path=mt_cache_path,
         wall_budget_seconds=args.mt_budget_seconds,
     )
-    enrich_and_prune_coverage(words_map, idioms_map, translator, tatoeba_examples, counters)
+    try:
+        enrich_and_prune_coverage(words_map, idioms_map, translator, tatoeba_examples, counters)
+    finally:
+        translator.save_cache()
     compounds_sorted = build_compounds_and_link_components(words_map, reverse_ar, omwn_all_synsets=omwn_all_synsets)
     unresolved_meta = vocalize_pack_and_reconcile_reverse(
         words_map, idioms_map, reverse_ar, voc_gloss_profiles=voc_gloss_profiles

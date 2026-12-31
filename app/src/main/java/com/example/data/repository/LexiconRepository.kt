@@ -6356,8 +6356,12 @@ class LexiconRepository(
                                 !SentenceVerificationGate.hasRepeatedArabicTokens(it)
                         }
 
-                    val rawExList = readJsonStringList(sObj.optJSONArray("examples"))
-                    val rawExArList = readJsonStringList(sObj.optJSONArray("exAr"))
+                    val rawExList = readJsonStringList(sObj.optJSONArray("examples")).ifEmpty {
+                        sObj.optString("ex", "").trim().takeIf { it.isNotEmpty() }?.let { listOf(it) } ?: emptyList()
+                    }
+                    val rawExArList = readJsonStringList(sObj.optJSONArray("exAr")).ifEmpty {
+                        sObj.optString("exAr", "").trim().takeIf { it.isNotEmpty() }?.let { listOf(it) } ?: emptyList()
+                    }
                     val rawExTransObj = sObj.optJSONObject("exampleTranslations")
                     val exList = ArrayList<String>(rawExList.size)
                     val exTransMap = LinkedHashMap<String, String>()

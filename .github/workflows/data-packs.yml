@@ -93,6 +93,7 @@ jobs:
     name: Build, Gate & Publish Pro Pack (dictionary-pack.json.gz)
     needs: verify-grammar-and-colloquial
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     outputs:
       integrity_passed: ${{ steps.verify_pack.outputs.integrity_passed }}
     steps:
@@ -104,8 +105,9 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Cache dictionary dumps, OPUS-MT round-trip cache & Argos models
-        uses: actions/cache@v4
+      - name: Restore dictionary dumps, OPUS-MT round-trip cache & Argos models
+        id: cache_restore
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cache/lexicon_build_cache
@@ -194,12 +196,21 @@ jobs:
             echo "integrity_passed=false" >> "$GITHUB_OUTPUT"
             echo "" >> "$GITHUB_STEP_SUMMARY" || true
             if [ -f prev_pack/dictionary-pack.json.gz ]; then
-              echo "> **Fallback active:** Integrity gates failed on the new build. The existing \`dictionary-pack\` release asset was preserved unchanged." >> "$GITHUB_STEP_SUMMARY" || true
+              echo "> **Fallback active:** Release-blocking **integrity** gates failed on the new build. Coverage warnings alone never block publish. The existing \`dictionary-pack\` release asset was preserved unchanged." >> "$GITHUB_STEP_SUMMARY" || true
             else
-              echo "> **Integrity gates failed:** The new build failed integrity verification and was not published." >> "$GITHUB_STEP_SUMMARY" || true
+              echo "> **Integrity gates failed:** Release-blocking **integrity** gates failed verification and publish was skipped. Coverage warnings alone never block publish." >> "$GITHUB_STEP_SUMMARY" || true
             fi
           fi
           exit $GATE_RC
+
+      - name: Save dictionary dumps, OPUS-MT cache & Argos models (even on failure)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/lexicon_build_cache
+            ~/.local/share/argos-translate
+          key: lexicon-pack-cache-v5-${{ runner.os }}-${{ github.run_id }}
 
       - name: Upload Pro Pack verification report
         if: always()

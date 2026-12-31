@@ -66,15 +66,47 @@ object SentenceVerificationGate {
         Regex("(?:سواء|سَوَاءٌ)\\s*[^.]{0,35}(?:\\.\\.\\.|\\u2026)[^.]{0,35}(?:أم|أَمْ)")
     )
 
+    private val RHETORICAL_TRAILING_ELLIPSIS_REGEX = Regex(
+        "(?i)^(?:i\\s+wonder|well|oh|wait\\s+until|wait\\s+and\\s+see|speak\\s+of\\s+the\\s+devil|once\\s+upon\\s+a\\s+time|" +
+            "if\\s+only|you\\s+never\\s+know|what\\s+if|suppose|imagine|let\\s+alone|not\\s+to\\s+mention|" +
+            "and\\s+so\\s+on|and\\s+so\\s+forth|etc|to\\s+be\\s+continued|maybe|perhaps|who\\s+knows|" +
+            "we(?:'ll|\\s+will)\\s+see|or\\s+else|just\\s+in\\s+case|never\\s+mind|so\\s+much\\s+for|" +
+            "here\\s+goes|there\\s+goes|after\\s+all|you\\s+know|i\\s+mean|i\\s+guess|i\\s+suppose|" +
+            "don't\\s+tell\\s+me|surely\\s+not|if\\s+you\\s+say\\s+so|now\\s+what|what\\s+now|" +
+            "all\\s+of\\s+a\\s+sudden|that's\\s+why|it's\\s+just|if\\s+you\\s+like|as\\s+it\\s+were|" +
+            "say\\s+no\\s+more|just\\s+wait|come\\s+to\\s+think\\s+of\\s+it|you\\s+see|hmm+|uh+|um+)\\s*(?:\\.\\.\\.|\\u2026)$"
+    )
+    private val TRUNCATION_FRAGMENT_REGEX = Regex(
+        "(?i)\\b(?:truncated|incomplete|cut\\s+off|excerpt|continued\\s+on\\s+page)\\b"
+    )
+    private val INLINE_ENGLISH_PLACEHOLDER_REGEX = Regex(
+        "(?<=[A-Za-z0-9.,?!;:'\"-])\\s*(?:\\.\\.\\.|\\u2026)\\s+(?=[A-Za-z0-9'\"])"
+    )
+    private val DANGLING_PREPOSITION_BEFORE_ELLIPSIS_REGEX = Regex(
+        "(?i)\\b(?:the|a|an|of|to|in|on|at|for|with|by|from|and|or|but|that|which|who|whom|whose|this|these|those|is|are|was|were|be|been|as)\\s*(?:\\.\\.\\.|\\u2026)$"
+    )
+    private val HAS_ARABIC_REGEX = Regex("[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF]")
+
     fun hasEllipsisTruncation(text: String): Boolean {
         val raw = text.trim()
         if (raw.isEmpty() || (!raw.contains("...") && !raw.contains('\u2026'))) return false
-        if (raw.startsWith("...") || raw.startsWith("\u2026") || raw.endsWith("...") || raw.endsWith("\u2026")) {
+        if (raw.startsWith("...") || raw.startsWith("\u2026")) return true
+        if (TRUNCATION_FRAGMENT_REGEX.containsMatchIn(raw)) return true
+        if (raw.endsWith("...") || raw.endsWith("\u2026")) {
+            val stem = raw.replace(Regex("(?:\\.\\.\\.|\\u2026)+$"), "").trim()
+            if (stem.isEmpty() || HAS_ARABIC_REGEX.containsMatchIn(stem)) return true
+            if (DANGLING_PREPOSITION_BEFORE_ELLIPSIS_REGEX.containsMatchIn(raw)) return true
+            if (RHETORICAL_TRAILING_ELLIPSIS_REGEX.matches(raw)) {
+                return stem.contains("...") || stem.contains('\u2026')
+            }
             return true
         }
         var masked = raw
         for (pat in CORRELATIVE_ELLIPSIS_PATTERNS) {
             masked = pat.replace(masked) { m -> m.value.replace("...", " ").replace("\u2026", " ") }
+        }
+        if (!HAS_ARABIC_REGEX.containsMatchIn(masked)) {
+            masked = INLINE_ENGLISH_PLACEHOLDER_REGEX.replace(masked, " ")
         }
         return masked.contains("...") || masked.contains('\u2026')
     }
