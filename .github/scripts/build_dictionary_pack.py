@@ -3550,9 +3550,9 @@ def load_tatoeba_pairs(cache_dir: str, max_pairs: int = 160_000) -> tuple:
                 if 1 <= len(tokens) <= 3 and eng_norm not in short_en_to_ar and len(ara_sent) <= 64:
                     short_en_to_ar[eng_norm] = ara_sent
                 for tok in set(tokens):
-                    if len(tok) >= 2 and len(word_examples[tok]) < 3:
+                    if len(tok) >= 2 and len(word_examples[tok]) < 15:
                         word_examples[tok].append((eng_sent, ara_sent))
-                if 2 <= len(tokens) <= 6 and len(word_examples[eng_norm]) < 2:
+                if 2 <= len(tokens) <= 6 and len(word_examples[eng_norm]) < 4:
                     word_examples[eng_norm].append((eng_sent, ara_sent))
     except Exception as exc:
         print(f"[warn] Tatoeba ENG parse error: {exc}", file=sys.stderr)
@@ -9640,6 +9640,8 @@ def main():
     parser.add_argument("--markdown-report", default="", help="Optional Markdown pack metrics report path")
     parser.add_argument("--print-failed-summary", default="", help="Print Failed Gates line + top 30 samples from an existing JSON report")
     parser.add_argument("--disable-mt", action="store_true", help="Disable Argos Translate EN<->AR step")
+    parser.add_argument("--disable-opus", action="store_true", help="Skip downloading OPUS parallel corpora (uses cache if present)")
+    parser.add_argument("--opus-budget-seconds", type=float, default=180.0, help="Wall-clock budget (seconds) for OPUS download & filtering")
     parser.add_argument("--mt-budget-seconds", type=float, default=DEFAULT_MT_WALL_SECONDS, help="Wall-clock budget (seconds) for live OPUS-MT round-trip generation")
     parser.add_argument("--skip-gate-report", action="store_true", help="Skip printing full gate report after pack serialization (still prints Failed Gates summary at end)")
     args = parser.parse_args()
@@ -9750,6 +9752,37 @@ def main():
         words_map, idioms_map, reverse_ar, voc_gloss_profiles=voc_gloss_profiles
     )
     finalize_word_senses(words_map)
+
+    try:
+        import opus_corpora_enrichment as opus_enrich
+        en_target_words = {
+            (v.get("word") or "").strip().lower()
+            for v in words_map.values()
+            if (v.get("lang") or "en") == "en"
+        }
+        opus_word_examples = {}
+        opus_stats = {}
+        if not args.disable_opus:
+            opus_word_examples, opus_stats = opus_enrich.load_and_cache_opus_pairs(
+                cache_dir=args.cache_dir,
+                target_words=en_target_words,
+                wall_budget_seconds=args.opus_budget_seconds,
+                has_ellipsis_fn=has_ellipsis_truncation,
+                has_embedded_latin_fn=has_embedded_latin_word_in_arabic,
+            )
+        rich_stats = opus_enrich.attach_rich_corpus_data(
+            words_map=words_map,
+            tatoeba_examples=tatoeba_examples,
+            opus_word_examples=opus_word_examples,
+            has_ellipsis_fn=has_ellipsis_truncation,
+            has_embedded_latin_fn=has_embedded_latin_word_in_arabic,
+        )
+        print(f"[opus-enrich] {rich_stats} | corpus_pairs={opus_stats}")
+        val20 = opus_enrich.validate_20_common_words(words_map)
+        present20 = sum(1 for v in val20.values() if v.get("present"))
+        print(f"[validate-20] present={present20}/20")
+    except Exception as exc:
+        print(f"[warn] OPUS enrichment skipped ({exc})", file=sys.stderr)
 
     words_sorted = sorted(words_map.values(), key=lambda x: (x.get("rank", 999999), x["word"]))
     idioms_sorted = sorted(

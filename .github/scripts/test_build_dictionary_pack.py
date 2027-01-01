@@ -1513,6 +1513,82 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertIn("65. word_65:def:clipped text 65...", out)
         self.assertIn("Blocking Integrity Failures: ellipsis_truncation_leaks", out)
 
+    def test_opus_enrichment_filtering_highlighting_and_crucial_overrides(self):
+        import json
+        import opus_corpora_enrichment as oce
+
+        # Clean parallel pair accepted
+        self.assertTrue(oce.is_clean_parallel_pair(
+            "Early action is crucial for public health in 2025.",
+            "التحرك المبكر حاسم للصحة العامة في عام 2025.",
+        ))
+        # Digit mismatch rejected
+        self.assertFalse(oce.is_clean_parallel_pair(
+            "The treaty was signed in 1998 by leaders.",
+            "تم توقيع المعاهدة في عام 2012 من قبل القادة.",
+        ))
+        # Subtitle noise / speaker dash mismatch rejected
+        self.assertFalse(oce.is_clean_parallel_pair(
+            "- Hello there friend!",
+            "مرحباً يا صديقي!",
+        ))
+        self.assertFalse(oce.is_clean_parallel_pair(
+            "OpenSubtitles.org presents this movie tonight.",
+            "يقدم موقع الترجمات هذا الفيلم الليلة.",
+        ))
+        # Extreme length ratio rejected
+        self.assertFalse(oce.is_clean_parallel_pair(
+            "This is a very long English sentence that should never match a tiny Arabic fragment.",
+            "كلمة فقط.",
+        ))
+        # Short expression filter accepts 2-5 word pairs, rejects digits/long strings
+        self.assertTrue(oce.is_clean_short_expression_pair("crucial factor", "عامل حاسم"))
+        self.assertFalse(oce.is_clean_short_expression_pair("crucial", "حاسم"))
+        self.assertFalse(oce.is_clean_short_expression_pair("section 42 crucial item", "بند حاسم"))
+
+        # Conservative Arabic highlight: matches normalized token (>=3 letters, optional ال/clitic), returns "" if uncertain
+        self.assertEqual(
+            oce.find_reliable_target_highlight("هذا قَرَارٌ حَاسِمٌ للغاية.", ["حاسم؛ فاصل"]),
+            "حَاسِمٌ",
+        )
+        self.assertEqual(
+            oce.find_reliable_target_highlight("هذا أمر مختلف تماماً.", ["حاسم؛ فاصل"]),
+            "",
+        )
+
+        # Canonical domain mapping never invents domains for untagged text
+        self.assertEqual(oce.canonical_domain_from_tag("medicine"), "medical")
+        self.assertEqual(oce.canonical_domain_from_tag("politics"), "political")
+        self.assertEqual(oce.canonical_domain_from_tag("unknown_xyz"), "")
+
+        # Verify manual_ar_overrides.json has distinct crucial senses plus crucially/cruciality
+        overrides_path = os.path.join(os.path.dirname(__file__), "manual_ar_overrides.json")
+        with open(overrides_path, "r", encoding="utf-8") as f:
+            overrides = json.load(f)
+        exact = overrides.get("exact_en_to_ar", {})
+        self.assertIn("Essential; decisive for determining the outcome of something.", exact)
+        self.assertIn("Shaped like a cross (anatomy or botany).", exact)
+        self.assertIn("In a decisive, vital, or critically important manner.", exact)
+        self.assertIn("The quality or state of being crucial or decisive.", exact)
+
+        # Validate 20-word benchmark report structure
+        wmap = {
+            "crucial": {
+                "word": "crucial", "lang": "en",
+                "senses": [
+                    {"pos": "adj", "def": "extremely important", "ar": "حاسم", "domains": ["general"]},
+                    {"pos": "adj", "def": "shaped like a cross", "ar": "صليبي الشكل", "domains": ["medical"]},
+                ],
+                "expressions": [{"src": "crucial vote", "ar": "تصويت حاسم", "domain": "political", "source": "OPUS UN"}],
+                "examplesRich": [{"en": "A crucial vote happened today.", "ar": "حدث تصويت حاسم اليوم.", "src": "OPUS UN", "domain": "political"}],
+            }
+        }
+        report20 = oce.validate_20_common_words(wmap)
+        self.assertEqual(len(report20), 20)
+        self.assertTrue(report20["crucial"]["present"])
+        self.assertEqual(report20["crucial"]["distinct_ar"], 2)
+        self.assertIn("medical", report20["crucial"]["domains"])
+
 
 if __name__ == "__main__":
     unittest.main()

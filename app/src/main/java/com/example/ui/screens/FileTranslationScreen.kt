@@ -83,6 +83,7 @@ import com.example.ui.components.AppIcons
 import com.example.ui.components.AudioSpeedSelector
 import com.example.ui.components.HighlightableSentencesText
 import com.example.ui.components.LongTextAudioBar
+import com.example.ui.components.PerSentenceAudioList
 import com.example.ui.components.UsageLabelChip
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicButtonStyle
@@ -596,6 +597,7 @@ fun FileTranslationScreen(
                     audioSpeed = audioSpeed,
                     onSelectSpeed = { audioManager.setAudioSpeed(it) },
                     onSpeakText = { text, key -> audioManager.startLongReading(key = key, text = text) },
+                    onSpeakSentence = { sent, key, accent -> audioManager.playSentenceAudio(sent, null, key, accent) },
                     onPauseSpeech = { audioManager.pauseLongReading() },
                     onResumeSpeech = { audioManager.resumeLongReading() },
                     onSkipPrevious = { audioManager.skipPrevious() },
@@ -761,6 +763,7 @@ private fun TranslatedPageCard(
     audioSpeed: Float,
     onSelectSpeed: (Float) -> Unit,
     onSpeakText: (text: String, key: String) -> Unit,
+    onSpeakSentence: (sentence: String, key: String, accentOverride: Accent?) -> Unit,
     onPauseSpeech: () -> Unit,
     onResumeSpeech: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -832,6 +835,7 @@ private fun TranslatedPageCard(
                                 ttsProgress = ttsProgress,
                                 readerState = readerState,
                                 onSpeak = { onSpeakText(page.originalText, "file_orig_${page.pageNumber}") },
+                                onSpeakSentence = onSpeakSentence,
                                 onPause = onPauseSpeech,
                                 onResume = onResumeSpeech,
                                 onSkipPrevious = onSkipPrevious,
@@ -850,6 +854,7 @@ private fun TranslatedPageCard(
                                 ttsProgress = ttsProgress,
                                 readerState = readerState,
                                 onSpeak = { onSpeakText(page.translatedText, "file_trans_${page.pageNumber}") },
+                                onSpeakSentence = onSpeakSentence,
                                 onPause = onPauseSpeech,
                                 onResume = onResumeSpeech,
                                 onSkipPrevious = onSkipPrevious,
@@ -875,6 +880,7 @@ private fun TranslatedPageCard(
                                     ttsProgress = ttsProgress,
                                     readerState = readerState,
                                     onSpeak = { onSpeakText(page.originalText, "file_orig_${page.pageNumber}") },
+                                    onSpeakSentence = onSpeakSentence,
                                     onPause = onPauseSpeech,
                                     onResume = onResumeSpeech,
                                     onSkipPrevious = onSkipPrevious,
@@ -895,6 +901,7 @@ private fun TranslatedPageCard(
                                     ttsProgress = ttsProgress,
                                     readerState = readerState,
                                     onSpeak = { onSpeakText(page.translatedText, "file_trans_${page.pageNumber}") },
+                                    onSpeakSentence = onSpeakSentence,
                                     onPause = onPauseSpeech,
                                     onResume = onResumeSpeech,
                                     onSkipPrevious = onSkipPrevious,
@@ -923,6 +930,7 @@ private fun PageTextColumn(
     ttsProgress: AudioPlayerManager.TtsProgress?,
     readerState: AudioPlayerManager.ReaderState,
     onSpeak: () -> Unit,
+    onSpeakSentence: (sentence: String, key: String, accentOverride: Accent?) -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -976,6 +984,13 @@ private fun PageTextColumn(
                 style = if (isArabic) ArabicBodyStyle else MaterialTheme.typography.bodySmall,
                 color = if (isArabic && isTranslationColumn) semantic.arabicText else colors.onSurface,
                 modifier = Modifier.fillMaxWidth()
+            )
+            PerSentenceAudioList(
+                text = displayText,
+                keyPrefix = audioKey,
+                playingKey = playingKey,
+                onSpeakSentence = onSpeakSentence,
+                onStopAudio = onStop
             )
         }
     }

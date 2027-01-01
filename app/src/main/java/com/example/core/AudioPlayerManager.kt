@@ -129,6 +129,9 @@ class AudioPlayerManager(
     private val _ttsMissingEnglishVoice = MutableStateFlow(false)
     val ttsMissingEnglishVoice: StateFlow<Boolean> = _ttsMissingEnglishVoice.asStateFlow()
 
+    private val _ttsMissingArabicVoice = MutableStateFlow(false)
+    val ttsMissingArabicVoice: StateFlow<Boolean> = _ttsMissingArabicVoice.asStateFlow()
+
     private val _ttsMissingAccentLabel = MutableStateFlow<String?>(null)
     val ttsMissingAccentLabel: StateFlow<String?> = _ttsMissingAccentLabel.asStateFlow()
 
@@ -620,9 +623,11 @@ class AudioPlayerManager(
             if (ready) {
                 withContext(Dispatchers.Default) {
                     configureBestEnglishVoice(settingsPreferences.sentenceAccent.value)
+                    _ttsMissingArabicVoice.value = !hasInstalledArabicVoice()
                 }
             } else {
                 _ttsMissingEnglishVoice.value = true
+                _ttsMissingArabicVoice.value = true
                 _ttsMissingAccentLabel.value = null
             }
         }
@@ -634,6 +639,7 @@ class AudioPlayerManager(
             if (ready) {
                 withContext(Dispatchers.Default) {
                     configureBestEnglishVoice(settingsPreferences.sentenceAccent.value)
+                    _ttsMissingArabicVoice.value = !hasInstalledArabicVoice()
                 }
             }
         }
@@ -855,6 +861,19 @@ class AudioPlayerManager(
         return ok
     }
 
+    private fun hasInstalledArabicVoice(): Boolean {
+        val engine = tts ?: return false
+        val allVoices = runCatching { engine.voices?.toList().orEmpty() }.getOrDefault(emptyList())
+        val hasVoice = allVoices.any { v ->
+            v.locale?.language.equals("ar", ignoreCase = true) &&
+                !v.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+        }
+        if (hasVoice) return true
+        val status = runCatching { engine.isLanguageAvailable(Locale("ar")) }
+            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        return status >= TextToSpeech.LANG_AVAILABLE
+    }
+
     private fun configureArabicTtsVoice(): Boolean {
         val engine = tts ?: return false
         val arLocale = Locale("ar")
@@ -874,8 +893,10 @@ class AudioPlayerManager(
 
         if (status >= TextToSpeech.LANG_AVAILABLE) {
             if (bestAr != null) runCatching { engine.voice = bestAr }
+            _ttsMissingArabicVoice.value = false
             return true
         }
+        _ttsMissingArabicVoice.value = true
         Log.e(TAG, "Arabic TTS setLanguage failed status=$status")
         return false
     }

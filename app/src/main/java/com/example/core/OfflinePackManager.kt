@@ -874,7 +874,8 @@ class OfflinePackManager(
                 }
                 "colloquialArabic", "informalSlang", "usefulPhrases",
                 "compoundAdjectives", "compoundNouns", "compoundVerbs",
-                "relatedTerms", "variants", "verbForms" -> {
+                "relatedTerms", "variants", "verbForms",
+                "expressions", "examplesRich" -> {
                     root.put(name, readObjectArray(reader))
                 }
                 "forms" -> {
@@ -1221,6 +1222,7 @@ class OfflinePackManager(
                     "synonyms" -> obj.put("synonyms", readStringArray(reader))
                     "antonyms" -> obj.put("antonyms", readStringArray(reader))
                     "tags" -> obj.put("tags", readStringArray(reader))
+                    "domains" -> obj.put("domains", readStringArray(reader))
                     "verified" -> obj.put("verified", readBooleanOrDefault(reader, false))
                     "rareOrArchaic" -> obj.put("rareOrArchaic", readBooleanOrDefault(reader, false))
                     else -> reader.skipValue()

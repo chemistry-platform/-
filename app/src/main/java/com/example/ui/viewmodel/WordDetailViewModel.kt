@@ -13,11 +13,13 @@ import com.example.core.UserSettingsPreferences
 import com.example.data.repository.LexiconRepository
 import com.example.data.repository.WordLoadState
 import com.example.domain.model.ConfusableWordDetail
+import com.example.domain.model.DictionaryDomain
 import com.example.domain.model.InstantTranslationResult
 import com.example.domain.model.LanguageDirection
 import com.example.domain.model.LiveSearchPage
 import com.example.domain.model.PhraseDetailItem
 import com.example.domain.model.PhraseSheetData
+import com.example.domain.model.RelatedTermItem
 import com.example.domain.model.SearchSuggestion
 import com.example.domain.model.WordEntry
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -138,6 +140,15 @@ class WordDetailViewModel(
 
     private val _usageFilter = MutableStateFlow(UsageFilterOption.ALL)
     val usageFilter: StateFlow<UsageFilterOption> = _usageFilter.asStateFlow()
+
+    private val _selectedDomain = MutableStateFlow<DictionaryDomain?>(null)
+    val selectedDomain: StateFlow<DictionaryDomain?> = _selectedDomain.asStateFlow()
+
+    private val _nearbyWords = MutableStateFlow<List<RelatedTermItem>>(emptyList())
+    val nearbyWords: StateFlow<List<RelatedTermItem>> = _nearbyWords.asStateFlow()
+
+    private var nearbyLoadedForWord: String? = null
+    private var nearbyJob: Job? = null
 
     private val _highlightedChip = MutableStateFlow<String?>(null)
     val highlightedChip: StateFlow<String?> = _highlightedChip.asStateFlow()
@@ -419,11 +430,15 @@ class WordDetailViewModel(
         confusablePrefetchedForWord = null
         chipMeaningsLoadedForWord = null
         phrasalsLoadedForWord = null
+        nearbyLoadedForWord = null
+        _selectedDomain.value = null
+        _nearbyWords.value = emptyList()
         SearchTraceLogger.log("WordDetail", "load_start", "query='$cleaned'")
 
         loadJob?.cancel()
         chipMeaningsJob?.cancel()
         phrasalsJob?.cancel()
+        nearbyJob?.cancel()
         loadJob = viewModelScope.launch {
             var switchedToFallback = false
             repository.observeWordEntry(cleaned, forceRefresh = forceRefresh).collect { state ->
@@ -450,6 +465,10 @@ class WordDetailViewModel(
                         ) {
                             confusablePrefetchedForWord = orderedEntry.word
                             prefetchFirstConfusablesPage(orderedEntry)
+                        }
+                        if (nearbyLoadedForWord != orderedEntry.word) {
+                            nearbyLoadedForWord = orderedEntry.word
+                            loadNearbyWordsForEntry(orderedEntry)
                         }
                         if ((orderedEntry.prepositionsAndPhrases.isNotEmpty() ||
                                 orderedEntry.compoundExpressions.isNotEmpty() ||
@@ -796,6 +815,26 @@ class WordDetailViewModel(
                 _confusableDetails.value = _confusableDetails.value + firstPage
             }
         }
+    }
+
+    private fun loadNearbyWordsForEntry(entry: WordEntry) {
+        if (entry.nearbyWords.isNotEmpty()) {
+            _nearbyWords.value = entry.nearbyWords
+            return
+        }
+        nearbyJob?.cancel()
+        nearbyJob = viewModelScope.launch {
+            val loaded = runCatching {
+                repository.getNearbyWords(entry.word, entry.isArabicWord, limitEachSide = 6)
+            }.getOrDefault(emptyList())
+            if (nearbyLoadedForWord == entry.word) {
+                _nearbyWords.value = loaded
+            }
+        }
+    }
+
+    fun selectDomain(domain: DictionaryDomain?) {
+        _selectedDomain.value = domain
     }
 
     fun selectUsageFilter(option: UsageFilterOption) {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -48,6 +50,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,6 +93,7 @@ import com.example.core.AppLanguage
 import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
 import com.example.core.CompoundWordEngine
+import com.example.core.DomainCatalog
 import com.example.core.LinguisticRanker
 import com.example.core.LocalAppLanguage
 import com.example.core.OfflinePackState
@@ -111,15 +115,21 @@ import com.example.ui.components.ColloquialArabicSectionCard
 import com.example.ui.components.CompoundCategorySection
 import com.example.ui.components.CompoundWordHeaderCard
 import com.example.ui.components.ConfusableCategorySection
+import com.example.ui.components.ContextualExamplesPaginatedSection
 import com.example.ui.components.DirectionToggleChip
+import com.example.ui.components.DomainFilterBar
+import com.example.ui.components.ExpressionsTableSection
 import com.example.ui.components.FullWidthSeeMoreFooter
 import com.example.ui.components.HeadwordCard
 import com.example.ui.components.HighlightedEnglishText
 import com.example.ui.components.InflectedFormHeaderCard
 import com.example.ui.components.InformalSlangSectionCard
+import com.example.ui.components.JumpLinkTarget
 import com.example.ui.components.LiveSearchSuggestionRow
 import com.example.ui.components.MissingArabicPackTopBanner
+import com.example.ui.components.MissingArabicTtsVoiceBanner
 import com.example.ui.components.MissingEnglishTtsVoiceBanner
+import com.example.ui.components.NearbyWordsSectionCard
 import com.example.ui.components.OfflineDictionaryPackBanner
 import com.example.ui.components.PhrasalIdiomDetailCard
 import com.example.ui.components.PhraseFallbackBottomSheet
@@ -132,6 +142,7 @@ import com.example.ui.components.SentenceSpeakerButton
 import com.example.ui.components.UsefulPhrasesSectionCard
 import com.example.ui.components.VerbFormsSection
 import com.example.ui.components.WORD_DETAIL_INITIAL_VISIBLE
+import com.example.ui.components.WordPageJumpLinksBar
 import com.example.ui.components.clickableOrDoubleTap
 import com.example.ui.components.rememberEnterAlwaysHeaderState
 import com.example.ui.theme.AppSectionTypographyKind
@@ -181,6 +192,8 @@ fun WordDetailScreen(
 
     val direction by viewModel.direction.collectAsStateWithLifecycle()
     val usageFilter by viewModel.usageFilter.collectAsStateWithLifecycle()
+    val selectedDomain by viewModel.selectedDomain.collectAsStateWithLifecycle()
+    val nearbyWords by viewModel.nearbyWords.collectAsStateWithLifecycle()
     val highlightedChip by viewModel.highlightedChip.collectAsStateWithLifecycle()
     val confusableDetails by viewModel.confusableDetails.collectAsStateWithLifecycle()
     val chipMeanings by viewModel.chipMeanings.collectAsStateWithLifecycle()
@@ -194,14 +207,19 @@ fun WordDetailScreen(
     val packDownloadMessage by viewModel.packDownloadMessage.collectAsStateWithLifecycle()
     val playingKey by audioManager.playingKey.collectAsStateWithLifecycle()
     val ttsMissingEnglishVoice by audioManager.ttsMissingEnglishVoice.collectAsStateWithLifecycle()
+    val ttsMissingArabicVoice by audioManager.ttsMissingArabicVoice.collectAsStateWithLifecycle()
     val ttsMissingAccentLabel by audioManager.ttsMissingAccentLabel.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val offlinePackState = viewModel.offlinePackState?.collectAsStateWithLifecycle()?.value
 
     var showAwlDialog by remember { mutableStateOf(false) }
+    var currentJumpTargets by remember { mutableStateOf<List<JumpLinkTarget>>(emptyList()) }
     val liveListState = rememberLazyListState()
     val resultListState = rememberLazyListState()
     val headerState = rememberEnterAlwaysHeaderState()
+    val showBackToTop by remember {
+        derivedStateOf { resultListState.firstVisibleItemIndex >= 2 }
+    }
     val animationsEnabled = rememberAnimationsEnabled()
 
     val speakChip: (String) -> Unit = remember(audioManager) {
@@ -276,7 +294,7 @@ fun WordDetailScreen(
         tr(appLanguage, "Search English → Arabic...", "ابحث بالإنجليزية ← العربية...")
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
@@ -285,26 +303,22 @@ fun WordDetailScreen(
             .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
-        CollapsingHeaderContainer(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 600.dp),
-            headerState = headerState,
-            listState = if (isSearchingInline) liveListState else resultListState,
-            onSearchAction = {
-                headerState.expand()
-                runCatching { focusRequester.requestFocus() }
-                keyboardController?.show()
-            },
-            header = {
-                // Top bar + inline search with (X) clear button (collapses on scroll down)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+        val pinJumpLinks = maxHeight >= 640.dp
+        val searchHeader: @Composable () -> Unit = {
+            // Sticky search bar (always visible on tall/tablet viewports) + pinned jump links
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.background,
+                tonalElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
@@ -413,9 +427,23 @@ fun WordDetailScreen(
                         onToggle = onToggleDirection,
                         modifier = Modifier.padding(end = 4.dp)
                     )
+                    }
+                    if (pinJumpLinks && !isSearchingInline && searchMode != SearchScreenMode.TYPING && uiState is WordLoadState.Success && currentJumpTargets.isNotEmpty()) {
+                        WordPageJumpLinksBar(
+                            targets = currentJumpTargets,
+                            onJump = { idx ->
+                                coroutineScope.launch {
+                                    resultListState.animateScrollToItem(idx)
+                                }
+                            }
+                        )
+                    } else {
+                        HorizontalDivider(color = semantic.divider, thickness = 1.dp)
+                    }
                 }
             }
-        ) { contentModifier ->
+        }
+        val mainBody: @Composable (Modifier) -> Unit = { bodyModifier ->
             AnimatedContent(
                 targetState = isSearchingInline || searchMode == SearchScreenMode.TYPING,
                 transitionSpec = {
@@ -426,7 +454,7 @@ fun WordDetailScreen(
                     }
                 },
                 label = "word_detail_search_swap",
-                modifier = contentModifier
+                modifier = bodyModifier
             ) { searchingInline ->
             if (searchingInline) {
                 // Typing immediately hides old entry and shows ONLY live results
@@ -684,6 +712,8 @@ fun WordDetailScreen(
                         var familyExpanded by remember(entry.word) { mutableStateOf(false) }
                         var generalSpecExpanded by remember(entry.word) { mutableStateOf(false) }
                         var relatedExpanded by remember(entry.word) { mutableStateOf(false) }
+                        var expressionsExpanded by remember(entry.word) { mutableStateOf(true) }
+                        var nearbyExpanded by remember(entry.word) { mutableStateOf(true) }
                         var tatoebaExpanded by remember(entry.word) { mutableStateOf(true) }
 
                         // Per-section >10 "See more / See less" state
@@ -811,15 +841,34 @@ fun WordDetailScreen(
                             }
                         }
 
-                        val filteredPosGroups by remember(visibleBasePosGroups, usageFilter) {
+                        val domainCounts by remember(entry, entry.expressions) {
                             derivedStateOf {
-                                if (usageFilter == UsageFilterOption.ALL) {
-                                    visibleBasePosGroups
-                                } else {
-                                    visibleBasePosGroups.mapNotNull { group ->
-                                        val kept = group.senses.filter { matchesUsageFilter(it, usageFilter) }
-                                        if (kept.isEmpty()) null else group.copy(senses = kept)
+                                DomainCatalog.computeNonEmptyDomainCounts(entry, entry.expressions)
+                            }
+                        }
+
+                        val filteredExpressions by remember(entry.expressions, selectedDomain) {
+                            derivedStateOf {
+                                if (selectedDomain == null) entry.expressions
+                                else entry.expressions.filter { DomainCatalog.domainForExpression(it) == selectedDomain }
+                            }
+                        }
+
+                        val filteredExamples by remember(entry.tatoebaSentences, selectedDomain) {
+                            derivedStateOf {
+                                if (selectedDomain == null) entry.tatoebaSentences
+                                else entry.tatoebaSentences.filter { DomainCatalog.domainForExample(it) == selectedDomain }
+                            }
+                        }
+
+                        val filteredPosGroups by remember(visibleBasePosGroups, usageFilter, selectedDomain) {
+                            derivedStateOf {
+                                visibleBasePosGroups.mapNotNull { group ->
+                                    val kept = group.senses.filter { sense ->
+                                        matchesUsageFilter(sense, usageFilter) &&
+                                            (selectedDomain == null || selectedDomain in DomainCatalog.domainsForSense(sense))
                                     }
+                                    if (kept.isEmpty()) null else group.copy(senses = kept)
                                 }
                             }
                         }
@@ -837,24 +886,50 @@ fun WordDetailScreen(
                             }
                         }
 
+                        val hasArabicContentRequiringTts by remember(entry) {
+                            derivedStateOf {
+                                entry.isArabicWord ||
+                                    entry.machineTranslations.any { ArabicTextUtils.containsArabicLetters(it) } ||
+                                    entry.tatoebaSentences.any { ArabicTextUtils.containsArabicLetters(it.arabic) } ||
+                                    entry.posGroups.any { g -> g.senses.any { !it.definitionArabic.isNullOrBlank() } }
+                            }
+                        }
+
                         val showOfflinePackBanner = offlinePackState is OfflinePackState.Downloading ||
                             (!isOnline && ((offlinePackState is OfflinePackState.Ready && !offlinePackState.isInstalled) ||
                                 (offlinePackState is OfflinePackState.Paused) ||
                                 (offlinePackState is OfflinePackState.Error && !offlinePackState.isInstalled)))
                         val showMissingArBanner = entry.missingTranslationPack && !isOnline
                         val showMissingTtsBanner = ttsMissingEnglishVoice && hasEnglishSentencesRequiringTts
+                        val showMissingArTtsBanner = ttsMissingArabicVoice && hasArabicContentRequiringTts
                         val showReverseGroups = entry.isArabicWord && entry.reverseArabicGroups.isNotEmpty()
-                        val showEmptyFilterNotice = filteredPosGroups.isEmpty() && usageFilter != UsageFilterOption.ALL
+                        val showDomainFilter = domainCounts.isNotEmpty()
+                        val showEmptyFilterNotice = filteredPosGroups.isEmpty() && (usageFilter != UsageFilterOption.ALL || selectedDomain != null)
+                        val showNearbyWords = nearbyWords.isNotEmpty()
 
-                        // Precompute LazyColumn item indices so double-tap collapse scrolls each section header into view
+                        val showInlineJumpLinks = !pinJumpLinks && (
+                            filteredPosGroups.isNotEmpty() ||
+                                filteredExpressions.isNotEmpty() ||
+                                entry.wordFamily.isNotEmpty() ||
+                                entry.relatedTerms.isNotEmpty() ||
+                                entry.relatedWords.isNotEmpty() ||
+                                entry.synonyms.isNotEmpty() ||
+                                showNearbyWords ||
+                                filteredExamples.isNotEmpty()
+                            )
+
+                        // Precompute LazyColumn item indices so jump links & double-tap collapse scroll cleanly
                         var curIdx = 0
+                        if (showInlineJumpLinks) curIdx++
                         if (showOfflinePackBanner) curIdx++
                         if (showMissingArBanner) curIdx++
                         if (showMissingTtsBanner) curIdx++
+                        if (showMissingArTtsBanner) curIdx++
                         if (entry.inflectedFormHeader != null) curIdx++
                         curIdx++ // headword
                         if (entry.compoundInfo != null) curIdx++
                         val reverseGroupsIdx = if (showReverseGroups) curIdx++ else -1
+                        if (showDomainFilter) curIdx++
                         if (hasAnyUsageLabels) curIdx++
                         if (hiddenVulgarCount > 0) curIdx++
                         if (showEmptyFilterNotice) curIdx++
@@ -864,6 +939,7 @@ fun WordDetailScreen(
                         val verbPatternsIdx = if (showVerbPatterns) curIdx++ else -1
                         val posStartIdx = curIdx
                         curIdx += filteredPosGroups.size
+                        val expressionsTableIdx = if (filteredExpressions.isNotEmpty()) curIdx++ else -1
                         val colloquialIdx = if (entry.colloquialArabic.isNotEmpty()) curIdx++ else -1
                         val slangIdx = if (entry.informalSlang.isNotEmpty()) curIdx++ else -1
                         val synonymsIdx = if (entry.synonyms.isNotEmpty()) curIdx++ else -1
@@ -884,7 +960,27 @@ fun WordDetailScreen(
                         val familyIdx = if (entry.wordFamily.isNotEmpty()) curIdx++ else -1
                         val genSpecIdx = if (entry.generalTerms.isNotEmpty() || entry.specificTerms.isNotEmpty()) curIdx++ else -1
                         val relatedIdx = if (entry.relatedTerms.isNotEmpty() || entry.relatedWords.isNotEmpty()) curIdx++ else -1
-                        val tatoebaIdx = if (entry.tatoebaSentences.isNotEmpty()) curIdx else -1
+                        val nearbyIdx = if (showNearbyWords) curIdx++ else -1
+                        val tatoebaIdx = if (filteredExamples.isNotEmpty()) curIdx else -1
+
+                        val computedJumpTargets = buildList {
+                            if (filteredPosGroups.isNotEmpty()) {
+                                add(JumpLinkTarget("meanings", "Meanings", "المعاني", posStartIdx))
+                            }
+                            if (expressionsTableIdx >= 0) {
+                                add(JumpLinkTarget("expressions", "Expressions", "التعبيرات", expressionsTableIdx))
+                            }
+                            val firstRelatedIdx = listOf(familyIdx, relatedIdx, synonymsIdx, nearbyIdx).firstOrNull { it >= 0 } ?: -1
+                            if (firstRelatedIdx >= 0) {
+                                add(JumpLinkTarget("related", "Related words", "كلمات ذات صلة", firstRelatedIdx))
+                            }
+                            if (tatoebaIdx >= 0) {
+                                add(JumpLinkTarget("examples", "Examples", "الأمثلة", tatoebaIdx))
+                            }
+                        }
+                        LaunchedEffect(computedJumpTargets) {
+                            currentJumpTargets = computedJumpTargets
+                        }
 
                         LazyColumn(
                             state = resultListState,
@@ -894,6 +990,18 @@ fun WordDetailScreen(
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
+                            if (showInlineJumpLinks) {
+                                item(key = "inline_jump_links", contentType = "jump_links") {
+                                    WordPageJumpLinksBar(
+                                        targets = computedJumpTargets,
+                                        onJump = { idx ->
+                                            coroutineScope.launch {
+                                                resultListState.animateScrollToItem(idx)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
                             if (showOfflinePackBanner) {
                                 item(key = "offline_pack_banner", contentType = "banner") {
                                     OfflineDictionaryPackBanner(
@@ -919,6 +1027,18 @@ fun WordDetailScreen(
                                 item(key = "missing_tts_voice", contentType = "banner") {
                                     MissingEnglishTtsVoiceBanner(
                                         missingAccentLabel = ttsMissingAccentLabel,
+                                        onInstallVoiceClick = {
+                                            runCatching {
+                                                context.startActivity(audioManager.buildInstallTtsDataIntent())
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+
+                            if (showMissingArTtsBanner) {
+                                item(key = "missing_ar_tts_voice", contentType = "banner") {
+                                    MissingArabicTtsVoiceBanner(
                                         onInstallVoiceClick = {
                                             runCatching {
                                                 context.startActivity(audioManager.buildInstallTtsDataIntent())
@@ -978,6 +1098,16 @@ fun WordDetailScreen(
                                                 resultListState.animateScrollToItem(reverseGroupsIdx)
                                             }
                                         }
+                                    )
+                                }
+                            }
+
+                            if (showDomainFilter) {
+                                item(key = "domain_filter_row", contentType = "filter_row") {
+                                    DomainFilterBar(
+                                        domainCounts = domainCounts,
+                                        selectedDomain = selectedDomain,
+                                        onSelectDomain = { viewModel.selectDomain(it) }
                                     )
                                 }
                             }
@@ -1130,6 +1260,25 @@ fun WordDetailScreen(
                                         onChipClick = { viewModel.onChipTapped(it) },
                                         onOpenWord = { viewModel.openWordReady(it) },
                                         onSpeakChip = speakChip
+                                    )
+                                }
+                            }
+
+                            // Two-column paginated Expressions & Collocations table
+                            if (expressionsTableIdx >= 0) {
+                                item(key = "sec_expressions_table", contentType = "expressions_table_section") {
+                                    ExpressionsTableSection(
+                                        headword = entry.word,
+                                        isArabicHeadword = entry.isArabicWord,
+                                        expressions = filteredExpressions,
+                                        expanded = expressionsExpanded,
+                                        onToggleExpanded = { expressionsExpanded = !expressionsExpanded },
+                                        playingKey = playingKey,
+                                        onSpeak = { text, key, accentOverride ->
+                                            audioManager.playSentenceAudio(text, null, key, accentOverride)
+                                        },
+                                        onStopAudio = { audioManager.stopPlayback() },
+                                        onTapPhrase = { phrase -> viewModel.onChipTapped(phrase) }
                                     )
                                 }
                             }
@@ -2053,165 +2202,34 @@ fun WordDetailScreen(
                                 }
                             }
 
-                            // 14. More Examples (Tatoeba)
+                            // Nearby alphabetical words
+                            if (nearbyIdx >= 0) {
+                                item(key = "sec_nearby_words", contentType = "nearby_words_section") {
+                                    NearbyWordsSectionCard(
+                                        words = nearbyWords,
+                                        expanded = nearbyExpanded,
+                                        onToggle = { nearbyExpanded = !nearbyExpanded },
+                                        onOpenWord = { w -> viewModel.openWordReady(w) },
+                                        onSpeak = speakChip
+                                    )
+                                }
+                            }
+
+                            // Contextual Examples (OPUS + Tatoeba, side-by-side on tablet, paginated)
                             if (tatoebaIdx >= 0) {
                                 item(key = "sec_tatoeba", contentType = "tatoeba_section") {
-                                    val onCollapse = if (tatoebaShowAll && entry.tatoebaSentences.size > WORD_DETAIL_INITIAL_VISIBLE) {
-                                        {
-                                            tatoebaShowAll = false
-                                            coroutineScope.launch { resultListState.animateScrollToItem(tatoebaIdx) }
-                                            Unit
-                                        }
-                                    } else null
-                                    val visibleTat = if (tatoebaShowAll) entry.tatoebaSentences else entry.tatoebaSentences.take(WORD_DETAIL_INITIAL_VISIBLE)
-                                    val examplesStyle = semantic.sections.styleFor(SectionKind.EXAMPLES)
-                                    val examplesTypo = sectionTypographyFor(AppSectionTypographyKind.USEFUL_PHRASES)
-                                    CollapsibleSectionCard(
-                                        title = "More Examples",
-                                        count = entry.tatoebaSentences.size,
+                                    ContextualExamplesPaginatedSection(
+                                        headword = entry.displayWord.ifBlank { entry.word },
+                                        isArabicHeadword = entry.isArabicWord,
+                                        sentences = filteredExamples,
                                         expanded = tatoebaExpanded,
-                                        onToggle = { tatoebaExpanded = !tatoebaExpanded },
-                                        onDoubleCollapse = onCollapse,
-                                        sectionKind = SectionKind.EXAMPLES
-                                    ) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            visibleTat.forEachIndexed { idx, pair ->
-                                                val tatKey = "tat_${entry.word}_$idx"
-                                                Column(
-                                                    modifier = Modifier.staggeredFadeSlideIn(idx, animationsEnabled),
-                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    if (entry.isArabicWord) {
-                                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth(),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                            ) {
-                                                                Text(
-                                                                    text = ArabicTextUtils.isolateBidiTokens(pair.arabic),
-                                                                    style = ArabicBodyStyle,
-                                                                    color = colors.onSurface,
-                                                                    modifier = Modifier.weight(1f, fill = false)
-                                                                )
-                                                                SentenceSpeakerButton(
-                                                                    isPlaying = playingKey == "${tatKey}_ar",
-                                                                    onClick = {
-                                                                        if (playingKey == "${tatKey}_ar") audioManager.stopPlayback()
-                                                                        else audioManager.playSentenceAudio(
-                                                                            sentence = pair.arabic,
-                                                                            audioUrl = null,
-                                                                            key = "${tatKey}_ar"
-                                                                        )
-                                                                    },
-                                                                    onDoubleClick = onCollapse,
-                                                                    modifier = Modifier.testTag("tatoeba_speak_ar_$idx")
-                                                                )
-                                                            }
-                                                        }
-                                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth(),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                            ) {
-                                                                Text(
-                                                                    text = pair.english,
-                                                                    style = examplesTypo.exampleEn,
-                                                                    color = examplesStyle.accent,
-                                                                    modifier = Modifier.weight(1f, fill = false)
-                                                                )
-                                                                SentenceDualSpeakerButtons(
-                                                                    playingKey = playingKey,
-                                                                    keyPrefix = tatKey,
-                                                                    onPlayUs = {
-                                                                        audioManager.playSentenceAudio(
-                                                                            sentence = pair.english,
-                                                                            audioUrl = pair.audioUrl,
-                                                                            key = "${tatKey}_us",
-                                                                            accentOverride = Accent.US
-                                                                        )
-                                                                    },
-                                                                    onPlayUk = {
-                                                                        audioManager.playSentenceAudio(
-                                                                            sentence = pair.english,
-                                                                            audioUrl = pair.audioUrl,
-                                                                            key = "${tatKey}_uk",
-                                                                            accentOverride = Accent.UK
-                                                                        )
-                                                                    },
-                                                                    onStop = { audioManager.stopPlayback() },
-                                                                    onDoubleClick = onCollapse
-                                                                )
-                                                            }
-                                                        }
-                                                    } else {
-                                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth(),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                            ) {
-                                                                HighlightedEnglishText(
-                                                                    sentence = pair.english,
-                                                                    targetWord = entry.word,
-                                                                    highlightColor = examplesStyle.accent,
-                                                                    textStyle = examplesTypo.exampleEn,
-                                                                    modifier = Modifier.weight(1f, fill = false)
-                                                                )
-                                                                SentenceDualSpeakerButtons(
-                                                                    playingKey = playingKey,
-                                                                    keyPrefix = tatKey,
-                                                                    onPlayUs = {
-                                                                        audioManager.playSentenceAudio(
-                                                                            sentence = pair.english,
-                                                                            audioUrl = pair.audioUrl,
-                                                                            key = "${tatKey}_us",
-                                                                            accentOverride = Accent.US
-                                                                        )
-                                                                    },
-                                                                    onPlayUk = {
-                                                                        audioManager.playSentenceAudio(
-                                                                            sentence = pair.english,
-                                                                            audioUrl = pair.audioUrl,
-                                                                            key = "${tatKey}_uk",
-                                                                            accentOverride = Accent.UK
-                                                                        )
-                                                                    },
-                                                                    onStop = { audioManager.stopPlayback() },
-                                                                    onDoubleClick = onCollapse
-                                                                )
-                                                            }
-                                                        }
-                                                        ArabicTranslatedText(
-                                                            text = pair.arabic,
-                                                            isMachineTranslated = false,
-                                                            style = ArabicBodyStyle,
-                                                            color = semantic.exampleTranslation,
-                                                            modifier = Modifier.fillMaxWidth()
-                                                        )
-                                                    }
-                                                }
-                                                if (idx < visibleTat.lastIndex) {
-                                                    HorizontalDivider(color = semantic.divider, thickness = 1.dp)
-                                                }
-                                            }
-
-                                            if (entry.tatoebaSentences.size > WORD_DETAIL_INITIAL_VISIBLE) {
-                                                FullWidthSeeMoreFooter(
-                                                    isExpanded = tatoebaShowAll,
-                                                    remainingCount = entry.tatoebaSentences.size - WORD_DETAIL_INITIAL_VISIBLE,
-                                                    onClick = {
-                                                        val next = !tatoebaShowAll
-                                                        tatoebaShowAll = next
-                                                        if (!next) coroutineScope.launch { resultListState.animateScrollToItem(tatoebaIdx) }
-                                                    },
-                                                    onDoubleTapCollapse = onCollapse,
-                                                    testTag = "tatoeba_see_more"
-                                                )
-                                            }
-                                        }
-                                    }
+                                        onToggleExpanded = { tatoebaExpanded = !tatoebaExpanded },
+                                        playingKey = playingKey,
+                                        onSpeak = { text, audioUrl, key, accentOverride ->
+                                            audioManager.playSentenceAudio(text, audioUrl, key, accentOverride)
+                                        },
+                                        onStopAudio = { audioManager.stopPlayback() }
+                                    )
                                 }
                             }
                         }
@@ -2219,6 +2237,80 @@ fun WordDetailScreen(
                 }
             }
             }
+        }
+
+        if (pinJumpLinks) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp)
+            ) {
+                searchHeader()
+                mainBody(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
+
+            // Floating quick-search + Back to top buttons (shown after scrolling past the headword)
+            if (!isSearchingInline && searchMode != SearchScreenMode.TYPING && showBackToTop) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    FloatingActionButton(
+                        onClick = {
+                            coroutineScope.launch { resultListState.animateScrollToItem(0) }
+                        },
+                        containerColor = colors.surfaceVariant,
+                        contentColor = colors.primary,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("word_detail_back_to_top")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = tr(appLanguage, "Back to top", "العودة إلى الأعلى")
+                        )
+                    }
+                    FloatingActionButton(
+                        onClick = {
+                            runCatching { focusRequester.requestFocus() }
+                            keyboardController?.show()
+                        },
+                        containerColor = colors.primaryContainer,
+                        contentColor = colors.primary,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("floating_search_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = tr(appLanguage, "Search", "بحث")
+                        )
+                    }
+                }
+            }
+        } else {
+            CollapsingHeaderContainer(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp),
+                headerState = headerState,
+                listState = if (isSearchingInline || searchMode == SearchScreenMode.TYPING) liveListState else resultListState,
+                onSearchAction = {
+                    runCatching { focusRequester.requestFocus() }
+                    keyboardController?.show()
+                },
+                searchTag = "floating_search_button",
+                topTag = "word_detail_back_to_top",
+                header = searchHeader,
+                content = mainBody
+            )
         }
     }
 

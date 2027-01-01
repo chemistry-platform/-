@@ -651,6 +651,168 @@
         "spring up",
         "spring a leak"
       ]
+    },
+    {
+      "word": "crucial",
+      "lang": "en",
+      "rank": 1650,
+      "ipa": "/ˈkruːʃəl/",
+      "ukIpa": "/ˈkruːʃəl/",
+      "senses": [
+        {
+          "pos": "adjective",
+          "def": "Extremely important because it determines the final outcome of a situation.",
+          "ar": "حَاسِم؛ فَاصِل",
+          "domains": [
+            "general"
+          ],
+          "synonyms": [
+            "decisive",
+            "critical",
+            "pivotal",
+            "vital"
+          ],
+          "antonyms": [
+            "minor",
+            "trivial"
+          ],
+          "ex": "Timing is crucial during an emergency response.",
+          "exAr": "التَّوْقِيتُ حَاسِمٌ أَثْنَاءَ الِاسْتِجَابَةِ لِلطَّوَارِئِ.",
+          "verified": true
+        },
+        {
+          "pos": "adjective",
+          "def": "Essential to the success or survival of a plan, system, or study.",
+          "ar": "جَوْهَرِيّ؛ ضَرُورِيّ لِلْغَايَة",
+          "domains": [
+            "general",
+            "medical"
+          ],
+          "ex": "Early diagnosis plays a crucial role in patient recovery.",
+          "exAr": "يَلْعَبُ التَّشْخِيصُ المُبَكِّرُ دَوْرًا جَوْهَرِيًّا فِي تَعَافِي المَرِيضِ.",
+          "verified": true
+        },
+        {
+          "pos": "adjective",
+          "def": "Shaped like a cross, used in older anatomical descriptions.",
+          "ar": "صَلِيبِيُّ الشَّكْل",
+          "domains": [
+            "medical"
+          ],
+          "ex": "The surgeon inspected the crucial ligament carefully.",
+          "exAr": "فَحَصَ الجَرَّاحُ الرِّبَاطَ صَلِيبِيَّ الشَّكْلِ بِدِقَّةٍ.",
+          "verified": true
+        }
+      ],
+      "expressions": [
+        {
+          "src": "crucial factor",
+          "ar": "عَامِلٌ حَاسِمٌ",
+          "domain": "general",
+          "source": "Tatoeba"
+        },
+        {
+          "src": "crucial vote",
+          "ar": "تَصْوِيتٌ حَاسِمٌ",
+          "domain": "political",
+          "source": "OPUS UN"
+        },
+        {
+          "src": "crucial moment",
+          "ar": "لَحْظَةٌ حَاسِمَةٌ",
+          "domain": "general",
+          "source": "Global Voices"
+        },
+        {
+          "src": "crucial evidence",
+          "ar": "دَلِيلٌ حَاسِمٌ",
+          "domain": "legal",
+          "source": "OPUS UN"
+        },
+        {
+          "src": "crucial role",
+          "ar": "دَوْرٌ جَوْهَرِيٌّ",
+          "domain": "general",
+          "source": "Tatoeba"
+        },
+        {
+          "src": "crucial trial",
+          "ar": "تَجْرِبَةٌ سَرِيرِيَّةٌ حَاسِمَةٌ",
+          "domain": "medical",
+          "source": "OPUS EMEA"
+        },
+        {
+          "src": "crucial report",
+          "ar": "تَقْرِيرٌ بَالِغُ الأَهَمِّيَّةِ",
+          "domain": "media",
+          "source": "Global Voices"
+        },
+        {
+          "src": "crucial decision",
+          "ar": "قَرَارٌ فَاصِلٌ",
+          "domain": "general",
+          "source": "Tatoeba"
+        },
+        {
+          "src": "crucial stage",
+          "ar": "مَرْحَلَةٌ حَاسِمَةٌ",
+          "domain": "general",
+          "source": "Tatoeba"
+        },
+        {
+          "src": "crucial meeting",
+          "ar": "اجْتِمَاعٌ حَاسِمٌ",
+          "domain": "political",
+          "source": "OPUS UN"
+        },
+        {
+          "src": "crucial test",
+          "ar": "اخْتِبَارٌ فَاصِلٌ",
+          "domain": "general",
+          "source": "Tatoeba"
+        }
+      ],
+      "examplesRich": [
+        {
+          "en": "The committee reached a crucial decision before the deadline.",
+          "ar": "تَوَصَّلَتِ اللَّجْنَةُ إِلَى قَرَارٍ حَاسِمٍ قَبْلَ المَوْعِدِ النِّهَائِيِّ.",
+          "src": "OPUS UN",
+          "domain": "political",
+          "hlAr": "حاسم"
+        },
+        {
+          "en": "Clean water is crucial for public health in every city.",
+          "ar": "المِيَاهُ النَّظِيفَةُ جَوْهَرِيَّةٌ لِلصِّحَّةِ العَامَّةِ فِي كُلِّ مَدِينَةٍ.",
+          "src": "OPUS EMEA",
+          "domain": "medical",
+          "hlAr": "جوهرية"
+        },
+        {
+          "en": "Journalists covered the crucial moment live from the capital.",
+          "ar": "غَطَّى الصَّحَفِيُّونَ اللَّحْظَةَ الحَاسِمَةَ مُبَاشَرَةً مِنَ العَاصِمَةِ.",
+          "src": "Global Voices",
+          "domain": "media",
+          "hlAr": ""
+        }
+      ],
+      "relatedTerms": [
+        {
+          "term": "crucially",
+          "pos": "adverb",
+          "ar": "بِشَكْلٍ حَاسِمٍ",
+          "def": "In a way that determines the outcome.",
+          "ex": "Crucially, the team agreed on the schedule.",
+          "exAr": "بِشَكْلٍ حَاسِمٍ، اتَّفَقَ الفَرِيقُ عَلَى الجَدْوَلِ الزَّمَنِيِّ."
+        },
+        {
+          "term": "cruciality",
+          "pos": "noun",
+          "ar": "أَهَمِّيَّةٌ حَاسِمَةٌ",
+          "def": "The quality of being extremely important.",
+          "ex": "She stressed the cruciality of careful review.",
+          "exAr": "أَكَّدَتْ عَلَى الأَهَمِّيَّةِ الحَاسِمَةِ لِلْمُرَاجَعَةِ الدَّقِيقَةِ."
+        }
+      ]
     }
   ],
   "idioms": [

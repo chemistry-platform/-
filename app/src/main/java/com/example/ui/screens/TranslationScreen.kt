@@ -82,6 +82,7 @@ import com.example.ui.components.AppIcons
 import com.example.ui.components.AudioSpeedSelector
 import com.example.ui.components.HighlightableSentencesText
 import com.example.ui.components.LongTextAudioBar
+import com.example.ui.components.PerSentenceAudioList
 import com.example.ui.theme.ArabicBodyStyle
 import com.example.ui.theme.ArabicButtonStyle
 import com.example.ui.theme.ArabicSublineStyle
@@ -670,6 +671,15 @@ fun TranslationScreen(
                                     onSkipNextClick = { audioManager.skipNext() },
                                     onSelectAccent = { audioManager.switchReaderAccent(it) },
                                     isEnglishContent = !isOutputArabic
+                                )
+                                PerSentenceAudioList(
+                                    text = state.shortOutput,
+                                    keyPrefix = "tr_short_out",
+                                    playingKey = playingKey,
+                                    onSpeakSentence = { sent, key, accent ->
+                                        audioManager.playSentenceAudio(sent, null, key, accent)
+                                    },
+                                    onStopAudio = { audioManager.stopPlayback() }
                                 )
                             }
                         }

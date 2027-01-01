@@ -160,6 +160,28 @@ interface LexiconDao {
 
     @Query(
         "SELECT * FROM offline_pack_words " +
+            "WHERE lang = :lang AND normalizedWord < :targetNormalized " +
+            "ORDER BY normalizedWord DESC LIMIT :limit"
+    )
+    suspend fun getNearbyWordsBefore(
+        lang: String,
+        targetNormalized: String,
+        limit: Int = 6
+    ): List<OfflinePackWordEntity>
+
+    @Query(
+        "SELECT * FROM offline_pack_words " +
+            "WHERE lang = :lang AND normalizedWord > :targetNormalized " +
+            "ORDER BY normalizedWord ASC LIMIT :limit"
+    )
+    suspend fun getNearbyWordsAfter(
+        lang: String,
+        targetNormalized: String,
+        limit: Int = 6
+    ): List<OfflinePackWordEntity>
+
+    @Query(
+        "SELECT * FROM offline_pack_words " +
             "WHERE normalizedWord LIKE '%' || :query " +
             "AND NOT (normalizedWord >= :prefix AND normalizedWord < :prefixEnd) " +
             "ORDER BY frequencyRank ASC, LENGTH(word) ASC " +

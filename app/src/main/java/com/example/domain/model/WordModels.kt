@@ -42,7 +42,8 @@ data class SenseItem(
     val isTechnical: Boolean = false,
     val isVerifiedArabic: Boolean = !definitionArabic.isNullOrBlank() && !definitionArabicIsMachine,
     val isRareOrArchaic: Boolean = false,
-    val source: SenseSource = SenseSource.FREE_DICTIONARY
+    val source: SenseSource = SenseSource.FREE_DICTIONARY,
+    val domains: List<String> = emptyList()
 )
 
 @Immutable
@@ -111,10 +112,46 @@ data class ConfusableWordDetail(
 
 @Immutable
 @Serializable
+enum class DictionaryDomain(
+    val key: String,
+    val labelEn: String,
+    val labelAr: String
+) {
+    GENERAL("general", "General", "عامة"),
+    MEDICAL("medical", "Medical", "طبية"),
+    LEGAL("legal", "Legal", "قانونية"),
+    POLITICAL("political", "Political", "سياسية"),
+    MEDIA("media", "Media", "إعلامية"),
+    PSYCHOLOGY("psychology", "Psychology", "نفسية");
+
+    companion object {
+        fun fromKey(raw: String?): DictionaryDomain? {
+            val k = raw?.trim()?.lowercase(java.util.Locale.US).orEmpty()
+            return entries.firstOrNull { it.key == k }
+        }
+    }
+}
+
+@Immutable
+@Serializable
+data class ExpressionRow(
+    val source: String,
+    val translation: String,
+    val domain: String = "",
+    val corpusSource: String = "",
+    val isMachine: Boolean = false
+)
+
+@Immutable
+@Serializable
 data class TatoebaSentence(
     val english: String,
     val arabic: String,
-    val audioUrl: String? = null
+    val audioUrl: String? = null,
+    val source: String = "",
+    val domain: String = "",
+    val isMachine: Boolean = false,
+    val highlightedTarget: String = ""
 )
 
 @Immutable
@@ -330,6 +367,8 @@ data class WordEntry(
     val colloquialArabic: List<ColloquialArabicVariant> = emptyList(),
     val informalSlang: List<InformalSlangItem> = emptyList(),
     val usefulPhrases: List<PhraseDetailItem> = emptyList(),
+    val expressions: List<ExpressionRow> = emptyList(),
+    val nearbyWords: List<RelatedTermItem> = emptyList(),
     val hasWiktionaryAttribution: Boolean = false,
     val hasTatoebaAttribution: Boolean = false,
     val isFromOfflinePack: Boolean = false,

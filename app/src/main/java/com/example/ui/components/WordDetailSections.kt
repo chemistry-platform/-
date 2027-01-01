@@ -82,6 +82,7 @@ import com.example.ui.theme.ArabicHeadingStyle
 import com.example.ui.theme.ArabicSublineStyle
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.SectionKind
+import com.example.ui.theme.adaptiveTextStyle
 import com.example.ui.theme.containsArabicScript
 import com.example.ui.theme.pressableScale
 import com.example.ui.theme.rememberAnimationsEnabled
@@ -298,6 +299,7 @@ internal fun HeadwordCard(
     }
 
     var wordFormsExpanded by remember(entry.word) { mutableStateOf(false) }
+    var summaryMeaningsExpanded by remember(entry.word, entry.isArabicWord) { mutableStateOf(!entry.isArabicWord) }
 
     Surface(
         modifier = Modifier
@@ -464,8 +466,11 @@ internal fun HeadwordCard(
                     language = AppLanguage.ENGLISH
                 )
             }
-            val cappedPosSummaries = remember(posSummaries, entry.isArabicWord) {
-                if (!entry.isArabicWord) {
+            val totalPosMeanings = remember(posSummaries) {
+                posSummaries.sumOf { it.meanings.size }
+            }
+            val cappedPosSummaries = remember(posSummaries, summaryMeaningsExpanded) {
+                if (summaryMeaningsExpanded) {
                     posSummaries.map { it.partOfSpeech to it.meanings }
                 } else {
                     val out = ArrayList<Pair<String, List<String>>>()
@@ -481,6 +486,7 @@ internal fun HeadwordCard(
                     out
                 }
             }
+            val showSummaryMeaningsToggle = totalPosMeanings > 6
             if ((cappedPosSummaries.isNotEmpty() || entry.machineTranslations.isNotEmpty()) && (entry.isArabicWord || showArabicTranslations)) {
                 val meaningsStyle = semantic.sections.styleFor(SectionKind.MEANINGS)
                 val meaningsTypo = sectionTypographyFor(AppSectionTypographyKind.MEANINGS)
@@ -555,6 +561,22 @@ internal fun HeadwordCard(
                                     HorizontalDivider(color = semantic.divider, thickness = 1.dp)
                                 }
                             }
+                            if (showSummaryMeaningsToggle) {
+                                val appLang = LocalAppLanguage.current
+                                FullWidthSeeMoreFooter(
+                                    isExpanded = summaryMeaningsExpanded,
+                                    remainingCount = (totalPosMeanings - 6).coerceAtLeast(1),
+                                    onClick = { summaryMeaningsExpanded = !summaryMeaningsExpanded },
+                                    testTag = "summary_meanings_toggle"
+                                )
+                                if (summaryMeaningsExpanded) {
+                                    Text(
+                                        text = tr(appLang, "Showing all $totalPosMeanings meanings", "عرض جميع المعاني ($totalPosMeanings)"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                }
+                            }
                         } else if (entry.isArabicWord) {
                             ChipWrapRow(
                                 items = entry.machineTranslations.take(6),
@@ -587,6 +609,118 @@ internal fun HeadwordCard(
                                                     style = ArabicBodyStyle,
                                                     color = meaningsStyle.accent,
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Quick Synonyms & Antonyms preview inside summary card
+            if (entry.synonyms.isNotEmpty() || entry.antonyms.isNotEmpty()) {
+                val appLang = LocalAppLanguage.current
+                val synStyle = semantic.sections.styleFor(SectionKind.SYNONYMS)
+                val antStyle = semantic.sections.styleFor(SectionKind.ANTONYMS)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("headword_syn_ant_preview"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (entry.synonyms.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = tr(appLang, "Synonyms", "المترادفات"),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = synStyle.accent
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                entry.synonyms.take(5).forEach { syn ->
+                                    Surface(
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { onOpenWord(syn) },
+                                        color = colors.surfaceVariant,
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(1.dp, synStyle.accent)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(start = 10.dp, end = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = syn,
+                                                style = adaptiveTextStyle(syn, MaterialTheme.typography.labelMedium, ArabicSublineStyle),
+                                                color = synStyle.accent,
+                                                maxLines = 1
+                                            )
+                                            IconButton(
+                                                onClick = { onSpeak(syn) },
+                                                modifier = Modifier.size(48.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = AppIcons.VolumeUp,
+                                                    contentDescription = "Pronounce $syn",
+                                                    tint = synStyle.accent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (entry.antonyms.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = tr(appLang, "Antonyms", "المتضادات"),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = antStyle.accent
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                entry.antonyms.take(5).forEach { ant ->
+                                    Surface(
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { onOpenWord(ant) },
+                                        color = colors.surfaceVariant,
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(1.dp, antStyle.accent)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(start = 10.dp, end = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = ant,
+                                                style = adaptiveTextStyle(ant, MaterialTheme.typography.labelMedium, ArabicSublineStyle),
+                                                color = antStyle.accent,
+                                                maxLines = 1
+                                            )
+                                            IconButton(
+                                                onClick = { onSpeak(ant) },
+                                                modifier = Modifier.size(48.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = AppIcons.VolumeUp,
+                                                    contentDescription = "Pronounce $ant",
+                                                    tint = antStyle.accent,
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                         }
@@ -1143,15 +1277,33 @@ private fun SenseCardContent(
             ) {
                 if (!defIsArabic) {
                     if (showArabicTranslations && translatedMeaning != null) {
-                        ArabicTranslatedText(
-                            text = translatedMeaning,
-                            isMachineTranslated = sense.definitionArabicIsMachine,
-                            style = typo.arabicPrimary.copy(fontWeight = FontWeight.SemiBold),
-                            color = sectionStyle.accent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("sense_arabic_def_${sense.partOfSpeech}_${sense.index}")
-                        )
+                        val arDefKey = "${defPrefix}_ar"
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                ArabicTranslatedText(
+                                    text = translatedMeaning,
+                                    isMachineTranslated = sense.definitionArabicIsMachine,
+                                    style = typo.arabicPrimary.copy(fontWeight = FontWeight.SemiBold),
+                                    color = sectionStyle.accent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("sense_arabic_def_${sense.partOfSpeech}_${sense.index}")
+                                )
+                                SentenceSpeakerButton(
+                                    isPlaying = playingKey == arDefKey,
+                                    onClick = {
+                                        if (playingKey == arDefKey) onStopAudio()
+                                        else onSpeakSentence(translatedMeaning, null, arDefKey, Accent.AR)
+                                    },
+                                    contentDescription = "Pronounce Arabic meaning",
+                                    modifier = Modifier.testTag("sense_arabic_def_speaker_${sense.partOfSpeech}_${sense.index}")
+                                )
+                            }
+                        }
                     }
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Row(
@@ -1188,13 +1340,29 @@ private fun SenseCardContent(
                         )
                     }
                 } else {
+                    val arCleanDefKey = "${defPrefix}_ar_def"
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Text(
-                            text = ArabicTextUtils.isolateBidiTokens(cleanDef),
-                            style = typo.arabicPrimary.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.onSurface,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = ArabicTextUtils.isolateBidiTokens(cleanDef),
+                                style = typo.arabicPrimary.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SentenceSpeakerButton(
+                                isPlaying = playingKey == arCleanDefKey,
+                                onClick = {
+                                    if (playingKey == arCleanDefKey) onStopAudio()
+                                    else onSpeakSentence(cleanDef, null, arCleanDefKey, Accent.AR)
+                                },
+                                contentDescription = "Pronounce Arabic definition",
+                                modifier = Modifier.testTag("sense_arabic_clean_speaker_${sense.partOfSpeech}_${sense.index}")
+                            )
+                        }
                     }
                     if (translatedMeaning != null) {
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

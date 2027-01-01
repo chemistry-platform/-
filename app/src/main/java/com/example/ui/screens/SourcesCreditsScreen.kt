@@ -201,6 +201,69 @@ private val openSources = listOf(
         licenseEn = "Academic Word List Source",
         licenseAr = "مصدر القائمة الأكاديمية",
         url = "https://www.wgtn.ac.nz/lals/resources/academicwordlist"
+    ),
+    CreditSource(
+        titleEn = "Kaikki.org (English & Arabic Wiktionary)",
+        titleAr = "Kaikki.org (بيانات ويكاموس الإنجليزية والعربية)",
+        descriptionEn = "Structured offline dictionary extracts derived from English and Arabic Wiktionary entries.",
+        descriptionAr = "مقتطفات معجمية مهيكلة للعمل دون اتصال مأخوذة من ويكاموس الإنجليزية والعربية.",
+        licenseEn = "License: CC BY-SA 4.0",
+        licenseAr = "الترخيص: CC BY-SA 4.0",
+        url = "https://kaikki.org/"
+    ),
+    CreditSource(
+        titleEn = "OPUS Global Voices (EN–AR)",
+        titleAr = "مدونة OPUS Global Voices (إنجليزي–عربي)",
+        descriptionEn = "News and media parallel sentence pairs tagged under the Media domain.",
+        descriptionAr = "جمل متوازية إخبارية وإعلامية مصنفة ضمن مجال الإعلام.",
+        licenseEn = "License: CC BY 3.0",
+        licenseAr = "الترخيص: CC BY 3.0",
+        url = "https://opus.nlpl.eu/GlobalVoices.php"
+    ),
+    CreditSource(
+        titleEn = "OPUS EMEA (EN–AR)",
+        titleAr = "مدونة OPUS EMEA الطبية (إنجليزي–عربي)",
+        descriptionEn = "European Medicines Agency parallel corpus providing medical terminology and examples.",
+        descriptionAr = "مدونة وكالة الأدوية الأوروبية لتوفير المصطلحات والأمثلة الطبية.",
+        licenseEn = "License: EU Public Sector Reuse (CC BY 4.0-compatible)",
+        licenseAr = "الترخيص: إعادة استخدام القطاع العام الأوروبي",
+        url = "https://opus.nlpl.eu/EMEA.php"
+    ),
+    CreditSource(
+        titleEn = "OPUS UNPC (EN–AR)",
+        titleAr = "مدونة الأمم المتحدة OPUS UNPC (إنجليزي–عربي)",
+        descriptionEn = "Official United Nations parallel records supporting political and legal expressions and examples.",
+        descriptionAr = "الوثائق الرسمية المتوازية للأمم المتحدة لدعم التعبيرات والأمثلة السياسية والقانونية.",
+        licenseEn = "License: UN Official Records / Public Reuse",
+        licenseAr = "الترخيص: وثائق الأمم المتحدة الرسمية",
+        url = "https://opus.nlpl.eu/UNPC.php"
+    ),
+    CreditSource(
+        titleEn = "OPUS WikiMatrix (EN–AR)",
+        titleAr = "مدونة OPUS WikiMatrix (إنجليزي–عربي)",
+        descriptionEn = "High-confidence parallel sentence pairs mined from Wikipedia articles.",
+        descriptionAr = "جمل متوازية عالية الدقة مستخلصة من مقالات ويكيبيديا.",
+        licenseEn = "License: CC BY-SA 3.0",
+        licenseAr = "الترخيص: CC BY-SA 3.0",
+        url = "https://opus.nlpl.eu/WikiMatrix.php"
+    ),
+    CreditSource(
+        titleEn = "OPUS OpenSubtitles (EN–AR)",
+        titleAr = "مدونة OPUS OpenSubtitles (إنجليزي–عربي)",
+        descriptionEn = "Filtered conversational parallel sentence pairs credited to OpenSubtitles.org.",
+        descriptionAr = "جمل محادثة متوازية مُنقّاة منسوبة إلى OpenSubtitles.org.",
+        licenseEn = "License: ODC-BY 1.0 (OpenSubtitles.org)",
+        licenseAr = "الترخيص: ODC-BY 1.0 (OpenSubtitles.org)",
+        url = "https://www.opensubtitles.org/"
+    ),
+    CreditSource(
+        titleEn = "Helsinki-NLP OPUS-MT",
+        titleAr = "نموذج Helsinki-NLP OPUS-MT",
+        descriptionEn = "Open neural machine translation used in CI to fill missing glosses; all outputs are clearly labeled as machine translated (MT).",
+        descriptionAr = "ترجمة آلية عصبية مفتوحة المصدر لملء التعريفات الناقصة؛ وجميع مخرجاتها موسومة بوضوح كترجمة آلية (MT).",
+        licenseEn = "License: Apache-2.0 / CC BY 4.0",
+        licenseAr = "الترخيص: Apache-2.0 / CC BY 4.0",
+        url = "https://huggingface.co/Helsinki-NLP/opus-mt-en-ar"
     )
 )
 

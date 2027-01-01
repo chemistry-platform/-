@@ -10,6 +10,7 @@ import com.example.core.ArabicTextUtils
 import com.example.core.AudioPlayerManager
 import com.example.core.CompoundWordEngine
 import com.example.core.ContextualTranslationAnalyzer
+import com.example.core.DomainCatalog
 import com.example.core.EgyptianColloquialStore
 import com.example.core.InflectionFormHelper
 import com.example.core.InflectionKind
@@ -43,6 +44,7 @@ import com.example.domain.model.ArabicVocalizedGroup
 import com.example.domain.model.AwlWordItem
 import com.example.domain.model.ColloquialArabicVariant
 import com.example.domain.model.CompoundPart
+import com.example.domain.model.ExpressionRow
 import com.example.domain.model.CompoundSummaryItem
 import com.example.domain.model.CompoundWordInfo
 import com.example.domain.model.ConfusableCandidate
@@ -1660,6 +1662,40 @@ class LexiconRepository(
     }
 
     // --- BUG 3: Background & Cached Chip Meanings + Fallback Bottom Sheet ---
+    suspend fun getNearbyWords(
+        word: String,
+        isArabic: Boolean,
+        limitEachSide: Int = 6
+    ): List<RelatedTermItem> = withContext(Dispatchers.IO) {
+        val lang = if (isArabic) "ar" else "en"
+        val normalized = if (isArabic) {
+            ArabicTextUtils.normalizeArabicForMatching(word)
+        } else {
+            word.trim().lowercase(Locale.US)
+        }
+        if (normalized.isBlank()) return@withContext emptyList()
+        val before = runCatching {
+            dao.getNearbyWordsBefore(lang, normalized, limitEachSide).reversed()
+        }.getOrDefault(emptyList())
+        val after = runCatching {
+            dao.getNearbyWordsAfter(lang, normalized, limitEachSide)
+        }.getOrDefault(emptyList())
+        (before + after)
+            .filter { it.normalizedWord != normalized }
+            .distinctBy { it.normalizedWord }
+            .map { entity ->
+                val shortMeaning = entity.previewSummary.trim().ifBlank {
+                    entity.summaryDefinition.trim().take(48)
+                }
+                val firstPos = entity.posTagsCsv.split(',').firstOrNull()?.trim().orEmpty()
+                RelatedTermItem(
+                    term = entity.word.ifBlank { entity.normalizedWord },
+                    partOfSpeech = firstPos,
+                    arabicMeaning = shortMeaning
+                )
+            }
+    }
+
     suspend fun getCachedChipMeanings(phrases: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
         val cleaned = phrases.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         if (cleaned.isEmpty()) return@withContext emptyMap()
@@ -5622,7 +5658,36 @@ class LexiconRepository(
             .distinctBy { "${it.dialect}|${it.arabic}" }
             .sortedWith(compareBy<ColloquialArabicVariant> { EgyptianColloquialStore.dialectOrder(it.dialect) }.thenBy { it.arabic })
 
-        val tatoebaList = (tatoeba?.sentences.orEmpty() + compoundBuilt?.tatoebaSentences.orEmpty()).take(5)
+        val tatoebaList = (offlinePack?.tatoebaSentences.orEmpty() +
+            baseLemmaPack?.tatoebaSentences.orEmpty() +
+            tatoeba?.sentences.orEmpty().map { if (it.source.isBlank()) it.copy(source = "Tatoeba") else it } +
+            compoundBuilt?.tatoebaSentences.orEmpty())
+            .filter { it.english.isNotBlank() && it.arabic.isNotBlank() }
+            .distinctBy { it.english.trim().lowercase(Locale.US) }
+            .take(30)
+
+        val mergedArExpressions = buildList {
+            val seenExprKeys = HashSet<String>()
+            fun pushExpr(row: ExpressionRow) {
+                val k = row.source.trim().lowercase(Locale.US)
+                if (k.isBlank() || row.translation.isBlank() || !seenExprKeys.add(k)) return
+                add(row)
+            }
+            offlinePack?.expressions.orEmpty().forEach(::pushExpr)
+            baseLemmaPack?.expressions.orEmpty().forEach(::pushExpr)
+            mergedUsefulPhrases.forEach { p ->
+                val tr = p.arabicMeaning.orEmpty().trim()
+                if (tr.isNotBlank()) {
+                    pushExpr(ExpressionRow(source = p.phrase, translation = tr, corpusSource = "Useful phrase", isMachine = p.isArabicMachine))
+                }
+            }
+            curatedArPhrases.forEach { p ->
+                val tr = p.arabicMeaning.orEmpty().trim()
+                if (tr.isNotBlank()) {
+                    pushExpr(ExpressionRow(source = p.phrase, translation = tr, corpusSource = if (p.isIdiom) "Idiom" else "Phrasal verb", isMachine = p.isArabicMachine))
+                }
+            }
+        }
 
         val sanitizedMachineChips = machineTranslations
             .mapNotNull { SentenceVerificationGate.sanitizeWiktionaryArabicInflectionText(it) }
@@ -5732,6 +5797,7 @@ class LexiconRepository(
             compoundInfo = arabicCompounds.firstOrNull(),
             colloquialArabic = allColloquialArabic,
             usefulPhrases = mergedUsefulPhrases,
+            expressions = mergedArExpressions,
             hasWiktionaryAttribution = filteredWkSenses.isNotEmpty() || lemmaWkSenses.isNotEmpty(),
             hasTatoebaAttribution = tatoebaList.isNotEmpty(),
             isFromOfflinePack = offlinePack != null || baseLemmaPack != null || mergedReverseGroups.isNotEmpty() || colloquialSeed != null || mergedUsefulPhrases.isNotEmpty() || compoundBuilt != null,
@@ -6119,8 +6185,15 @@ class LexiconRepository(
             forms = combinedForms
         ).take(8)
 
-        // Show up to 3 verified full-sentence Tatoeba examples per word (never 1-2 word fragments or truncated ellipsis)
-        val cleanTatoebaPool = tatoebaPool.filter { sent ->
+        // Merge enriched pack examples (OPUS + Tatoeba) with live Tatoeba (up to 30 paginated pairs)
+        val verifiedHeadwordGlosses = posGroups.flatMap { g ->
+            g.senses.filter { !it.definitionArabicIsMachine && !it.definitionArabic.isNullOrBlank() }
+                .mapNotNull { it.definitionArabic }
+        }
+        val combinedTatoebaPool = offlinePack?.tatoebaSentences.orEmpty() + tatoebaPool.map {
+            if (it.source.isBlank()) it.copy(source = "Tatoeba") else it
+        }
+        val cleanTatoebaPool = combinedTatoebaPool.filter { sent ->
             val en = sent.english.trim()
             val ar = sent.arabic.trim()
             en.isNotBlank() &&
@@ -6130,12 +6203,42 @@ class LexiconRepository(
                 SentenceVerificationGate.hasValidTargetScript(ar, sourceIsArabic = false) &&
                 !SentenceVerificationGate.hasRepeatedArabicTokens(ar)
         }.distinctBy { it.english.trim().lowercase(Locale.US) }
+            .map { sent ->
+                if (sent.highlightedTarget.isNotBlank()) sent
+                else {
+                    val aligned = DomainCatalog.findReliableTargetHighlight(sent.arabic, verifiedHeadwordGlosses)
+                    if (aligned.isNotBlank()) sent.copy(highlightedTarget = aligned) else sent
+                }
+            }
         val displayedTatoeba = if (cleanTatoebaPool.isNotEmpty()) {
-            cleanTatoebaPool.take(3)
+            cleanTatoebaPool.take(30)
         } else if (compoundInfo != null && compoundInfo.example.isNotBlank()) {
-            listOf(TatoebaSentence(english = compoundInfo.example, arabic = compoundInfo.exampleArabic))
+            listOf(TatoebaSentence(english = compoundInfo.example, arabic = compoundInfo.exampleArabic, source = "Pack"))
         } else {
             emptyList()
+        }
+
+        val mergedExpressions = buildList {
+            val seenExprKeys = HashSet<String>()
+            fun pushExpr(row: ExpressionRow) {
+                val k = row.source.trim().lowercase(Locale.US)
+                if (k.isBlank() || row.translation.isBlank() || !seenExprKeys.add(k)) return
+                add(row)
+            }
+            offlinePack?.expressions.orEmpty().forEach(::pushExpr)
+            mergedUsefulPhrases.forEach { p ->
+                val tr = p.arabicMeaning.orEmpty().trim()
+                if (tr.isNotBlank()) {
+                    pushExpr(ExpressionRow(source = p.phrase, translation = tr, corpusSource = "Useful phrase", isMachine = p.isArabicMachine))
+                }
+            }
+            initialPhrasalAndIdiomItems.forEach { p ->
+                val tr = p.arabicMeaning.orEmpty().trim()
+                if (tr.isNotBlank()) {
+                    val srcLabel = if (p.isIdiom || p.category == "IDIOM") "Idiom" else if (p.category == "COMPOUND") "Compound" else "Phrasal verb"
+                    pushExpr(ExpressionRow(source = p.phrase, translation = tr, corpusSource = srcLabel, isMachine = p.isArabicMachine))
+                }
+            }
         }
 
         val mergedColloquialArabic = (offlinePack?.colloquialArabic.orEmpty() +
@@ -6255,6 +6358,7 @@ class LexiconRepository(
             colloquialArabic = mergedColloquialArabic,
             informalSlang = mergedInformalSlang,
             usefulPhrases = mergedUsefulPhrases,
+            expressions = mergedExpressions,
             hasWiktionaryAttribution = wkSenses.isNotEmpty(),
             hasTatoebaAttribution = displayedTatoeba.isNotEmpty(),
             isFromOfflinePack = offlinePack != null || exactPackIdiom != null || containingPackIdioms.isNotEmpty() || mergedColloquialArabic.isNotEmpty() || mergedInformalSlang.isNotEmpty() || mergedUsefulPhrases.isNotEmpty() || compoundInfo != null,
@@ -6404,6 +6508,7 @@ class LexiconRepository(
                     syns.addAll(sSyns)
                     ants.addAll(sAnts)
 
+                    val rawSenseDomains = readJsonStringList(sObj.optJSONArray("domains"))
                     rawSenses.add(
                         SenseItem(
                             index = rawSenses.size + 1,
@@ -6421,7 +6526,8 @@ class LexiconRepository(
                             usageLabels = mappedUsageLabels,
                             isVerifiedArabic = verifiedFlag && !cleanDefArabic.isNullOrBlank(),
                             isRareOrArchaic = rareOrArchaicFlag,
-                            source = SenseSource.OFFLINE_PACK
+                            source = SenseSource.OFFLINE_PACK,
+                            domains = rawSenseDomains
                         )
                     )
                 }
@@ -6651,6 +6757,49 @@ class LexiconRepository(
                 }
             }
 
+            val packExpressions = mutableListOf<ExpressionRow>()
+            val exprArr = root.optJSONArray("expressions")
+            if (exprArr != null) {
+                for (i in 0 until exprArr.length()) {
+                    val eObj = exprArr.optJSONObject(i) ?: continue
+                    val srcTxt = eObj.optString("src", eObj.optString("source", "")).trim()
+                    val arTxt = eObj.optString("ar", eObj.optString("translation", "")).trim()
+                    if (srcTxt.isEmpty() || arTxt.isEmpty()) continue
+                    if (SentenceVerificationGate.hasEllipsisTruncation(srcTxt) || SentenceVerificationGate.hasEllipsisTruncation(arTxt)) continue
+                    packExpressions.add(
+                        ExpressionRow(
+                            source = srcTxt,
+                            translation = if (isAr) arTxt else ArabicTextUtils.isolateBidiTokens(arTxt),
+                            domain = eObj.optString("domain", "").trim(),
+                            corpusSource = eObj.optString("source", eObj.optString("srcLabel", "")).trim(),
+                            isMachine = eObj.optBoolean("mt", false)
+                        )
+                    )
+                }
+            }
+
+            val packExamplesRich = mutableListOf<TatoebaSentence>()
+            val exRichArr = root.optJSONArray("examplesRich")
+            if (exRichArr != null) {
+                for (i in 0 until exRichArr.length()) {
+                    val xObj = exRichArr.optJSONObject(i) ?: continue
+                    val enTxt = xObj.optString("en", "").trim()
+                    val arTxt = xObj.optString("ar", "").trim()
+                    if (enTxt.isEmpty() || arTxt.isEmpty()) continue
+                    if (SentenceVerificationGate.hasEllipsisTruncation(enTxt) || SentenceVerificationGate.hasEllipsisTruncation(arTxt)) continue
+                    packExamplesRich.add(
+                        TatoebaSentence(
+                            english = enTxt,
+                            arabic = ArabicTextUtils.isolateBidiTokens(arTxt),
+                            source = xObj.optString("src", "").trim(),
+                            domain = xObj.optString("domain", "").trim(),
+                            isMachine = xObj.optBoolean("mt", false),
+                            highlightedTarget = xObj.optString("hlAr", "").trim()
+                        )
+                    )
+                }
+            }
+
             WordEntry(
                 word = entity.normalizedWord,
                 displayWord = word.ifBlank { entity.word },
@@ -6672,6 +6821,7 @@ class LexiconRepository(
                 confusableCandidates = confusables,
                 relatedTerms = packRelatedTerms,
                 dialectVariants = packVariants,
+                tatoebaSentences = packExamplesRich,
                 derivativeOfBaseWord = infBase.takeIf { it.isNotEmpty() && infBaseNorm != entity.normalizedWord },
                 inflectedFormHeader = parsedInfHeader,
                 baseCompoundAdjectives = baseCompAdj,
@@ -6680,6 +6830,7 @@ class LexiconRepository(
                 colloquialArabic = packColloquial,
                 informalSlang = packSlang,
                 usefulPhrases = packUsefulPhrases,
+                expressions = packExpressions,
                 isFromOfflinePack = true,
                 isFromCache = true
             )

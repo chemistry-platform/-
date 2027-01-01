@@ -18,7 +18,13 @@
     "To develop a leak, crack, or split unexpectedly.": "يَنْشَقُّ أَوْ يَتَصَدَّعُ أَوْ يَبْدَأُ بِالتَّسَرُّبِ فَجْأَةً.",
     "To become active or appear suddenly.": "يَظْهَرُ أَوْ يَنْشَأُ فَجْأَةً.",
     "Elasticity or the ability to return to original shape.": "الْمُرُونَةُ؛ الْقُدْرَةُ عَلَى الْعَوْدَةِ إِلَى الشَّكْلِ الأَصْلِيِّ.",
-    "A light, bouncy movement or step.": "حَرَكَةٌ أَوْ خُطْوَةٌ خَفِيفَةٌ مَرِنَةٌ."
+    "A light, bouncy movement or step.": "حَرَكَةٌ أَوْ خُطْوَةٌ خَفِيفَةٌ مَرِنَةٌ.",
+    "Essential; decisive for determining the outcome of something.": "حَاسِمٌ؛ جَوْهَرِيٌّ؛ مَصِيرِيٌّ؛ فَاصِلٌ فِي تَحْدِيدِ النَّتِيجَةِ.",
+    "Of great importance; critical or vital.": "ضَرُورِيٌّ؛ بَالِغُ الأَهَمِّيَّةِ؛ حَيَوِيٌّ؛ أَسَاسِيٌّ.",
+    "Involving grave risk, urgency, or extreme difficulty.": "حَرِجٌ؛ عَصِيبٌ؛ دَقِيقٌ.",
+    "Shaped like a cross (anatomy or botany).": "صَلِيبِيُّ الشَّكْلِ؛ مُتَصَالِبٌ.",
+    "In a decisive, vital, or critically important manner.": "بِشَكْلٍ حَاسِمٍ؛ بِصُورَةٍ جَوْهَرِيَّةٍ وَحَرِجَةٍ.",
+    "The quality or state of being crucial or decisive.": "الأَهَمِّيَّةُ الْقُصْوَى؛ الْحَاسِمِيَّةُ؛ كَوْنُ الشَّيْءِ مَصِيرِيّاً."
   },
   "function_words": {
     "the": [{"pos": "determiner", "ar": "الـ؛ أَدَاةُ التَّعْرِيفِ", "def": "Definite article used to refer to a specific or already mentioned noun.", "ex": "The book is on the table.", "exAr": "الْكِتَابُ عَلَى الطَّاوِلَةِ."}],

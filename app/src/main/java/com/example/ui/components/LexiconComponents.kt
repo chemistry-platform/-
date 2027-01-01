@@ -1950,6 +1950,60 @@ fun MissingEnglishTtsVoiceBanner(
 }
 
 /**
+ * Shown when no Arabic TTS voice is installed on device, explaining step-by-step how to install it.
+ */
+@Composable
+fun MissingArabicTtsVoiceBanner(
+    onInstallVoiceClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("missing_arabic_tts_banner"),
+        color = colors.surfaceVariant,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, colors.outline)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Arabic voice is not installed. Go to Settings → Text-to-speech → Install voice data → Arabic.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Text(
+                        text = "الصوت العربي غير مُثبَّت. افتح الإعدادات ← تحويل النص إلى كلام ← تثبيت بيانات الصوت ← العربية.",
+                        style = ArabicSublineStyle,
+                        color = LocalSemanticColors.current.arabicText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            TextButton(
+                onClick = onInstallVoiceClick,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("install_arabic_tts_voice_button")
+            ) {
+                Text(tr("Install", "تثبيت"), color = colors.secondary)
+            }
+        }
+    }
+}
+
+/**
  * Shown ONLY in offline mode when the offline dictionary pack is missing, or while downloading.
  */
 @Composable
