@@ -872,6 +872,25 @@ class OfflinePackManager(
                 "collocations", "phrases", "idioms", "family", "confusables", "synonyms", "antonyms", "shortEn" -> {
                     root.put(name, readStringArray(reader))
                 }
+                "shortAr" -> {
+                    when (reader.peek()) {
+                        JsonToken.BEGIN_ARRAY -> root.put("shortAr", readStringArray(reader))
+                        JsonToken.STRING -> {
+                            val raw = readStringOrNull(reader).orEmpty()
+                            val arr = JSONArray()
+                            raw.split(Regex("[؛;]")).map { it.trim() }.filter { it.isNotEmpty() }.forEach { arr.put(it) }
+                            root.put("shortAr", arr)
+                        }
+                        else -> reader.skipValue()
+                    }
+                }
+                "shortArAi" -> {
+                    root.put("shortArAi", readBooleanOrDefault(reader, false))
+                }
+                "shortArSource" -> {
+                    val src = readStringOrNull(reader).orEmpty().trim()
+                    if (src.isNotEmpty()) root.put("shortArSource", src)
+                }
                 "colloquialArabic", "informalSlang", "usefulPhrases",
                 "compoundAdjectives", "compoundNouns", "compoundVerbs",
                 "relatedTerms", "variants", "verbForms",
@@ -1470,7 +1489,7 @@ class OfflinePackManager(
     private class PackUnavailableException(message: String) : Exception(message)
 
     companion object {
-        const val REQUIRED_PACK_SCHEMA_VERSION = 5
+        const val REQUIRED_PACK_SCHEMA_VERSION = 6
         const val UNIQUE_AUTO_DOWNLOAD_WORK = "pro_pack_auto_download"
         const val UNIQUE_AUTO_UPDATE_WORK = "pro_pack_auto_update"
     }

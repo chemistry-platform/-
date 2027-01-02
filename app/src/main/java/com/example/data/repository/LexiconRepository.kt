@@ -6330,6 +6330,9 @@ class LexiconRepository(
             tags = offlinePack?.tags.orEmpty(),
             frequencyRank = offlinePack?.frequencyRank ?: Int.MAX_VALUE,
             wordForms = combinedForms,
+            shortArabicMeanings = offlinePack?.shortArabicMeanings.orEmpty(),
+            shortArabicIsAi = offlinePack?.shortArabicIsAi ?: false,
+            shortArabicSource = offlinePack?.shortArabicSource.orEmpty(),
             machineTranslations = machineTranslations,
             missingTranslationPack = missingTranslationPack,
             posGroups = posGroups,
@@ -6548,6 +6551,37 @@ class LexiconRepository(
                 .filter { !ArabicTextUtils.containsArabicLetters(it) }
                 .distinctBy { it.lowercase(Locale.US) }
                 .take(6)
+
+            val rawShortArArr = root.optJSONArray("shortAr")
+            val rawShortArList = if (rawShortArArr != null) {
+                readJsonStringList(rawShortArArr).flatMap { item ->
+                    item.split(Regex("[؛;]")).map { it.trim() }.filter { it.isNotEmpty() }
+                }
+            } else {
+                root.optString("shortAr", "")
+                    .split(Regex("[؛;]"))
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+            }
+            val shortArKeyMap = LinkedHashMap<String, String>()
+            for (cand in rawShortArList) {
+                if (!ArabicTextUtils.containsArabicLetters(cand)) continue
+                if (ArabicTextUtils.isBareGrammarLabelAr(cand)) continue
+                if (SentenceVerificationGate.hasEllipsisTruncation(cand)) continue
+                val key = ArabicTextUtils.normalizeArabicForMatching(cand)
+                if (key.isEmpty()) continue
+                val existing = shortArKeyMap[key]
+                if (existing == null) {
+                    if (shortArKeyMap.size < 20) {
+                        shortArKeyMap[key] = ArabicTextUtils.isolateBidiTokens(cand)
+                    }
+                } else if (!ArabicTextUtils.hasArabicDiacritics(existing) && ArabicTextUtils.hasArabicDiacritics(cand)) {
+                    shortArKeyMap[key] = ArabicTextUtils.isolateBidiTokens(cand)
+                }
+            }
+            val shortArMeanings = shortArKeyMap.values.toList()
+            val shortArAi = root.optBoolean("shortArAi", false) && shortArMeanings.isNotEmpty()
+            val shortArSource = root.optString("shortArSource", "").trim()
 
             val collocations = readJsonStringList(root.optJSONArray("collocations"))
             val phrases = readJsonStringList(root.optJSONArray("phrases"))
@@ -6812,6 +6846,9 @@ class LexiconRepository(
                 wordForms = wordForms,
                 verbForms = parsedVerbForms,
                 shortEnglishEquivalents = shortEnEquivalents,
+                shortArabicMeanings = shortArMeanings,
+                shortArabicIsAi = shortArAi,
+                shortArabicSource = shortArSource,
                 posGroups = posGroups,
                 synonyms = SentenceVerificationGate.cleanSynonymList(syns, word, maxCount = 60),
                 antonyms = SentenceVerificationGate.cleanSynonymList(ants, word, maxCount = 60),

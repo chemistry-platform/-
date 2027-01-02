@@ -169,7 +169,7 @@ class AllScreenshotFixesAndSymmetryTest {
 
     @Test
     fun variantCleanupAndSchemaV5_excludeRinAndNormalInflectionsOnRun() {
-        assertEquals(5, OfflinePackManager.REQUIRED_PACK_SCHEMA_VERSION)
+        assertEquals(6, OfflinePackManager.REQUIRED_PACK_SCHEMA_VERSION)
         val filtered = LexiconRepository.filterCleanDialectVariants(
             variants = listOf(
                 VariantChipItem("rin", "Scots", "لهجة اسكتلندية"),

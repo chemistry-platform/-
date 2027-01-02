@@ -492,7 +492,7 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertIn("handmade", by_w["hand-made"]["variants"])
 
     def test_v4_lemma_protection_form_tags_related_terms_and_gloss_repair(self):
-        self.assertEqual(bdp.PACK_SCHEMA_VERSION, 5)
+        self.assertEqual(bdp.PACK_SCHEMA_VERSION, 6)
 
         # 1) Dialectal / Scots / rarer-target form-of must be blocked ("run" vs "rin")
         self.assertTrue(bdp.is_dialectal_or_nonstandard_form_of("pa. pple. of rin", base_word="rin", form_rank=95, base_rank=999999))
@@ -1067,9 +1067,9 @@ class TestBuildDictionaryPack(unittest.TestCase):
             )
             with gzip.open(out_gz, "rt", encoding="utf-8") as gz:
                 payload = json.load(gz)
-            self.assertEqual(payload["version"], 5)
-            self.assertEqual(payload["packSchemaVersion"], 5)
-            self.assertEqual(payload["meta"]["packSchemaVersion"], 5)
+            self.assertEqual(payload["version"], 6)
+            self.assertEqual(payload["packSchemaVersion"], 6)
+            self.assertEqual(payload["meta"]["packSchemaVersion"], 6)
             self.assertEqual(payload["words"][0]["senses"][0]["def"], long_def)
         finally:
             if os.path.exists(out_gz):
@@ -1444,7 +1444,7 @@ class TestBuildDictionaryPack(unittest.TestCase):
             vrep = bdp.verify_built_pack(pack_p, rep_p)
             self.assertEqual(vrep["mt_stats"]["backend"], counters["mt_stats"]["backend"])
             with gzip.open(pack_p, "rt", encoding="utf-8") as gz:
-                self.assertEqual(json.load(gz)["packSchemaVersion"], 5)
+                self.assertEqual(json.load(gz)["packSchemaVersion"], 6)
 
     def test_ellipsis_legit_multiclause_ar_sanitization_and_full_logging(self):
         # Legitimate ellipses allowed
@@ -1588,6 +1588,129 @@ class TestBuildDictionaryPack(unittest.TestCase):
         self.assertTrue(report20["crucial"]["present"])
         self.assertEqual(report20["crucial"]["distinct_ar"], 2)
         self.assertIn("medical", report20["crucial"]["domains"])
+
+    def test_gemini_ar_meanings_validation_cache_resume_and_secret_safety(self):
+        import io
+        import tempfile
+        from contextlib import redirect_stderr
+        import gemini_ar_meanings as gam
+
+        # 1) Missing API key builds cleanly with clear warning and merges dict meanings
+        with tempfile.TemporaryDirectory() as td:
+            wmap = {
+                "crucial": {
+                    "word": "crucial", "lang": "en", "rank": 1500,
+                    "senses": [
+                        {"pos": "adjective", "def": "Extremely important or decisive.", "ar": "حاسم", "verified": True},
+                        {"pos": "adjective", "def": "Shaped like a cross.", "ar": "صَلِيبِيُّ الشَّكْل", "verified": True},
+                    ],
+                },
+                "rareword": {
+                    "word": "rareword", "lang": "en", "rank": 20000,
+                    "senses": [{"pos": "noun", "def": "A seldom used term."}],
+                },
+            }
+            stderr_buf = io.StringIO()
+            with redirect_stderr(stderr_buf):
+                stats_nokey = gam.enrich_words_with_gemini_meanings(
+                    words_map=wmap,
+                    cache_dir=td,
+                    enable_gemini=True,
+                    api_key="",
+                    sleep_fn=lambda _s: None,
+                )
+            self.assertFalse(stats_nokey["key_present"])
+            self.assertIn("GEMINI_API_KEY", stderr_buf.getvalue())
+            self.assertEqual(stats_nokey["words_completed_total"], 0)
+            self.assertEqual(wmap["crucial"]["shortArSource"], "dict")
+            self.assertFalse(wmap["crucial"]["shortArAi"])
+
+            # 2) Mock Gemini response: batches most frequent first, validates strictly, prefers diacritics
+            fake_secret = "AIzaTESTSECRETKEY1234567890ABCDEFG"
+            calls = []
+
+            def fake_request(batch, key, model):
+                calls.append(([item["w"] for item in batch], key, model))
+                if batch[0]["w"] == "crucial":
+                    return (
+                        {
+                            "crucial": [
+                                {"ar": "حَاسِم", "pos": "adjective", "sIdx": 0},       # valid + diacritized (upgrades dict حاسم!)
+                                {"ar": "فَاصِل", "pos": "adjective", "sIdx": 0},       # valid
+                                {"ar": "مَصِيرِيّ", "pos": "adjective", "sIdx": 0},     # valid
+                                {"ar": "جَوْهَرِيّ", "pos": "adjective", "sIdx": 0},    # valid
+                                {"ar": "ضَرُورِيّ", "pos": "adjective", "sIdx": 0},     # valid
+                                {"ar": "حاسم", "pos": "adjective", "sIdx": 0},         # duplicate skeleton -> deduped
+                                {"ar": "critical", "pos": "adjective", "sIdx": 0},     # Latin -> rejected
+                                {"ar": "صفة", "pos": "adjective", "sIdx": 0},          # bare grammar label -> rejected
+                                {"ar": "خَاطِئ", "pos": "verb", "sIdx": 99},            # bad POS & bad sIdx -> rejected
+                                {"ar": "مُبْهَم...", "pos": "adjective", "sIdx": 0},    # ellipsis -> rejected
+                            ],
+                        },
+                        200,
+                        None,
+                        "",
+                    )
+                return ({}, 200, None, "")
+
+            stats_run1 = gam.enrich_words_with_gemini_meanings(
+                words_map=wmap,
+                cache_dir=td,
+                enable_gemini=True,
+                api_key=fake_secret,
+                batch_size=1,
+                min_interval_seconds=0.0,
+                request_fn=fake_request,
+                sleep_fn=lambda _s: None,
+            )
+            # Frequency ordering: crucial (1500) before rareword (20000)
+            self.assertEqual([c[0][0] for c in calls], ["crucial", "rareword"])
+            self.assertEqual(stats_run1["words_completed_this_run"], 1)
+            self.assertEqual(stats_run1["words_completed_total"], 1)
+            self.assertEqual(stats_run1["words_with_ai_in_pack"], 1)
+            self.assertTrue(wmap["crucial"]["shortArAi"])
+            self.assertEqual(wmap["crucial"]["shortArSource"], "ai_merged")
+            # Diacritized form preserved & deduped, dict sense kept
+            self.assertEqual(wmap["crucial"]["shortAr"][0], "حَاسِم")
+            self.assertIn("صَلِيبِيُّ الشَّكْل", wmap["crucial"]["shortAr"])
+            self.assertEqual(len(wmap["crucial"]["shortAr"]), 6)
+
+            # 3) Resume test: cached word ("crucial") is NOT requested again!
+            calls.clear()
+            stats_run2 = gam.enrich_words_with_gemini_meanings(
+                words_map=wmap,
+                cache_dir=td,
+                enable_gemini=True,
+                api_key=fake_secret,
+                batch_size=1,
+                min_interval_seconds=0.0,
+                request_fn=fake_request,
+                sleep_fn=lambda _s: None,
+            )
+            self.assertEqual([c[0][0] for c in calls], ["rareword"])
+            self.assertEqual(stats_run2["words_completed_before"], 1)
+            self.assertEqual(stats_run2["words_completed_total"], 1)
+
+            # 4) Secret redaction check
+            self.assertNotIn(fake_secret, gam._redact_secret(f"error with {fake_secret}", fake_secret))
+
+            # 5) Serialize & verify_built_pack preserve gemini_stats and v6 schema
+            pack_p = os.path.join(td, "v6_pack.json.gz")
+            rep_p = os.path.join(td, "v6_rep.json")
+            bdp.serialize_pack(
+                list(wmap.values()), [], [], pack_p,
+                build_id="v6-gemini-test", gemini_stats=stats_run2,
+            )
+            vrep = bdp.verify_built_pack(pack_p, rep_p)
+            self.assertEqual(vrep["gemini_stats"]["words_completed_total"], 1)
+            self.assertEqual(vrep["gemini_stats"]["words_with_ai_in_pack"], 1)
+            md_p = os.path.join(td, "v6_rep.md")
+            bdp.write_markdown_report(vrep, md_p, "test")
+            with open(md_p, "r", encoding="utf-8") as mf:
+                md_text = mf.read()
+            self.assertIn("Gemini Arabic Meanings (CI)", md_text)
+            self.assertIn("completed=`1/2`", md_text)
+            self.assertNotIn(fake_secret, md_text)
 
 
 if __name__ == "__main__":

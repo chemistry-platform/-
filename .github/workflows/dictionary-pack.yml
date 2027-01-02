@@ -28,8 +28,9 @@ jobs:
           path: |
             ~/.cache/lexicon_build_cache
             ~/.local/share/argos-translate
-          key: lexicon-pack-cache-v5-${{ runner.os }}-${{ github.run_id }}
+          key: lexicon-pack-cache-v6-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
+            lexicon-pack-cache-v6-${{ runner.os }}-
             lexicon-pack-cache-v5-${{ runner.os }}-
             lexicon-pack-cache-v4-${{ runner.os }}-
 
@@ -54,8 +55,12 @@ jobs:
         env:
           HF_HOME: ~/.cache/lexicon_build_cache/hf
           TOKENIZERS_PARALLELISM: "false"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           mkdir -p "$HF_HOME"
+          if [ -z "${GEMINI_API_KEY:-}" ]; then
+            echo "::warning::GEMINI_API_KEY secret is not configured; building without new Gemini Arabic meanings (cached/open meanings still included)."
+          fi
           python3 .github/scripts/build_dictionary_pack.py \
             --out dictionary-pack.json.gz \
             --cache-dir "$HOME/.cache/lexicon_build_cache" \
@@ -85,10 +90,16 @@ jobs:
           with open("pack_quality_report.json", "r", encoding="utf-8") as f:
               rep = json.load(f)
           integ = bool(rep.get("integrity_passed", rep.get("passed", False)))
+          gm = rep.get("gemini_stats") or {}
+          gm_total = int(gm.get("words_completed_total", 0))
+          gm_elig = int(gm.get("words_total_eligible", 0))
+          gm_in_pack = int(gm.get("words_with_ai_in_pack", 0))
+          print(f"Gemini meanings completed: {gm_total} cached | {gm_in_pack}/{gm_elig} eligible words enriched in pack")
           out_path = os.environ.get("GITHUB_OUTPUT")
           if out_path:
               with open(out_path, "a", encoding="utf-8") as out:
                   out.write(f"integrity_passed={'true' if integ else 'false'}\n")
+                  out.write(f"gemini_words_completed_total={gm_total}\n")
           PYEOF
           else
             echo "integrity_passed=false" >> "$GITHUB_OUTPUT"
@@ -120,7 +131,7 @@ jobs:
           path: |
             ~/.cache/lexicon_build_cache
             ~/.local/share/argos-translate
-          key: lexicon-pack-cache-v5-${{ runner.os }}-${{ github.run_id }}
+          key: lexicon-pack-cache-v6-${{ runner.os }}-${{ github.run_id }}
 
       - name: Upload pack verification report
         if: always()
@@ -137,7 +148,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dictionary-pack
-          name: "Offline Dictionary Pack (v2)"
+          name: "Offline Dictionary Pack (v6)"
           prerelease: true
           files: |
             dictionary-pack.json.gz

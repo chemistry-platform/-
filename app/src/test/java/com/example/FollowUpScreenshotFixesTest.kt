@@ -566,12 +566,12 @@ class FollowUpScreenshotFixesTest {
 
     @Test
     fun offlinePackManager_schemaV5MetadataOutdatedCheckAndCacheInvalidation() = runBlocking {
-        // 1. Import old v4 pack -> must report isOutdated = true & "Pro Pack is outdated, updating"
-        val oldV4Pack = """
+        // 1. Import old v5 pack -> must report isOutdated = true & "Pro Pack is outdated, updating"
+        val oldV5Pack = """
             {
-              "version": 4,
-              "packSchemaVersion": 4,
-              "packBuildId": "old-build-v4",
+              "version": 5,
+              "packSchemaVersion": 5,
+              "packBuildId": "old-build-v5",
               "words": [
                 {"word": "play", "lang": "en", "rank": 30, "senses": [{"pos": "verb", "def": "Old def", "ar": "قديم"}]}
               ],
@@ -579,11 +579,11 @@ class FollowUpScreenshotFixesTest {
               "reverse_ar": []
             }
         """.trimIndent()
-        packManager.importPackFromJsonStream(ByteArrayInputStream(oldV4Pack.toByteArray()))
+        packManager.importPackFromJsonStream(ByteArrayInputStream(oldV5Pack.toByteArray()))
         packManager.refreshStatus()
         val oldReady = packManager.state.value as OfflinePackState.Ready
         assertTrue(oldReady.isInstalled)
-        assertEquals(4, oldReady.schemaVersion)
+        assertEquals(5, oldReady.schemaVersion)
         assertTrue(oldReady.isOutdated)
         assertEquals("Pro Pack is outdated, updating", oldReady.updateCheckedMessage)
 
@@ -592,33 +592,33 @@ class FollowUpScreenshotFixesTest {
             .first { it is WordLoadState.Success && !it.isUpdating } as WordLoadState.Success
         assertEquals("Old def", oldEntry.entry.posGroups.first().senses.first().definition)
 
-        // 2. Import new v5 pack -> clears caches, sets schemaVersion = 5 & isOutdated = false
-        val newV5Pack = """
+        // 2. Import new v6 pack -> clears caches, sets schemaVersion = 6 & isOutdated = false
+        val newV6Pack = """
             {
-              "version": 5,
-              "packSchemaVersion": 5,
-              "packBuildId": "new-build-v5",
-              "generated_at": "2026-12-14T12:00:00Z",
+              "version": 6,
+              "packSchemaVersion": 6,
+              "packBuildId": "new-build-v6",
+              "generated_at": "2027-01-01T12:00:00Z",
               "words": [
-                {"word": "play", "lang": "en", "rank": 30, "senses": [{"pos": "verb", "def": "Fresh v5 def", "ar": "يَلْعَب"}]}
+                {"word": "play", "lang": "en", "rank": 30, "senses": [{"pos": "verb", "def": "Fresh v6 def", "ar": "يَلْعَب"}]}
               ],
               "idioms": [],
               "reverse_ar": []
             }
         """.trimIndent()
-        packManager.importPackFromJsonStream(ByteArrayInputStream(newV5Pack.toByteArray()))
+        packManager.importPackFromJsonStream(ByteArrayInputStream(newV6Pack.toByteArray()))
         packManager.refreshStatus()
         val newReady = packManager.state.value as OfflinePackState.Ready
         assertTrue(newReady.isInstalled)
-        assertEquals(5, newReady.schemaVersion)
-        assertEquals("new-build-v5", newReady.buildId)
-        assertEquals("2026-12-14T12:00:00Z", newReady.generatedAt)
+        assertEquals(6, newReady.schemaVersion)
+        assertEquals("new-build-v6", newReady.buildId)
+        assertEquals("2027-01-01T12:00:00Z", newReady.generatedAt)
         assertFalse(newReady.isOutdated)
 
-        // Subsequent lookup must see fresh v5 definition (stale cache cleared!)
+        // Subsequent lookup must see fresh v6 definition (stale cache cleared!)
         val freshEntry = repository.observeWordEntry("play")
             .first { it is WordLoadState.Success && !it.isUpdating } as WordLoadState.Success
-        assertEquals("Fresh v5 def", freshEntry.entry.posGroups.first().senses.first().definition)
+        assertEquals("Fresh v6 def", freshEntry.entry.posGroups.first().senses.first().definition)
     }
 
     @Test

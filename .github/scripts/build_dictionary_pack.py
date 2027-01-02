@@ -7,12 +7,12 @@ Builds `dictionary-pack.json.gz` (< 80 MB, target 40-60 MB) from free, open ling
   4. Tatoeba EN<->AR bilingual sentence pairs (CC BY 2.0 FR)
   5. Optional local Argos Translate (MIT / OPUS-MT CPU) with strict round-trip definition check
 
-Outputs schema v5 compatible with `OfflinePackManager.importPackFromJsonStream`:
+Outputs schema v6 compatible with `OfflinePackManager.importPackFromJsonStream`:
 {
-  "version": 5,
-  "packSchemaVersion": 5,
+  "version": 6,
+  "packSchemaVersion": 6,
   "packBuildId": "...",
-  "meta": {"packSchemaVersion": 5, "packBuildId": "...", "generatedAt": "..."},
+  "meta": {"packSchemaVersion": 6, "packBuildId": "...", "generatedAt": "...", "geminiMeanings": {...}},
   "generated_at": "...",
   "stats": {...},
   "words": [...],
@@ -36,7 +36,7 @@ import time
 import urllib.request
 from collections import Counter, defaultdict
 
-PACK_SCHEMA_VERSION = 5
+PACK_SCHEMA_VERSION = 6
 TARGET_IDEAL_BYTES = 58 * 1024 * 1024
 MAX_PACK_BYTES = 79 * 1024 * 1024  # Strict < 80 MB with safety margin
 MAX_TOP_FREQ_WORDS = 60_000
@@ -7249,7 +7249,7 @@ def finalize_word_senses(words_map: dict):
                         existing_short = [x.strip() for x in re.split(r"[؛;]", existing_short) if x.strip()]
                     for (_pk_d, ar_d) in dup_ar_to_clear:
                         for part_d in [x.strip() for x in re.split(r"[؛;]", ar_d) if x.strip()]:
-                            if part_d not in existing_short and len(existing_short) < 8:
+                            if part_d not in existing_short and len(existing_short) < 20:
                                 existing_short.append(part_d)
                     if existing_short:
                         entry["shortAr"] = existing_short
@@ -8788,6 +8788,7 @@ def evaluate_pack_quality_gates(
         },
         "section_sizes": section_sizes or {},
         "mt_stats": counters.get("mt_stats") or {},
+        "gemini_stats": counters.get("gemini_stats") or {},
         "gates": gates,
         "failed_gate_samples": failed_gate_samples,
         "passed": passed,
@@ -8841,6 +8842,10 @@ def print_gate_diagnostics(report: dict):
     if mt_s:
         print("\n=== OPUS-MT TELEMETRY ===", flush=True)
         print(f"  {json.dumps(mt_s, ensure_ascii=False)}", flush=True)
+    gm_s = report.get("gemini_stats") or {}
+    if gm_s:
+        print("\n=== GEMINI ARABIC MEANINGS TELEMETRY ===", flush=True)
+        print(f"  {json.dumps(gm_s, ensure_ascii=False)}", flush=True)
     ss = report.get("section_sizes") or {}
     if ss:
         print("\n=== PACK SIZE BREAKDOWN PER SECTION ===", flush=True)
@@ -8957,6 +8962,7 @@ def serialize_pack(
     collision_stats: dict = None,
     compounds_list: list = None,
     build_id: str = None,
+    gemini_stats: dict = None,
 ):
     compounds_list = compounds_list or []
     now_dt = datetime.datetime.now(datetime.timezone.utc)
@@ -8968,21 +8974,27 @@ def serialize_pack(
         "compounds": len(compounds_list),
         "reverse_ar": len(reverse_list),
     }
+    if gemini_stats:
+        stats["gemini_words_completed_total"] = int(gemini_stats.get("words_completed_total", 0))
+        stats["gemini_words_with_ai_in_pack"] = int(gemini_stats.get("words_with_ai_in_pack", 0))
     if collision_stats:
         stats["ambiguous_skeletons"] = collision_stats.get("ambiguous_skeletons", 0)
         stats["ambiguous_vocalized_forms"] = collision_stats.get("ambiguous_vocalized_forms", 0)
         stats["ambiguous_unresolved_count"] = collision_stats.get("ambiguous_unresolved_count", 0)
         stats["diacritized_reverse_count"] = collision_stats.get("diacritized_reverse_count", 0)
         stats["diacritized_reverse_ratio"] = collision_stats.get("diacritized_reverse_ratio", 0.0)
+    meta_obj = {
+        "packSchemaVersion": PACK_SCHEMA_VERSION,
+        "packBuildId": build_id,
+        "generatedAt": now_iso,
+    }
+    if gemini_stats:
+        meta_obj["geminiMeanings"] = gemini_stats
     payload = {
         "version": PACK_SCHEMA_VERSION,
         "packSchemaVersion": PACK_SCHEMA_VERSION,
         "packBuildId": build_id,
-        "meta": {
-            "packSchemaVersion": PACK_SCHEMA_VERSION,
-            "packBuildId": build_id,
-            "generatedAt": now_iso,
-        },
+        "meta": meta_obj,
         "generated_at": now_iso,
         "stats": stats,
         "words": words_list,
@@ -9054,6 +9066,20 @@ def write_markdown_report(report: dict, md_path: str, source_label: str):
             f"attempted=`{mt_s.get('mt_attempted', 0):,}`, ok=`{mt_s.get('mt_translated_ok', 0):,}`, "
             f"senses_filled=`{mt_s.get('mt_filled_senses', 0):,}`, idioms_used=`{mt_s.get('mt_idioms_used', 0):,}`, "
             f"rejected_rt=`{mt_s.get('mt_rejected_round_trip', 0):,}`"
+        )
+    gm_s = report.get("gemini_stats") or {}
+    if gm_s:
+        lines.append(
+            f"- **Gemini Arabic Meanings (CI)**: key_present=`{gm_s.get('key_present', False)}`, "
+            f"model=`{gm_s.get('model', 'none')}`, "
+            f"completed=`{gm_s.get('words_eligible_completed_total', 0):,}/{gm_s.get('words_total_eligible', 0):,}` "
+            f"(cache_total=`{gm_s.get('words_completed_total', 0):,}`, "
+            f"+`{gm_s.get('words_completed_this_run', 0):,}` this run, "
+            f"ai_in_pack=`{gm_s.get('words_with_ai_in_pack', 0):,}`, "
+            f"multi_meanings=`{gm_s.get('words_with_multi_meanings', 0):,}`), "
+            f"elapsed=`{gm_s.get('elapsed_seconds', 0)}s`, "
+            f"budget_exhausted=`{gm_s.get('budget_exhausted', False)}`, "
+            f"rate_limited_stop=`{gm_s.get('rate_limited_stop', False)}`"
         )
 
     integrity_gates = [
@@ -9608,8 +9634,14 @@ def verify_built_pack(pack_path: str, out_report_path: str = None) -> dict:
                         existing_counters[key_map[k]] = v
                 if prev_rep.get("mt_stats"):
                     existing_counters["mt_stats"] = prev_rep["mt_stats"]
+                if prev_rep.get("gemini_stats"):
+                    existing_counters["gemini_stats"] = prev_rep["gemini_stats"]
         except Exception:
             pass
+    if isinstance(payload, dict) and not existing_counters.get("gemini_stats"):
+        meta_gm = (payload.get("meta") or {}).get("geminiMeanings")
+        if isinstance(meta_gm, dict) and meta_gm:
+            existing_counters["gemini_stats"] = meta_gm
 
     report = evaluate_pack_quality_gates(
         words_map=words_map,
@@ -9643,6 +9675,11 @@ def main():
     parser.add_argument("--disable-opus", action="store_true", help="Skip downloading OPUS parallel corpora (uses cache if present)")
     parser.add_argument("--opus-budget-seconds", type=float, default=180.0, help="Wall-clock budget (seconds) for OPUS download & filtering")
     parser.add_argument("--mt-budget-seconds", type=float, default=DEFAULT_MT_WALL_SECONDS, help="Wall-clock budget (seconds) for live OPUS-MT round-trip generation")
+    parser.add_argument("--disable-gemini", action="store_true", help="Disable live Gemini API Arabic meanings generation (still merges cached AI meanings)")
+    parser.add_argument("--gemini-budget-seconds", type=float, default=1200.0, help="Wall-clock budget (seconds) for CI Gemini Arabic meanings generation")
+    parser.add_argument("--gemini-batch-size", type=int, default=20, help="Words per Gemini API request")
+    parser.add_argument("--gemini-min-interval", type=float, default=4.5, help="Minimum seconds between Gemini API requests (free-tier rate limit)")
+    parser.add_argument("--gemini-model", default="", help="Optional Gemini model override (defaults to GEMINI_MODEL env or gemini-2.5-flash)")
     parser.add_argument("--skip-gate-report", action="store_true", help="Skip printing full gate report after pack serialization (still prints Failed Gates summary at end)")
     args = parser.parse_args()
 
@@ -9784,6 +9821,25 @@ def main():
     except Exception as exc:
         print(f"[warn] OPUS enrichment skipped ({exc})", file=sys.stderr)
 
+    gemini_stats = {}
+    try:
+        import gemini_ar_meanings as gemini_meanings
+        gemini_stats = gemini_meanings.enrich_words_with_gemini_meanings(
+            words_map=words_map,
+            cache_dir=args.cache_dir,
+            enable_gemini=not args.disable_gemini,
+            model=args.gemini_model,
+            batch_size=args.gemini_batch_size,
+            min_interval_seconds=args.gemini_min_interval,
+            wall_budget_seconds=args.gemini_budget_seconds,
+            bad_tokens_by_word=BAD_SENSE_AR_BY_HEADWORD,
+            is_bare_grammar_fn=is_bare_grammar_label_ar,
+            has_ellipsis_fn=has_ellipsis_truncation,
+        )
+        counters["gemini_stats"] = gemini_stats
+    except Exception as exc:
+        print(f"[warn] Gemini meanings enrichment skipped ({exc})", file=sys.stderr)
+
     words_sorted = sorted(words_map.values(), key=lambda x: (x.get("rank", 999999), x["word"]))
     idioms_sorted = sorted(
         idioms_map.values(),
@@ -9814,6 +9870,7 @@ def main():
             w_slice, i_slice, r_slice, args.out,
             collision_stats=slice_collisions, compounds_list=c_slice,
             build_id=pack_build_id,
+            gemini_stats=gemini_stats or None,
         )
         size_mb = size_bytes / (1024 * 1024)
         print(

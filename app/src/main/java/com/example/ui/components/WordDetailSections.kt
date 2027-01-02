@@ -299,7 +299,9 @@ internal fun HeadwordCard(
     }
 
     var wordFormsExpanded by remember(entry.word) { mutableStateOf(false) }
-    var summaryMeaningsExpanded by remember(entry.word, entry.isArabicWord) { mutableStateOf(!entry.isArabicWord) }
+    var summaryMeaningsExpanded by remember(entry.word, entry.isArabicWord) { mutableStateOf(false) }
+    val appLang = LocalAppLanguage.current
+    val initialMeaningsCap = if (entry.isArabicWord) 6 else 8
 
     Surface(
         modifier = Modifier
@@ -466,30 +468,182 @@ internal fun HeadwordCard(
                     language = AppLanguage.ENGLISH
                 )
             }
-            val totalPosMeanings = remember(posSummaries) {
-                posSummaries.sumOf { it.meanings.size }
+            val distinctPosNames = remember(entry.posGroups, posSummaries) {
+                (posSummaries.map { it.partOfSpeech } + entry.posGroups.map { it.partOfSpeech })
+                    .map { it.trim().lowercase(Locale.US) }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
             }
-            val cappedPosSummaries = remember(posSummaries, summaryMeaningsExpanded) {
-                if (summaryMeaningsExpanded) {
-                    posSummaries.map { it.partOfSpeech to it.meanings }
+            val mergedArabicMeanings = remember(entry, posSummaries) {
+                if (entry.isArabicWord) {
+                    emptyList()
                 } else {
-                    val out = ArrayList<Pair<String, List<String>>>()
-                    var budget = 6
-                    for (posSummary in posSummaries) {
-                        if (budget <= 0) break
-                        val taken = posSummary.meanings.take(budget)
-                        if (taken.isNotEmpty()) {
-                            out.add(posSummary.partOfSpeech to taken)
-                            budget -= taken.size
+                    val keyToVal = LinkedHashMap<String, String>()
+                    fun pushCandidate(raw: String) {
+                        raw.split(Regex("[؛;]")).forEach { part ->
+                            val clean = part.trim()
+                            if (clean.isEmpty()) return@forEach
+                            if (!ArabicTextUtils.containsArabicLetters(clean)) return@forEach
+                            if (ArabicTextUtils.isBareGrammarLabelAr(clean)) return@forEach
+                            val key = ArabicTextUtils.normalizeArabicForMatching(clean)
+                            if (key.isEmpty()) return@forEach
+                            val existing = keyToVal[key]
+                            if (existing == null) {
+                                keyToVal[key] = ArabicTextUtils.isolateBidiTokens(clean)
+                            } else if (!ArabicTextUtils.hasArabicDiacritics(existing) && ArabicTextUtils.hasArabicDiacritics(clean)) {
+                                keyToVal[key] = ArabicTextUtils.isolateBidiTokens(clean)
+                            }
                         }
                     }
-                    out
+                    entry.shortArabicMeanings.forEach(::pushCandidate)
+                    posSummaries.forEach { it.meanings.forEach(::pushCandidate) }
+                    entry.machineTranslations.forEach(::pushCandidate)
+                    keyToVal.values.toList()
                 }
             }
-            val showSummaryMeaningsToggle = totalPosMeanings > 6
-            if ((cappedPosSummaries.isNotEmpty() || entry.machineTranslations.isNotEmpty()) && (entry.isArabicWord || showArabicTranslations)) {
-                val meaningsStyle = semantic.sections.styleFor(SectionKind.MEANINGS)
-                val meaningsTypo = sectionTypographyFor(AppSectionTypographyKind.MEANINGS)
+            val meaningsStyle = semantic.sections.styleFor(SectionKind.MEANINGS)
+            val meaningsTypo = sectionTypographyFor(AppSectionTypographyKind.MEANINGS)
+
+            // Part of speech badges right below headword/audio for English entries
+            if (!entry.isArabicWord && distinctPosNames.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    distinctPosNames.take(5).forEach { posName ->
+                        PosBadgeWithArabic(
+                            partOfSpeech = posName,
+                            partOfSpeechArabic = StaticLabels.posArabic(posName),
+                            accentColor = meaningsStyle.accent,
+                            modifier = Modifier.testTag("headword_pos_$posName")
+                        )
+                    }
+                }
+            }
+
+            // Quick Synonyms & Antonyms preview BEFORE Arabic meanings list for English entries
+            if (!entry.isArabicWord && (entry.synonyms.isNotEmpty() || entry.antonyms.isNotEmpty())) {
+                val synStyle = semantic.sections.styleFor(SectionKind.SYNONYMS)
+                val antStyle = semantic.sections.styleFor(SectionKind.ANTONYMS)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("headword_syn_ant_preview"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (entry.synonyms.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = tr(appLang, "Synonyms", "المترادفات"),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = synStyle.accent
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                entry.synonyms.take(6).forEach { syn ->
+                                    Surface(
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { onOpenWord(syn) },
+                                        color = colors.surfaceVariant,
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(1.dp, synStyle.accent)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(start = 10.dp, end = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = syn,
+                                                style = adaptiveTextStyle(syn, MaterialTheme.typography.labelMedium, ArabicSublineStyle),
+                                                color = synStyle.accent,
+                                                maxLines = 1
+                                            )
+                                            IconButton(
+                                                onClick = { onSpeak(syn) },
+                                                modifier = Modifier.size(48.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = AppIcons.VolumeUp,
+                                                    contentDescription = "Pronounce $syn",
+                                                    tint = synStyle.accent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (entry.antonyms.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = tr(appLang, "Antonyms", "المتضادات"),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = antStyle.accent
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                entry.antonyms.take(5).forEach { ant ->
+                                    Surface(
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { onOpenWord(ant) },
+                                        color = colors.surfaceVariant,
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(1.dp, antStyle.accent)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(start = 10.dp, end = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = ant,
+                                                style = adaptiveTextStyle(ant, MaterialTheme.typography.labelMedium, ArabicSublineStyle),
+                                                color = antStyle.accent,
+                                                maxLines = 1
+                                            )
+                                            IconButton(
+                                                onClick = { onSpeak(ant) },
+                                                modifier = Modifier.size(48.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = AppIcons.VolumeUp,
+                                                    contentDescription = "Pronounce $ant",
+                                                    tint = antStyle.accent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!entry.isArabicWord && showArabicTranslations && mergedArabicMeanings.isNotEmpty()) {
+                val visibleMeanings = if (summaryMeaningsExpanded || mergedArabicMeanings.size <= initialMeaningsCap) {
+                    mergedArabicMeanings
+                } else {
+                    mergedArabicMeanings.take(initialMeaningsCap)
+                }
+                val joinedMeanings = remember(visibleMeanings) {
+                    visibleMeanings.joinToString("؛ ")
+                }
+                val showMeaningsToggle = mergedArabicMeanings.size > initialMeaningsCap
+
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -503,126 +657,213 @@ internal fun HeadwordCard(
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SectionHeaderWithArabic(
-                            englishTitle = "Translation",
-                            titleColor = meaningsStyle.accent,
-                            sectionKind = SectionKind.MEANINGS
-                        )
-
-                        if (cappedPosSummaries.isNotEmpty()) {
-                            cappedPosSummaries.forEachIndexed { idx, (posName, posMeanings) ->
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    PosBadgeWithArabic(
-                                        partOfSpeech = posName,
-                                        partOfSpeechArabic = StaticLabels.posArabic(posName),
-                                        accentColor = meaningsStyle.accent,
-                                        modifier = Modifier.testTag("headword_pos_$posName")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                SectionHeaderWithArabic(
+                                    englishTitle = "Meanings",
+                                    titleColor = meaningsStyle.accent,
+                                    sectionKind = SectionKind.MEANINGS
+                                )
+                            }
+                            SentenceSpeakerButton(
+                                isPlaying = false,
+                                onClick = {
+                                    audioManager.playSentenceAudio(
+                                        sentence = joinedMeanings,
+                                        audioUrl = null,
+                                        key = "head_meanings_ar_${entry.word}"
                                     )
+                                },
+                                contentDescription = tr(appLang, "Listen to Arabic meanings", "استمع إلى المعاني العربية"),
+                                modifier = Modifier.testTag("headword_meanings_speaker")
+                            )
+                        }
 
-                                    CompositionLocalProvider(
-                                        LocalLayoutDirection provides if (entry.isArabicWord) LayoutDirection.Ltr else LayoutDirection.Rtl
-                                    ) {
-                                        FlowRow(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            posMeanings.forEach { meaning ->
-                                                val meaningIsArabic = containsArabicScript(meaning)
-                                                Surface(
-                                                    modifier = Modifier
-                                                        .defaultMinSize(minHeight = 40.dp)
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .clickable { onOpenWord(meaning) },
-                                                    color = colors.surface,
-                                                    shape = RoundedCornerShape(999.dp),
-                                                    border = BorderStroke(1.dp, meaningsStyle.accent)
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Text(
-                                                            text = if (meaningIsArabic) ArabicTextUtils.isolateBidiTokens(meaning) else meaning,
-                                                            style = if (meaningIsArabic) {
-                                                                ArabicBodyStyle
-                                                            } else {
-                                                                meaningsTypo.termEn
-                                                            },
-                                                            color = meaningsStyle.accent,
-                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                                        )
+                        if (entry.shortArabicIsAi) {
+                            val badgeLabel = if (entry.shortArabicSource == "ai_merged") {
+                                tr(appLang, "Dictionary + AI-generated", "قاموس + مُوَلَّد بالذكاء الاصطناعي")
+                            } else {
+                                tr(appLang, "AI-generated", "مُوَلَّد بالذكاء الاصطناعي")
+                            }
+                            Surface(
+                                color = colors.surface,
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, semantic.divider),
+                                modifier = Modifier.testTag("headword_ai_generated_badge")
+                            ) {
+                                Text(
+                                    text = badgeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = joinedMeanings,
+                                style = ArabicBodyStyle.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    lineHeight = ArabicBodyStyle.lineHeight * 1.15f
+                                ),
+                                color = meaningsStyle.accent,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("headword_meanings_text")
+                            )
+                        }
+
+                        if (showMeaningsToggle) {
+                            FullWidthSeeMoreFooter(
+                                isExpanded = summaryMeaningsExpanded,
+                                remainingCount = (mergedArabicMeanings.size - initialMeaningsCap).coerceAtLeast(1),
+                                onClick = { summaryMeaningsExpanded = !summaryMeaningsExpanded },
+                                testTag = "summary_meanings_toggle"
+                            )
+                            if (summaryMeaningsExpanded) {
+                                Text(
+                                    text = tr(
+                                        appLang,
+                                        "Showing all ${mergedArabicMeanings.size} meanings",
+                                        "عرض جميع المعاني (${mergedArabicMeanings.size})"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (entry.isArabicWord) {
+                val totalPosMeanings = remember(posSummaries) {
+                    posSummaries.sumOf { it.meanings.size }
+                }
+                val cappedPosSummaries = remember(posSummaries, summaryMeaningsExpanded) {
+                    if (summaryMeaningsExpanded) {
+                        posSummaries.map { it.partOfSpeech to it.meanings }
+                    } else {
+                        val out = ArrayList<Pair<String, List<String>>>()
+                        var budget = initialMeaningsCap
+                        for (posSummary in posSummaries) {
+                            if (budget <= 0) break
+                            val taken = posSummary.meanings.take(budget)
+                            if (taken.isNotEmpty()) {
+                                out.add(posSummary.partOfSpeech to taken)
+                                budget -= taken.size
+                            }
+                        }
+                        out
+                    }
+                }
+                val showSummaryMeaningsToggle = totalPosMeanings > initialMeaningsCap
+                if (cappedPosSummaries.isNotEmpty() || entry.machineTranslations.isNotEmpty()) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("headword_translations_box"),
+                        color = colors.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            semantic.borderWidth,
+                            if (semantic.isHighContrast) semantic.divider else meaningsStyle.accent
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SectionHeaderWithArabic(
+                                englishTitle = "Translation",
+                                titleColor = meaningsStyle.accent,
+                                sectionKind = SectionKind.MEANINGS
+                            )
+
+                            if (cappedPosSummaries.isNotEmpty()) {
+                                cappedPosSummaries.forEachIndexed { idx, (posName, posMeanings) ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        PosBadgeWithArabic(
+                                            partOfSpeech = posName,
+                                            partOfSpeechArabic = StaticLabels.posArabic(posName),
+                                            accentColor = meaningsStyle.accent,
+                                            modifier = Modifier.testTag("headword_pos_$posName")
+                                        )
+
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                posMeanings.forEach { meaning ->
+                                                    Surface(
+                                                        modifier = Modifier
+                                                            .defaultMinSize(minHeight = 40.dp)
+                                                            .clip(RoundedCornerShape(999.dp))
+                                                            .clickable { onOpenWord(meaning) },
+                                                        color = colors.surface,
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        border = BorderStroke(1.dp, meaningsStyle.accent)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Text(
+                                                                text = meaning,
+                                                                style = meaningsTypo.termEn,
+                                                                color = meaningsStyle.accent,
+                                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
                                     }
-                                }
-                                if (idx < cappedPosSummaries.lastIndex) {
-                                    HorizontalDivider(color = semantic.divider, thickness = 1.dp)
-                                }
-                            }
-                            if (showSummaryMeaningsToggle) {
-                                val appLang = LocalAppLanguage.current
-                                FullWidthSeeMoreFooter(
-                                    isExpanded = summaryMeaningsExpanded,
-                                    remainingCount = (totalPosMeanings - 6).coerceAtLeast(1),
-                                    onClick = { summaryMeaningsExpanded = !summaryMeaningsExpanded },
-                                    testTag = "summary_meanings_toggle"
-                                )
-                                if (summaryMeaningsExpanded) {
-                                    Text(
-                                        text = tr(appLang, "Showing all $totalPosMeanings meanings", "عرض جميع المعاني ($totalPosMeanings)"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        } else if (entry.isArabicWord) {
-                            ChipWrapRow(
-                                items = entry.machineTranslations.take(6),
-                                chipMeanings = chipMeanings,
-                                onChipClick = onOpenWord,
-                                onSpeak = onSpeak,
-                                accentColor = meaningsStyle.accent,
-                                termStyle = meaningsTypo.termEn
-                            )
-                        } else {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    entry.machineTranslations.forEach { arText ->
-                                        Surface(
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 40.dp)
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .clickable { onOpenWord(arText) },
-                                            color = colors.surface,
-                                            shape = RoundedCornerShape(999.dp),
-                                            border = BorderStroke(1.dp, meaningsStyle.accent)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = ArabicTextUtils.isolateBidiTokens(arText),
-                                                    style = ArabicBodyStyle,
-                                                    color = meaningsStyle.accent,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                                )
-                                            }
-                                        }
+                                    if (idx < cappedPosSummaries.lastIndex) {
+                                        HorizontalDivider(color = semantic.divider, thickness = 1.dp)
                                     }
                                 }
+                                if (showSummaryMeaningsToggle) {
+                                    FullWidthSeeMoreFooter(
+                                        isExpanded = summaryMeaningsExpanded,
+                                        remainingCount = (totalPosMeanings - initialMeaningsCap).coerceAtLeast(1),
+                                        onClick = { summaryMeaningsExpanded = !summaryMeaningsExpanded },
+                                        testTag = "summary_meanings_toggle"
+                                    )
+                                    if (summaryMeaningsExpanded) {
+                                        Text(
+                                            text = tr(
+                                                appLang,
+                                                "Showing all $totalPosMeanings meanings",
+                                                "عرض جميع المعاني ($totalPosMeanings)"
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                ChipWrapRow(
+                                    items = entry.machineTranslations.take(6),
+                                    chipMeanings = chipMeanings,
+                                    onChipClick = onOpenWord,
+                                    onSpeak = onSpeak,
+                                    accentColor = meaningsStyle.accent,
+                                    termStyle = meaningsTypo.termEn
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Quick Synonyms & Antonyms preview inside summary card
-            if (entry.synonyms.isNotEmpty() || entry.antonyms.isNotEmpty()) {
-                val appLang = LocalAppLanguage.current
+            // Synonyms & Antonyms preview for Arabic entries (kept below translations box)
+            if (entry.isArabicWord && (entry.synonyms.isNotEmpty() || entry.antonyms.isNotEmpty())) {
                 val synStyle = semantic.sections.styleFor(SectionKind.SYNONYMS)
                 val antStyle = semantic.sections.styleFor(SectionKind.ANTONYMS)
                 Column(

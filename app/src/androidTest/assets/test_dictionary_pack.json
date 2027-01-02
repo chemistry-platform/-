@@ -1,8 +1,8 @@
 {
-  "version": 5,
-  "packSchemaVersion": 5,
-  "packBuildId": "android-hermetic-test-v5",
-  "generated_at": "2026-12-10T00:00:00Z",
+  "version": 6,
+  "packSchemaVersion": 6,
+  "packBuildId": "android-hermetic-test-v6",
+  "generated_at": "2027-01-01T00:00:00Z",
   "words": [
     {
       "word": "human",
@@ -658,6 +658,18 @@
       "rank": 1650,
       "ipa": "/ˈkruːʃəl/",
       "ukIpa": "/ˈkruːʃəl/",
+      "shortAr": [
+        "حَاسِم",
+        "فَاصِل",
+        "مَصِيرِيّ",
+        "جَوْهَرِيّ",
+        "ضَرُورِيّ لِلْغَايَة",
+        "مُهِمّ جِدّاً",
+        "مِحْوَرِيّ",
+        "صَلِيبِيُّ الشَّكْل"
+      ],
+      "shortArAi": false,
+      "shortArSource": "dict",
       "senses": [
         {
           "pos": "adjective",
